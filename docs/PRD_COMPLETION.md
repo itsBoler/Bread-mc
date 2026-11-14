@@ -1,0 +1,320 @@
+# BREAD PRD Completion Matrix & Roadmap
+
+**Created:** 2026-11-14
+**Source of truth:** `docs/PRD.md` (664 lines) and `docs/MASTER_ENGINEERING_DIRECTIVE`
+**Latest accepted baseline:** `309a2888` (west-face correction)
+**Status legend:** DONE = implemented + validated · PARTIAL = subset implemented ·
+MISSING = absent · BLOCKED = external dependency · UNVERIFIED = implemented but lacks
+required reference/hardware validation.
+
+This document is updated after every completed slice: commit, evidence, tests,
+measurements, limitations, and requirements satisfied.
+
+---
+
+## 1. Current phase status (summary)
+
+| Phase | Status | Evidence / gap |
+|---|---|---|
+| 0 Audit | DONE | `docs/audit/*` |
+| 1 Core engine | DONE | workspace, lifecycle, scheduler, tests |
+| 2 Android runtime | DONE (x86_64 AVD) | native APK, Vulkan, harness; ARM64 hardware NOT VERIFIED |
+| 3 Rendering foundation | DONE | camera, pipelines, atlas, goldens |
+| 4 World rendering | DONE | chunk meshing/culling, fixture + samples, goldens |
+| 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky done; animated textures + specialized blocks missing; water/transparency BLOCKED |
+| 6 World & simulation foundations | PARTIAL | storage/scheduler/update queue primitives; block properties, chunk lifecycle, persistence, entity layer missing |
+| 7 Gameplay integration | MISSING | no player, collision, interaction, inventory, touch UI |
+| 8 Redstone engine | MISSING | no components, propagation, behavioral corpus |
+
+---
+
+## 2. PRD requirement matrix
+
+### 2.1 Primary objectives (PRD §2)
+
+| # | Requirement | Status | Evidence | Remaining / phase |
+|---|---|---|---|---|
+| 1 | Bedrock-like 3D rendering | PARTIAL | textured chunks, PBR, lighting/sky/fog, AO, goldens | water/transparency blocked; animated/specialized blocks (S7/S8) |
+| 2 | Accurate block geometry/materials | PARTIAL | cubes/slabs/stairs/walls/fences/plants; PBR texture sets | doors/trapdoors/panes/beds/etc. (S8); block-state properties |
+| 3 | Resource pack loading | PARTIAL | JSONC, atlas, blocks.json textures, texture sets, biomes, lighting/fog/atmos parsers | generic block models/geometry, animation metadata, dependency resolution/caching |
+| 4 | World/chunk management | PARTIAL | sparse world/chunks/sections; revision | lifecycle (load/unload), persistence, memory policy |
+| 5 | Player movement/physics | MISSING | — | Phase 7 |
+| 6 | Block interaction/inventory | MISSING | — | Phase 7 |
+| 7 | Entity simulation | MISSING | — | Phase 6 entity infrastructure |
+| 8 | Lighting/environmental rendering | PARTIAL | PBR, AO, sky, fog, goldens | water/translucency blocked; shadows/advanced lighting unspecified |
+| 9 | Accurate Bedrock redstone | MISSING | — | Phase 8 |
+| 10 | Android performance | UNVERIFIED | SwiftShader AVD + host benchmarks only | ARM64 hardware blocked |
+
+### 2.2 Platform / language constraints (PRD §3)
+
+| Requirement | Status | Evidence | Remaining |
+|---|---|---|---|
+| Android-only app | DONE | NativeActivity APK, AVD harness | none |
+| ARM64 primary | PARTIAL | arm64 APK builds/verifies; never executed | hardware validation BLOCKED |
+| Installable APK | DONE | `scripts/build-android.sh`, reproducible hashes | none |
+| No browser/web frontend | DONE | native Rust/wgpu | none |
+| Rust core | DONE | all engine crates Rust; Android glue minimal | none |
+| Codespaces build | DONE | scripts, CI docs | none |
+| Assets verified/licensing | DONE | fixtures-only APK audit, samples never packaged | none |
+
+### 2.3 Architecture (PRD §4)
+
+| Module | Status | Evidence | Remaining |
+|---|---|---|---|
+| Runtime lifecycle/frame/input | PARTIAL | `bread-runtime`, Android loop; input events drained unhandled | touch/key input, gameplay dispatch |
+| Rendering engine | PARTIAL | backend, pipelines, camera, materials, meshes, chunk renderer, lighting/fog/sky/AO | water/transparency; animated/specialized |
+| World engine | PARTIAL | storage, chunks, registry, ids, geometry/culling, neighbor queries | block properties/collision/interaction, serialization, lifecycle |
+| Resource engine | PARTIAL | pack/JSONC/atlas/textures/material mapping/PBR/lighting/fog/atmos | models, animations, dependency resolution/caching |
+| Simulation engine | PARTIAL | tick scheduler, scheduled-update queue | block update wiring, events, entities, redstone |
+| Platform layer | PARTIAL | Android lifecycle/GPU/assets/diagnostics | touch, storage, audio, memory policy |
+
+### 2.4 Rendering (PRD §5)
+
+| Requirement | Status | Evidence | Remaining |
+|---|---|---|---|
+| Graphics backend evaluation | DONE | TDR-0001, wgpu/Vulkan | none |
+| Chunk-based rendering | DONE | sections, per-section meshes | lifecycle streaming |
+| Efficient meshing/mesh caching | DONE | dirty-section remesh, caching | bit-packed palette optimization optional |
+| Frustum culling | DONE | tests/goldens | none |
+| Occlusion culling | MISSING | — | not specified further; needs evidence/priority |
+| Texture atlases | DONE | atlas builder, strips, missing substitution | animated frame selection |
+| Multiple material types | PARTIAL | opaque/cutout/PBR | translucent blocked |
+| Opaque/cutout rendering | DONE | pipelines, goldens, AO | none |
+| Translucent rendering | BLOCKED | — | performance strategy/hardware, then transparency sorting |
+| Depth management | DONE | Depth24Plus, depth-equal sky | none |
+| Shader pipelines | DONE | 5 entries, no unnecessary variants | none |
+| Dynamic environmental effects | PARTIAL | sky/fog, static | water/weather blocked; time-of-day not implemented |
+| Animated textures | MISSING | metadata known (83 flipbooks) | Slice 7 |
+| Block-specific geometry | PARTIAL | slabs/stairs/walls/fences/plants | doors/trapdoors/panes/etc. Slice 8 |
+| Custom block models | PARTIAL | shape vocabulary, not generic .geo voxel models | resource-driven models |
+| Camera projection | DONE | perspective camera tests | player camera control Phase 7 |
+| Fog | DONE | uniform fog, goldens | exact Bedrock curves unknown |
+| Sky | DONE | analytic sky, goldens | optimization blocked; exact scattering unknown |
+| Water rendering | BLOCKED | — | performance strategy/hardware |
+| Lighting | PARTIAL | BREAD PBR/lighting, official data parsed | Bedrock parity unknown; sky/fog optimization blocked |
+| Ambient occlusion | DONE | mesh-time AO, goldens | partial-geometry AO deferred |
+| Transparency sorting | BLOCKED | — | with water/translucency |
+| Visual fidelity vs Bedrock | UNVERIFIED | BREAD goldens + samples host only | no licensed Bedrock reference screenshots/device comparison |
+| First-person rendering | MISSING | — | Phase 7 |
+
+### 2.5 Resource engine (PRD §6)
+
+| Requirement | Status | Evidence | Remaining |
+|---|---|---|---|
+| Resource discovery | DONE | `ResourcePack`, samples inventory | none |
+| Texture loading/validation | DONE | PNG/TGA, missing tile policy | none |
+| Atlas generation | DONE | strips, mips, aliases, tests | animation frames |
+| Block model loading | PARTIAL | BREAD block table + shape archetypes | generic Bedrock geometry/`blocks.json` model mapping |
+| Geometry definitions | PARTIAL | 218 voxel shapes inspected; archetypes implemented | doors/trapdoors/panes etc. |
+| Material mapping | PARTIAL | block table materials + texture sets | material instance semantics (AO/render method) |
+| Resource dependency resolution | PARTIAL | texture-set references validated | pack stacking/merge rules not implemented |
+| Animation metadata | MISSING | flipbook evidence inspected | Slice 7 |
+| Resource caching | MISSING | re-decodes per load | cache layer |
+| Error reporting | DONE | typed errors, warnings, loud failures | none |
+
+### 2.6 World engine (PRD §7)
+
+| Requirement | Status | Evidence | Remaining |
+|---|---|---|---|
+| Block registry/identifiers | DONE | StateRegistry | none |
+| Block states | PARTIAL | names only | properties/state variants |
+| Block properties | MISSING | — | Phase 6 |
+| Geometry references | DONE | BlockTable/BlockArt | generic models |
+| Collision definitions | MISSING | — | Phase 6/7 |
+| Neighbor queries | DONE | culling/AO/connection | none |
+| Interaction metadata | MISSING | — | Phase 7 |
+| Chunk storage | DONE | sparse sections | palette compaction optional |
+| Chunk loading/unloading | MISSING | — | Phase 6 |
+| Chunk visibility | DONE | section AABB/frustum | streaming integration |
+| Chunk mesh generation | DONE | SectionMesher | animated textures later |
+| Chunk update scheduling | PARTIAL | dirty sections | lifecycle-driven streaming |
+| Chunk persistence | MISSING | — | Phase 6 |
+| Memory management | PARTIAL | sparse storage, no GPU re-upload | chunk unload/eviction policy |
+| World/render separation | DONE | authoritative `World`, renderer snapshots | none |
+
+### 2.7 Simulation (PRD §8)
+
+| Requirement | Status | Evidence | Remaining |
+|---|---|---|---|
+| Central scheduling/fixed ticks | DONE | TickScheduler | none |
+| Block update processing | MISSING | queue primitive only | Phase 6 |
+| Scheduled block updates | PARTIAL | UpdateQueue total order | integrate with world/registry |
+| Neighbor update handling | MISSING | — | Phase 6 |
+| Event queues | PARTIAL | scheduled updates only | block/entity events |
+| Entity updates | MISSING | — | Phase 6 |
+| Simulation state management | PARTIAL | world + scheduler separate | integrated simulation state |
+| Deterministic testing | DONE | scheduler/queue tests | expand behavioral corpus |
+| Redstone components | MISSING | — | Phase 8 |
+| Signal propagation/ordering | MISSING | Bedrock semantics UNKNOWN | Phase 8 evidence corpus |
+| Power calculations/interactions | MISSING | — | Phase 8 |
+| Bedrock-specific validation | MISSING | no device/reference runs | Phase 8 + external reference |
+
+### 2.8 Android runtime (PRD §9)
+
+| Requirement | Status | Evidence | Remaining |
+|---|---|---|---|
+| ARM64 support | PARTIAL | builds, never run | hardware blocked |
+| Native lifecycle | DONE | android-activity events | none |
+| Touch input | MISSING | events drained | Phase 7 |
+| GPU integration | DONE | wgpu Vulkan | none |
+| Asset access | DONE | AssetManager fixtures | none |
+| Storage management | MISSING | — | Phase 6 persistence |
+| Efficient memory | UNVERIFIED | no hardware measurements | ARM64 |
+| Background/foreground | PARTIAL | pause/resume logs, renderer lifecycle | suspend/resume policy |
+| Crash diagnostics | DONE | panics, FATAL markers, harness | none |
+| APK packaging | DONE | reproducible APK/audit | none |
+
+### 2.9 Performance (PRD §10)
+
+| Requirement | Status | Evidence | Remaining |
+|---|---|---|---|
+| Low memory | UNVERIFIED | sparse storage; no hardware PSS | ARM64 + budget |
+| GPU resource management | DONE | explicit texture/mesh ownership | streaming/unload |
+| Efficient chunk meshing | DONE | dirty remesh, host benchmarks | larger-world benchmarks |
+| Reduced CPU-GPU sync | DONE | no per-frame readback on AVD | none |
+| Efficient allocation/cache-friendly | PARTIAL | AoS u16 sections; HashMap chunks | palette/bit-pack, SoA evaluation |
+| Parallel processing | MISSING | single-threaded mesher | measure then parallelize |
+| Efficient simulation scheduling | PARTIAL | fixed scheduler/queue | Phase 6/8 |
+| Incremental updates | DONE | dirty sections/mesh cache | none |
+| Scalable render distance | PARTIAL | fixed fixture sections | chunk streaming |
+| Benchmarks: CPU/GPU/FPS/memory/chunk/mesh/resource/sim | PARTIAL | host release + AVD SwiftShader; mesh/upload | ARM64; chunk gen/resource/sim throughput |
+| No premature optimization | DONE | measured slices, rejected speculative changes | maintain |
+
+### 2.10 Reference validation (PRD §11)
+
+| Requirement | Status | Evidence | Remaining |
+|---|---|---|---|
+| Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
+| Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
+| Regression tests | PARTIAL | 225 tests, 22 goldens | gameplay/redstone corpora |
+
+---
+
+## 3. Dependency graph (unfinished work)
+
+```
+Animated textures (S7)
+  └─ needs atlas frame metadata + animation scheduler; no dependency on hardware blocker
+
+Specialized block rendering (S8)
+  └─ needs block-state/property model (Phase 6) for doors/trapdoors/panes orientation
+
+Block-state/property + collision/interaction metadata (6a)
+  ├─ collision/physics (Phase 7a)
+  ├─ block interaction/inventory (Phase 7b)
+  └─ redstone components/state variants (Phase 8)
+
+Chunk lifecycle + serialization (6b)
+  ├─ scalable render distance
+  ├─ save/load and deterministic worlds
+  └─ memory/streaming measurements
+
+Block update/neighbor/event system (6c)
+  ├─ redstone scheduled updates
+  ├─ observer/piston interactions
+  └─ entity updates
+
+Player controller/touch/collision (7a)
+  ├─ first-person camera/rendering
+  └─ block interaction/inventory/HUD (7b)
+
+Redstone engine (8)
+  ├─ dust/torch/repeater/comparator/observer/piston/block
+  ├─ Bedrock behavioral corpus (evidence)
+  └─ simulation-performance optimization
+
+Water/translucency (5-remaining)
+  └─ BLOCKED: performance strategy on physical ARM64; no SwiftShader substitute
+```
+
+---
+
+## 4. Execution roadmap
+
+### Phase 5 (remaining unblocked)
+
+**S7 — Animated block textures (flipbook)**
+- Requirement: PRD §5.2/§6/§12 Phase 5 animated textures.
+- Plan: parse official `flipbook_textures.json`; fix base-tile→frame-0 atlas lookup;
+  deterministic tick-driven frame selection; no vertex/pipeline change preferred;
+  BREAD-authored animated fixture; goldens at two ticks; static control; existing
+  goldens unchanged; no water/lava animation.
+- DoD: parser + animator + atlas tests; deterministic frame goldens; no per-frame
+  mesh rebuild; Android harness; asset audit; docs.
+- Validation: unit/parser/samples tests, golden pairs at fixed ticks, AVD.
+
+**S8 — Specialized block rendering**
+- Requirement: PRD §5.2/§5.3/§12 Phase 5.
+- Plan: add doors/trapdoors/panes (and other evidence-supported archetypes) using
+  voxel shapes from samples; orientation/state handling via Phase 6a block props.
+- DoD: geometry + culling + goldens for each archetype; no full-cube fallback for
+  implemented families.
+- Dependency: 6a state properties for orientation.
+
+### Phase 6 — World & simulation foundations
+
+**6a — Block states/properties, collision, interaction metadata**
+- Extend registry to canonical namespaced states with properties; derive from
+  samples/vanilla state schemas; collision boxes; interaction flags.
+- DoD: parse/validate state schemas, deterministic ids, collider tests, interaction
+  metadata tests; renderer uses state variants.
+
+**6b — Chunk lifecycle, persistence, memory**
+- Load/unload policies, serialized world/registry, deterministic save/load,
+  eviction, memory metrics.
+- DoD: round-trip save/load, streaming tests, benchmarks.
+
+**6c — Block updates, neighbor/event system, entity infrastructure**
+- Wire scheduled/neighbor updates into deterministic tick loop; event queue; basic
+  entity store/update if evidence permits; no speculative Bedrock ordering.
+- DoD: deterministic update tests, entity lifecycle tests, throughput benchmark.
+
+### Phase 7 — Gameplay
+
+**7a — Player controller, collision, physics, touch/camera**
+- First-person camera, touch look/move, gravity/collision/AABB sweeps.
+- **7b — Block interaction, inventory, HUD**
+- Raycast break/place, hotbar/inventory model, minimal native HUD, persistence of
+  selected slot.
+- DoD: playable fixture walkthrough, interaction tests, AVD screenshots.
+
+### Phase 8 — Redstone engine
+
+- Evidence corpus first: Bedrock component docs/community observations; no Java
+  assumptions. Implement dust, torch, repeater, comparator, observer, pistons,
+  redstone block; update ordering/power propagation; deterministic scenarios.
+- DoD: behavioral tests against documented Bedrock semantics; performance budget;
+  unresolved discrepancies documented as UNKNOWN/INFERRED.
+
+### Blocked items
+
+- **Water + general translucency:** BLOCKED on physical ARM64 performance strategy
+  (owner constraint) and hardware validation. Do not implement via SwiftShader
+  assumptions.
+- **Sky/fog cubemap/LUT optimization:** BLOCKED on physical ARM64 benchmarking.
+- **Bedrock visual/behavioral parity:** external reference device unavailable;
+  remains UNVERIFIED. No false claims.
+
+---
+
+## 5. Definition of Done (per requirement)
+
+Every matrix row moves to DONE only when:
+1. implementation exists and is wired into the real runtime path;
+2. tests cover the behavioral contract (unit + integration/golden as appropriate);
+3. validation evidence is recorded (host, samples and/or Android AVD);
+4. limitations/evidence class are documented;
+5. reproducibility/asset-audit gates pass for Android-affecting changes.
+
+The project is complete only when all PRD requirements are DONE or explicitly
+BLOCKED with external evidence; no blocked item may be represented as complete.
+
+---
+
+## 6. Slice log
+
+| Commit | Slice | Summary / tests | Requirements |
+|---|---|---|---|
+| `c7b5d111` | Phase 5 S6 | mesh-time AO; 225 tests; goldens 22 | PRD §5 lighting/AO |
+| `309a2888` | corrective | west-face geometry; 225 tests | PRD §5 block geometry |
+| _(next)_ | Phase 5 S7 | animated textures | PRD §5.2/§6/Phase 5 |
