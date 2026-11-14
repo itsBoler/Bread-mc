@@ -22,12 +22,14 @@ use crate::world::World;
 /// Registration order of fixture states (append-only): air is always id 0.
 /// Matches the alphabetical order in
 /// `tests/reference/assets/fixtures/block_table.json`.
-pub const FIXTURE_BLOCK_NAMES: [&str; 14] = [
+pub const FIXTURE_BLOCK_NAMES: [&str; 17] = [
     "minecraft:air",
     "bread:dirt",
     "bread:fence",
     "bread:glass",
     "bread:grass",
+    "bread:grass_tinted",
+    "bread:leaves",
     "bread:plant",
     "bread:slab_bottom",
     "bread:slab_top",
@@ -37,6 +39,9 @@ pub const FIXTURE_BLOCK_NAMES: [&str; 14] = [
     "bread:stairs_west",
     "bread:stone",
     "bread:wall",
+    // Untinted grayscale-mask control for the biome-tint golden (append-only:
+    // state ids above are pinned by tests).
+    "bread:mask",
 ];
 
 /// Build the fixture registry: air + the fixture blocks.
@@ -70,6 +75,8 @@ pub fn build_fixture_world(world: &mut World, registry: &StateRegistry) {
     let stairs_south = fixture_state(registry, "bread:stairs_south");
     let stairs_west = fixture_state(registry, "bread:stairs_west");
     let wall = fixture_state(registry, "bread:wall");
+    let grass_tinted = fixture_state(registry, "bread:grass_tinted");
+    let leaves = fixture_state(registry, "bread:leaves");
     let fence = fixture_state(registry, "bread:fence");
     let plant = fixture_state(registry, "bread:plant");
 
@@ -123,6 +130,19 @@ pub fn build_fixture_world(world: &mut World, registry: &StateRegistry) {
     }
     // A plant (cross geometry) next to the fence run.
     world.set_block(BlockPos::new(7, 5, 11), plant).unwrap();
+
+    // Biome-tinted grass patch (grayscale mask × biome grass colour) and a
+    // small foliage blob (grayscale mask × biome foliage colour).
+    for x in 24..27 {
+        for z in 20..23 {
+            world
+                .set_block(BlockPos::new(x, 5, z), grass_tinted)
+                .unwrap();
+        }
+    }
+    for (x, y, z) in [(25, 6, 21), (26, 6, 21), (25, 6, 22), (25, 7, 21)] {
+        world.set_block(BlockPos::new(x, y, z), leaves).unwrap();
+    }
 }
 
 #[cfg(test)]
@@ -133,7 +153,7 @@ mod tests {
     fn fixture_registry_is_stable() {
         let registry = fixture_registry();
         assert_eq!(registry.find("minecraft:air"), Some(StateId(0)));
-        assert_eq!(registry.find("bread:stone"), Some(StateId(12)));
+        assert_eq!(registry.find("bread:stone"), Some(StateId(14)));
         assert_eq!(registry.len(), FIXTURE_BLOCK_NAMES.len());
     }
 
@@ -171,6 +191,14 @@ mod tests {
         assert_eq!(
             a.get_block(BlockPos::new(7, 5, 11)),
             fixture_state(&registry, "bread:plant")
+        );
+        assert_eq!(
+            a.get_block(BlockPos::new(25, 5, 21)),
+            fixture_state(&registry, "bread:grass_tinted")
+        );
+        assert_eq!(
+            a.get_block(BlockPos::new(25, 7, 21)),
+            fixture_state(&registry, "bread:leaves")
         );
         assert_eq!(
             a.get_block(BlockPos::new(31, 4, 31)),

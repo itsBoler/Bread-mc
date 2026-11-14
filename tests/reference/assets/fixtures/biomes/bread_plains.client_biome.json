@@ -1,0 +1,18 @@
+{
+    "format_version": "1.21.120",
+    "minecraft:client_biome": {
+        "description": {
+            "identifier": "bread:plains"
+        },
+        "components": {
+            "minecraft:grass_appearance": {
+                "color": {
+                    "color_map": "grass"
+                }
+            },
+            "minecraft:foliage_appearance": {
+                "color": "#5E8C3A"
+            }
+        }
+    }
+}

@@ -78,10 +78,12 @@ build_abi() {
 
   local STAGE="out/staging-$ABI"
   rm -rf "$STAGE"
-  mkdir -p "$STAGE/lib/$JNI_DIR" "$STAGE/assets/fixtures"
+  mkdir -p "$STAGE/lib/$JNI_DIR" "$STAGE/assets"
   cp "$SO" "$STAGE/lib/$JNI_DIR/libbread_android.so"
   # BREAD's own synthetic fixtures (no Mojang content in any BREAD APK).
-  cp "$REPO_ROOT"/tests/reference/assets/fixtures/*.png "$REPO_ROOT"/tests/reference/assets/fixtures/*.json "$STAGE/assets/fixtures/"
+  # The whole tree is copied so biome definitions, colour maps and PBR
+  # texture sets travel with the atlas/table rather than being dropped.
+  cp -R "$REPO_ROOT/tests/reference/assets/fixtures" "$STAGE/assets/"
 
   cat > "$STAGE/AndroidManifest.xml" <<'MANIFEST'
 <?xml version="1.0" encoding="utf-8"?>

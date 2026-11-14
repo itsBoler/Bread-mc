@@ -19,11 +19,15 @@ use raw_window_handle::{
     WindowHandle,
 };
 
-use bread_render::{FrameDiagnostics, RenderWorld, RendererCore, SurfaceRenderer};
-use bread_resources::{
-    AtlasOptions, BlockTable, TextureAtlas, build_atlas_with, image_bytes_to_rgba8,
+use bread_render::{
+    FrameDiagnostics, MaterialResources, RenderWorld, RendererCore, SurfaceRenderer,
 };
-use bread_runtime::game::Game;
+use bread_resources::{
+    AtlasOptions, BlockTable, ClientBiome, Climate, ColormapLibrary, LoadedTextureSet,
+    TextureAtlas, TextureSet, build_atlas_with, image_bytes_to_rgba8, parse_client_biome,
+    parse_climate,
+};
+use bread_runtime::game::{Game, GameAssets};
 
 /// Owned carrier for the raw handles wgpu needs; owns the `ANativeWindow`
 /// reference clone so the surface may be held arbitrarily long.
@@ -97,11 +101,10 @@ fn read_asset(assets: &AssetManager, path: &str) -> Result<Vec<u8>, AndroidError
 }
 
 /// Load the embedded fixture assets from APK assets: block table, atlas
-/// description, tile images. The APK ships only BREAD's synthetic fixtures;
-/// the loading path is exactly what a real resource pack would use.
-fn load_fixture_assets(
-    assets: &AssetManager,
-) -> Result<(BlockTable, bread_resources::AtlasImage), AndroidError> {
+/// description, tile images, biome definition and colour maps. The APK ships
+/// only BREAD's synthetic fixtures; the loading path is exactly what a real
+/// resource pack would use.
+fn load_fixture_assets(assets: &AssetManager) -> Result<GameAssets, AndroidError> {
     let table_src = read_asset(assets, "fixtures/block_table.json")?;
     let table_src = String::from_utf8(table_src)
         .map_err(|e| AndroidError::Asset(format!("fixtures/block_table.json is not UTF-8: {e}")))?;
@@ -145,7 +148,88 @@ fn load_fixture_assets(
         size = atlas.width,
         "fixture atlas packed"
     );
-    Ok((table, atlas))
+
+    // Biome definition + climate + colour maps (biome colours are resource
+    // data, kept apart from the base textures).
+    let client_src = read_asset(assets, "fixtures/biomes/bread_plains.client_biome.json")?;
+    let client_src = String::from_utf8(client_src).map_err(|e| {
+        AndroidError::Asset(format!(
+            "fixtures/biomes/bread_plains.client_biome.json: {e}"
+        ))
+    })?;
+    let client_biome: ClientBiome =
+        parse_client_biome(&client_src, "bread_plains.client_biome.json")?;
+
+    let climate_src = read_asset(assets, "fixtures/biomes/bread_plains.biome.json")?;
+    let climate_src = String::from_utf8(climate_src).map_err(|e| {
+        AndroidError::Asset(format!("fixtures/biomes/bread_plains.biome.json: {e}"))
+    })?;
+    let climate: Climate = parse_climate(&climate_src, "bread_plains.biome.json")?;
+
+    let colormaps = load_colormaps(assets)?;
+    let pbr_sets = load_pbr_sets(assets)?;
+
+    Ok(GameAssets {
+        table,
+        atlas,
+        client_biome,
+        climate,
+        colormaps,
+        pbr_sets,
+    })
+}
+
+/// Load `fixtures/pbr/*.texture_set.json` and every layer it references
+/// (album colour, MER, normal) into CPU images.
+///
+/// Missing texture-set assets mean "this APK ships no PBR data" and yield an
+/// empty map; once a set file exists, all of its references must resolve.
+fn load_pbr_sets(
+    assets: &AssetManager,
+) -> Result<std::collections::BTreeMap<String, LoadedTextureSet>, AndroidError> {
+    let mut sets = std::collections::BTreeMap::new();
+    let path = "fixtures/pbr/face_top.texture_set.json";
+    let Ok(src) = read_asset(assets, path) else {
+        return Ok(sets);
+    };
+    let src = String::from_utf8(src)
+        .map_err(|e| AndroidError::Asset(format!("{path} is not UTF-8: {e}")))?;
+    let set = TextureSet::parse(&src, path)?;
+    let loaded =
+        set.load_images_with(|name| read_asset(assets, &format!("fixtures/pbr/{name}.png")).ok())?;
+    tracing::info!(
+        set = path,
+        color = loaded.color.width,
+        mer = ?loaded.mer.as_ref().map(|m| (m.width, m.height)),
+        normal = ?loaded.normal.as_ref().map(|n| (n.width, n.height)),
+        "texture set decoded (CPU)"
+    );
+    sets.insert("fixtures/pbr/face_top".to_owned(), loaded);
+    Ok(sets)
+}
+
+/// Load the colour maps shipped in `assets/fixtures/colormap/` (names are
+/// colour-map names; the files are PNGs).
+fn load_colormaps(assets: &AssetManager) -> Result<ColormapLibrary, AndroidError> {
+    let mut maps = std::collections::BTreeMap::new();
+    for name in ["grass", "swamp_grass", "foliage"] {
+        let path = format!("fixtures/colormap/{name}.png");
+        let Ok(bytes) = read_asset(assets, &path) else {
+            continue; // optional map
+        };
+        let (width, height, pixels) = image_bytes_to_rgba8(&bytes, name, &path)
+            .map_err(|e| AndroidError::Asset(format!("{path}: {e}")))?;
+        maps.insert(
+            name.to_owned(),
+            bread_resources::Colormap {
+                name: name.to_owned(),
+                width,
+                height,
+                pixels,
+            },
+        );
+    }
+    Ok(ColormapLibrary::from_maps(maps))
 }
 
 /// Everything the activity needs to draw the fixture world.
@@ -154,6 +238,8 @@ pub struct AndroidRenderer {
     surface: SurfaceRenderer,
     game: Game,
     render_world: RenderWorld,
+    /// PBR data textures resident on the GPU (uploaded, not shader-sampled).
+    materials: MaterialResources,
     diagnostics: FrameDiagnostics,
 }
 
@@ -165,8 +251,9 @@ impl AndroidRenderer {
         let height = window.height().max(0) as u32;
 
         // Load fixture assets and build the authoritative world.
-        let (table, atlas_image) = load_fixture_assets(assets)?;
-        let mut game = Game::new(&table, &atlas_image)?;
+        let game_assets = load_fixture_assets(assets)?;
+        let atlas_image = game_assets.atlas.clone();
+        let mut game = Game::new(game_assets)?;
 
         // Surface first (wgpu requires adapter/surface compatibility).
         let mut instance_desc = wgpu::InstanceDescriptor::new_without_display_handle();
@@ -178,6 +265,25 @@ impl AndroidRenderer {
             .map_err(|e| bread_render::RenderError::Texture(format!("create_surface: {e}")))?;
 
         let core = RendererCore::with_surface(instance, &surface)?;
+
+        // Upload PBR data textures once, after the device exists. Nothing is
+        // sampled by the classic shaders yet; this proves the resource path.
+        let mut materials = MaterialResources::new();
+        for (name, set) in &game.pbr_sets {
+            let stats = materials.upload_set(&core, name, set)?;
+            tracing::info!(
+                set = name,
+                uploaded = stats.uploaded,
+                reused = stats.reused,
+                "PBR texture set resident"
+            );
+        }
+        tracing::info!(
+            sets = materials.set_count(),
+            textures = materials.image_count(),
+            shader_samples_pbr = materials.shader_samples_pbr(),
+            "PBR resources uploaded (not sampled by shaders in this slice)"
+        );
 
         let clear = game.clear_color();
         let clear = wgpu::Color {
@@ -204,6 +310,7 @@ impl AndroidRenderer {
             surface,
             game,
             render_world,
+            materials,
             diagnostics: FrameDiagnostics::new(),
         })
     }
@@ -214,6 +321,12 @@ impl AndroidRenderer {
 
     pub fn size(&self) -> (u32, u32) {
         self.surface.size()
+    }
+
+    /// Resident PBR material resources (uploaded but not sampled by the
+    /// classic shaders yet).
+    pub fn materials(&self) -> &MaterialResources {
+        &self.materials
     }
 
     /// Render one frame; false when skipped. Logs the 1 Hz stats line itself

@@ -1,0 +1,8 @@
+{
+    "format_version": "1.21.30",
+    "minecraft:texture_set": {
+        "color": "face_top",
+        "metalness_emissive_roughness_subsurface": "face_top_mers",
+        "normal": "face_top_normal"
+    }
+}

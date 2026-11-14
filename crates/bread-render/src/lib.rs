@@ -15,6 +15,7 @@ pub mod camera;
 pub mod chunk;
 pub mod frustum;
 pub mod material;
+pub mod material_resources;
 pub mod mesh;
 pub mod renderer;
 pub mod shader;
@@ -25,11 +26,15 @@ pub mod vertex;
 mod error;
 pub use camera::{PLACEHOLDER_FOV_Y_RADIANS, PerspectiveCamera};
 pub use chunk::{
-    BlockArt, BlockVisual, MaterialKind, MeshBuildStats, SectionMesher, SectionMeshes, mesh_section,
+    BlockArt, BlockVisual, MaterialKind, MeshBuildStats, SectionMesher, SectionMeshes,
+    TintResolver, mesh_section,
 };
 pub use error::RenderError;
 pub use frustum::{Aabb, Frustum, Plane};
 pub use material::{CameraUniform, MATERIAL_CUTOUT, MATERIAL_OPAQUE, MaterialSystem};
+pub use material_resources::{
+    MaterialResources, MaterialTextureSet, MaterialUploadStats, TextureKey,
+};
 pub use mesh::{FaceUv, Mesh, MeshBuffers};
 pub use renderer::{
     AtlasUpload, DEPTH_FORMAT, FrameDiagnostics, FrameRenderStats, MeshStore, MeshStoreUpdate,

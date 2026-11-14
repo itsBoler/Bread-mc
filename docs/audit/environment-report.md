@@ -100,6 +100,20 @@ emulator -list-avds → bread_test
 - APK reproducible after the change (arm64 `509beac0…` → rebuilt identical; x86_64 `98ad4ac4…`)
 - **arm64 APK: NEVER EXECUTED; device validation NOT VERIFIED**
 
+## 10a. Phase 5 slice 1 — biome tinting & PBR resources (2026-11-14)
+
+- Workspace tests: **156/156** host; samples-gated tests execute against the real pack
+  (8 colour maps, 89 client biomes, 3,130 texture sets, 6,263 referenced images).
+- GPU readback proves MER/normal upload byte-exact as linear `Rgba8Unorm`; atlas albedo
+  remains `Rgba8UnormSrgb`; duplicate uploads are content-deduplicated (0 uploaded / 2 reused).
+- APK reproducible after `rm -rf target/{aarch64,x86_64}-linux-android/release`:
+  arm64 `645dcce5…`, x86_64 `a662ed09…` (final source).
+- AVD (x86_64, SwiftShader): **4/4 harness PASS (21 s)**; 14.9–17.0 fps, 6 draw calls,
+  11,388 verts, 5,694 tris; biome palette + PBR-resident log lines present
+  (`shader_samples_pbr=false`); screenshot `docs/validation/phase5-slice1-avd.png`.
+  SwiftShader numbers are not hardware performance.
+- **arm64 APK: NEVER EXECUTED; device validation NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

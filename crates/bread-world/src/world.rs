@@ -8,6 +8,7 @@ use std::collections::HashMap;
 
 use bread_core::grid::{BlockPos, ChunkPos};
 
+use crate::biome::BiomeId;
 use crate::block::StateId;
 use crate::chunk::Chunk;
 use crate::error::WorldError;
@@ -19,6 +20,8 @@ pub struct World {
     default_state: StateId,
     chunks: HashMap<ChunkPos, Chunk>,
     revision: u64,
+    /// Biome per chunk column (biome colours live in the resource layer).
+    biomes: HashMap<ChunkPos, BiomeId>,
 }
 
 impl World {
@@ -29,7 +32,21 @@ impl World {
             default_state,
             chunks: HashMap::new(),
             revision: 0,
+            biomes: HashMap::new(),
         }
+    }
+
+    /// Assign a biome to the column containing (x, z).
+    pub fn set_biome_column(&mut self, x: i32, z: i32, biome: BiomeId) {
+        self.biomes.insert(BlockPos::new(x, 0, z).chunk(), biome);
+    }
+
+    /// Biome of the column containing (x, z) (default id 0 when unset).
+    pub fn biome_at(&self, x: i32, z: i32) -> BiomeId {
+        self.biomes
+            .get(&BlockPos::new(x, 0, z).chunk())
+            .copied()
+            .unwrap_or(BiomeId(0))
     }
 
     /// Monotonic counter bumped on every effective block change.

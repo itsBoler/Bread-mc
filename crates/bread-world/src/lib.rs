@@ -7,6 +7,7 @@
 //!
 //! `fixture_world` builds BREAD's shared fixture world (test/demo content).
 
+pub mod biome;
 pub mod block;
 pub mod chunk;
 pub mod fixture_world;
@@ -14,6 +15,7 @@ pub mod section;
 pub mod world;
 
 mod error;
+pub use biome::{BiomeId, BiomeRegistry};
 pub use block::{BlockStateDef, StateId, StateRegistry};
 pub use chunk::Chunk;
 pub use error::WorldError;

@@ -135,6 +135,27 @@ ignored; non-full-cube blocks now render as real geometry.
   render as full cubes; PBR/MER materials, animated frames and biome tinting are
   Phase 5+.
 
+## 8a. Phase 5 slice 1 — biome tinting & PBR resources (DONE 2026-11-14)
+
+**STATUS: DONE 2026-11-14** (ADR-0006). Scope limited to biome colour data and the
+PBR/MER resource path; lighting/fog/sky/water remain not started.
+- **Evidence**: colour-map semantics + enumerations from official client-biome schemas;
+  MER channels (R/G/B) from `documentation/Texture Sets.html`; **sampling coordinates are
+  UNKNOWN** → Java-style temperature/downfall indexing is INFERRED and swappable.
+- **Biome data model**: `bread-world::BiomeRegistry` + per-column biome ids (world state);
+  `bread-resources::colormap` (client biomes, climate, maps, `BiomePalette`) — never hardcoded.
+- **Tinting**: grayscale albedo masks × per-face biome colour via a vertex `Unorm8x4` tint
+  attribute in the existing opaque/cutout shaders (no pipeline changes). Fixture world gained
+  `bread:grass_tinted` and `bread:leaves`; golden `tint_320x180.png`.
+- **PBR path**: 3,130 real texture sets validated; CPU decode → `LoadedTextureSet`;
+  `MaterialResources` uploads MER/normal as linear `Rgba8Unorm`, content-deduplicated.
+  **Not shader-sampled** (`shader_samples_pbr() == false`).
+- **Bug fixed en route**: plant crosses used full-atlas UVs instead of their tile rect;
+  now sample the declared tile and accept tint (regression test added).
+- **Measured**: 156 workspace tests green; samples-gated tests validate all 8 maps, all
+  client biomes, all 3,130 texture sets; AVD harness 4/4; APK rebuilt byte-identically.
+  **ARM64 device validation remains NOT VERIFIED.**
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

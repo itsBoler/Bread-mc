@@ -30,8 +30,8 @@ def dot(img, xy, color, size=3):
 
 
 def save(img, name):
-    OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / name
+    path.parent.mkdir(parents=True, exist_ok=True)
     img.save(path)
     print(f"wrote {path}")
 
@@ -81,11 +81,79 @@ def missing():
     return img
 
 
+def face_grass_tint():
+    """Grayscale grass-like mask: Bedrock tints grass textures by biome colour."""
+    img = base((146, 146, 146, 255))
+    for i in range(16):
+        for d in (-1, 0, 1):
+            y = i + d
+            if 0 <= y < 16:
+                v = 120 + i * 3
+                img.putpixel((i, y), (v, v, v, 255))
+    dot(img, (0, 0), (255, 255, 255, 255), 3)
+    return img
+
+
+def face_leaves_tint():
+    """Grayscale foliage-like mask (tinted by the biome's foliage colour)."""
+    img = base((118, 118, 118, 255))
+    for y in range(16):
+        for x in range(16):
+            if (x * 3 + y * 5) % 7 < 3:
+                v = 96 + ((x * 7 + y * 13) % 40)
+                img.putpixel((x, y), (v, v, v, 255))
+    return img
+
+
+def face_top_mers():
+    """Authored MER map: R=metalness, G=emissive, B=roughness, A=subsurface.
+
+    Base: matte dielectric (metal 0, rough 200). A 2x2 polished-metal patch
+    (metal 255, rough 40) and one emissive texel (G=255) make every channel
+    observable in tests.
+    """
+    img = Image.new("RGBA", (16, 16), (0, 0, 200, 0))
+    for y in range(2):
+        for x in range(2):
+            img.putpixel((x, y), (255, 0, 40, 0))
+    img.putpixel((8, 8), (0, 255, 200, 0))
+    return img
+
+
+def face_top_normal():
+    """Flat tangent-space normal (0.5, 0.5, 1.0) in 8-bit channels."""
+    return Image.new("RGBA", (16, 16), (128, 128, 255, 255))
+
+
+def colormap_grass():
+    """BREAD-authored 16x16 colour map (dry -> lush green ramp).
+
+    Real Bedrock colour maps are 256x256 biome-parameter grids; the fixture
+    uses a small authored chromatic ramp so the tinting path is exercised
+    (and visually distinguishable from untinted masks) without shipping
+    Mojang assets.
+    """
+    img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    for y in range(16):
+        for x in range(16):
+            r = min(255, 150 + x * 4)
+            g = min(255, 168 + x * 5)
+            b = min(255, 72 + x * 3)
+            img.putpixel((x, y), (r, g, b, 255))
+    return img
+
+
 def main():
     save(face_top(), "face_top.png")
     save(face_side(), "face_side.png")
     save(face_bottom(), "face_bottom.png")
     save(missing(), "missing_texture.png")
+    save(face_grass_tint(), "face_grass_tint.png")
+    save(face_leaves_tint(), "face_leaves_tint.png")
+    save(face_top(), "pbr/face_top.png")
+    save(face_top_mers(), "pbr/face_top_mers.png")
+    save(face_top_normal(), "pbr/face_top_normal.png")
+    save(colormap_grass(), "colormap/grass.png")
 
 
 if __name__ == "__main__":

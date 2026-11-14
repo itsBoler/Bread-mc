@@ -10,9 +10,11 @@
 
 pub mod atlas;
 pub mod block_table;
+pub mod colormap;
 pub mod jsonc;
 pub mod pack;
 pub mod texture_atlas;
+pub mod texture_set;
 
 mod error;
 pub use atlas::{
@@ -20,9 +22,16 @@ pub use atlas::{
     image_bytes_to_rgba8,
 };
 pub use block_table::{
-    BlockDef, BlockMaterial, BlockTable, CardinalDirection, GeometrySpec, Occlusion, StairCorner,
-    StairDir, VerticalHalf,
+    BlockDef, BlockMaterial, BlockTable, CardinalDirection, FaceTint, GeometrySpec, Occlusion,
+    StairCorner, StairDir, TintSlot, VerticalHalf,
+};
+pub use colormap::{
+    BiomeColors, BiomePalette, ClientBiome, Climate, Colormap, ColormapIndexing, ColormapLibrary,
+    Rgb, TintSource, parse_client_biome, parse_climate,
 };
 pub use error::ResourceError;
 pub use pack::{BlockTextureEntry, BlockTextureMap, PackManifest, ResourcePack, TextureMapping};
 pub use texture_atlas::{AtlasEntry, AtlasFrame, TextureAtlas};
+pub use texture_set::{
+    CpuImage, LayerValue, LoadedTextureSet, MER_CHANNELS, MerChannel, TextureSet, load_texture_sets,
+};

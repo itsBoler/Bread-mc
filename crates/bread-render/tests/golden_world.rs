@@ -19,9 +19,16 @@
 use std::path::PathBuf;
 
 use bread_core::grid::{BlockPos, SectionPos};
-use bread_render::{BlockArt, PerspectiveCamera, RenderWorld, RendererCore, SectionMesher};
-use bread_resources::{AtlasOptions, BlockTable, build_atlas};
-use bread_world::{StateId, StateRegistry, World, build_fixture_world, fixture_registry};
+use bread_render::{
+    BlockArt, PerspectiveCamera, RenderWorld, RendererCore, SectionMesher, TintResolver,
+};
+use bread_resources::{
+    AtlasOptions, BiomePalette, BlockTable, ColormapLibrary, build_atlas, parse_client_biome,
+    parse_climate,
+};
+use bread_world::{
+    BiomeRegistry, StateId, StateRegistry, World, build_fixture_world, fixture_registry,
+};
 use glam::Vec3;
 
 const GOLDEN_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/reference/golden");
@@ -136,7 +143,7 @@ fn render_world(
 ) -> Vec<u8> {
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty(sections.iter().copied());
-    let updates = mesher.mesh_dirty(world, art);
+    let updates = mesher.mesh_dirty(world, art, None);
 
     let mut render_world = RenderWorld::new(
         core,
@@ -198,7 +205,7 @@ fn fixture_world_matches_golden() {
     // Mesh through the real chunk mesher (all four 32×32 sections + height).
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty(sections);
-    let updates = mesher.mesh_dirty(&world, &art);
+    let updates = mesher.mesh_dirty(&world, &art, None);
     assert_eq!(updates.len(), 4, "all four sections were meshed");
     let total_faces: u32 = updates.iter().map(|(_, _, s)| s.faces_emitted).sum();
     assert!(
@@ -294,7 +301,7 @@ fn fixture_world_draw_stats_count_visible_sections() {
     ];
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty(sections);
-    let updates = mesher.mesh_dirty(&world, &art);
+    let updates = mesher.mesh_dirty(&world, &art, None);
 
     let mut render_world = RenderWorld::new(&core, &atlas_image, wgpu::Color::BLACK).unwrap();
     render_world.replace_meshes(&core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
@@ -313,4 +320,114 @@ fn fixture_world_draw_stats_count_visible_sections() {
     // Camera at (100,100,100) looking at the island: everything visible.
     let frustum = bread_render::Frustum::from_view_projection(vp);
     assert_eq!(render_world.store.visible_sections(&frustum).len(), 4);
+}
+
+/// Biome-tint demonstration: grayscale masks multiplied by the biome's grass
+/// and foliage colours. The scene shows an untinted mask, a grass-tinted
+/// mask and a foliage-tinted mask side by side so the difference is visible.
+#[test]
+fn biome_tint_showcase_matches_golden() {
+    let core = headless_core();
+    let registry = fixture_registry();
+    let mut world = World::new(StateId(0));
+
+    // Biome identity (world) + biome colours (resource layer).
+    let mut biomes = BiomeRegistry::new();
+    let biome_id = biomes.register("bread:plains");
+
+    let client_src =
+        std::fs::read_to_string(format!("{FIXTURES}/biomes/bread_plains.client_biome.json"))
+            .expect("fixture client biome");
+    let client_biome = parse_client_biome(&client_src, "bread_plains.client_biome.json")
+        .expect("fixture client biome parses");
+    let climate_src = std::fs::read_to_string(format!("{FIXTURES}/biomes/bread_plains.biome.json"))
+        .expect("fixture server biome");
+    let climate = parse_climate(&climate_src, "bread_plains.biome.json").expect("climate parses");
+    let colormaps =
+        ColormapLibrary::load_from_dir(std::path::Path::new(FIXTURES).join("colormap").as_path())
+            .expect("fixture colour maps load");
+    assert!(
+        !colormaps.is_empty(),
+        "the fixture ships at least one colour map"
+    );
+
+    let mut client_map = std::collections::BTreeMap::new();
+    client_map.insert(client_biome.identifier.clone(), client_biome.clone());
+    let mut climate_map = std::collections::BTreeMap::new();
+    climate_map.insert(client_biome.identifier.clone(), climate);
+    let palette = BiomePalette::resolve(
+        &client_map,
+        &climate_map,
+        &colormaps,
+        bread_resources::ColormapIndexing::default(),
+    )
+    .expect("palette resolves");
+
+    // Three blocks on a plinth: untinted mask, grass-tinted, foliage-tinted.
+    for x in 0..6 {
+        for z in 0..4 {
+            world
+                .set_block(
+                    BlockPos::new(x, 0, z),
+                    registry.find("bread:stone").unwrap(),
+                )
+                .unwrap();
+            world.set_biome_column(x, z, biome_id);
+        }
+    }
+    for (x, z, name) in [
+        (1, 1, "bread:grass_tinted"),
+        (3, 1, "bread:leaves"),
+        // The same grayscale mask with no tint slot: the strict A/B control.
+        (5, 1, "bread:mask"),
+    ] {
+        world
+            .set_block(BlockPos::new(x, 1, z), registry.find(name).unwrap())
+            .unwrap();
+        world.set_biome_column(x, z, biome_id);
+    }
+
+    let atlas_image = load_fixture_atlas();
+    let art = fixture_block_art(&registry, &atlas_image);
+    let sections = [SectionPos::new(0, 0, 0)];
+
+    let resolver = TintResolver {
+        biomes: &biomes,
+        palette: &palette,
+    };
+    let mut mesher = SectionMesher::new();
+    mesher.mark_all_dirty(sections);
+    let updates = mesher.mesh_dirty(&world, &art, Some(&resolver));
+    assert_eq!(updates.len(), 1);
+
+    let mut render_world = RenderWorld::new(
+        &core,
+        &atlas_image,
+        wgpu::Color {
+            r: 0.055,
+            g: 0.075,
+            b: 0.14,
+            a: 1.0,
+        },
+    )
+    .expect("render world");
+    render_world.replace_meshes(&core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
+
+    let camera = PerspectiveCamera::look_at(
+        Vec3::new(3.0, 4.2, 7.0),
+        Vec3::new(3.0, 1.0, 1.5),
+        45.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        100.0,
+    )
+    .expect("camera");
+    let view_projection = camera.view_projection();
+    render_world.set_camera(&core, view_projection);
+
+    let pixels = render_world
+        .render_to_texture(&core, view_projection, WIDTH, HEIGHT)
+        .expect("tint scene renders");
+    assert_scene_content(&pixels, "tint showcase");
+    compare_or_update_golden("tint_320x180.png", &pixels);
 }

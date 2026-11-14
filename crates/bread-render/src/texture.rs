@@ -18,16 +18,45 @@ pub struct Texture2D {
     pub width: u32,
     pub height: u32,
     pub mip_levels: u32,
+    /// The texture's GPU format. Colour data is sRGB; PBR data channels are
+    /// linear (`Rgba8Unorm`) and must never be gamma-decoded.
+    pub format: wgpu::TextureFormat,
 }
 
 impl Texture2D {
     /// Upload pre-mipped RGBA8 levels. Validates non-empty levels and
-    /// non-increasing dimensions.
+    /// non-increasing dimensions. Albedo colour data is sampled as sRGB.
     pub fn from_rgba8_levels(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         label: &str,
         levels: &[(u32, u32, Vec<u8>)],
+        filter: wgpu::FilterMode,
+        address: wgpu::AddressMode,
+    ) -> Result<Self, RenderError> {
+        Self::from_rgba8_levels_with_format(
+            device,
+            queue,
+            label,
+            levels,
+            wgpu::TextureFormat::Rgba8UnormSrgb,
+            filter,
+            address,
+        )
+    }
+
+    /// Upload pre-mipped RGBA8 levels with an explicit GPU format.
+    ///
+    /// Use [`wgpu::TextureFormat::Rgba8UnormSrgb`] for colour and
+    /// [`wgpu::TextureFormat::Rgba8Unorm`] for data channels (MER/normal),
+    /// which carry meaning, not colour.
+    #[allow(clippy::too_many_arguments)]
+    pub fn from_rgba8_levels_with_format(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        label: &str,
+        levels: &[(u32, u32, Vec<u8>)],
+        format: wgpu::TextureFormat,
         filter: wgpu::FilterMode,
         address: wgpu::AddressMode,
     ) -> Result<Self, RenderError> {
@@ -62,9 +91,12 @@ impl Texture2D {
             mip_level_count: mip_levels,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            // Albedo is sampled as sRGB — correct for color-managed output.
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            format,
+            // COPY_SRC keeps GPU contents inspectable (diagnostics/readback
+            // tests); it costs no extra memory.
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
 
@@ -109,7 +141,37 @@ impl Texture2D {
             width: *width,
             height: *height,
             mip_levels,
+            format,
         })
+    }
+
+    /// Upload a single-level CPU image as a **linear** data texture.
+    ///
+    /// Data channels (metalness/emissive/roughness/subsurface, normals) must
+    /// not be sRGB-decoded, so this always uses `Rgba8Unorm`.
+    pub fn from_cpu_image(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        label: &str,
+        image: &bread_resources::CpuImage,
+    ) -> Result<Self, RenderError> {
+        if !image.is_well_formed() {
+            return Err(RenderError::Texture(format!(
+                "{label}: malformed CPU image ({}x{}, {} bytes)",
+                image.width,
+                image.height,
+                image.pixels.len()
+            )));
+        }
+        Self::from_rgba8_levels_with_format(
+            device,
+            queue,
+            label,
+            &[(image.width, image.height, image.pixels.clone())],
+            wgpu::TextureFormat::Rgba8Unorm,
+            wgpu::FilterMode::Nearest,
+            wgpu::AddressMode::ClampToEdge,
+        )
     }
 
     /// Upload a [`AtlasImage`] (all levels) with NEAREST filtering and

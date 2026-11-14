@@ -20,7 +20,13 @@ fidelity against the Bedrock reference; not a voxel demo.
   fences, fence gates and plants render as real geometry with correct partial-geometry
   culling; 128 workspace tests; goldens for the island and a shape showcase.
   **ARM64 device validation remains NOT VERIFIED.**
-- **Phase 5 — Advanced rendering (lighting, fog, sky, tints):** not started.
+- **Phase 5 slice 1 — biome tinting & PBR resources:** done — colormap-driven
+  grass/foliage tinting (grayscale mask × biome colour), client-biome/climate parsing,
+  3,130 texture-set validation against the samples, MER/normal decoded and uploaded as
+  linear GPU textures (parsed + resident, **not yet shader-sampled**). 152 workspace
+  tests; tint golden + byte-exact GPU readback; AVD harness 4/4.
+  **ARM64 device validation remains NOT VERIFIED.**
+- **Phase 5 — later slices (lighting, fog, sky, water, translucent, shader PBR):** not started.
 
 ## Documentation map
 

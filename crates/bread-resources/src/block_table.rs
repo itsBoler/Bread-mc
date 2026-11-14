@@ -112,6 +112,65 @@ pub enum CardinalDirection {
     East,
 }
 
+/// Which biome colour tints a face.
+///
+/// Evidence: the samples' grass/foliage textures are grayscale masks
+/// (`grass_top.png` is fully grayscale; `leaves_oak.tga` is near-grayscale),
+/// i.e. Bedrock multiplies them by the biome's grass/foliage colour at
+/// runtime. Which *faces* of a block take the tint is block-specific and
+/// therefore declared per block in the table (e.g. the grass block's top
+/// face), never guessed by the renderer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TintSlot {
+    /// The biome's grass colour (`minecraft:grass_appearance`).
+    Grass,
+    /// The biome's foliage colour (`minecraft:foliage_appearance`).
+    Foliage,
+    /// The biome's dry-foliage colour (`minecraft:dry_foliage_color`).
+    DryFoliage,
+}
+
+impl TintSlot {
+    /// The colour-map family this slot resolves through.
+    pub fn family(self) -> TintFamily {
+        match self {
+            TintSlot::Grass => TintFamily::Grass,
+            TintSlot::Foliage | TintSlot::DryFoliage => TintFamily::Foliage,
+        }
+    }
+}
+
+/// Which colour family a tint slot draws from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TintFamily {
+    Grass,
+    Foliage,
+}
+
+/// Per-face tint slots. Face order: up, down, north, south, east, west.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct FaceTint {
+    pub slots: [Option<TintSlot>; 6],
+}
+
+impl FaceTint {
+    pub const NONE: FaceTint = FaceTint { slots: [None; 6] };
+
+    pub fn all(slot: TintSlot) -> Self {
+        FaceTint {
+            slots: [Some(slot); 6],
+        }
+    }
+
+    pub fn slot(&self, face: usize) -> Option<TintSlot> {
+        self.slots.get(face).copied().flatten()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.slots.iter().all(|s| s.is_none())
+    }
+}
+
 /// Face-culling opacity class.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Occlusion {
@@ -140,6 +199,9 @@ pub struct BlockDef {
     pub material: BlockMaterial,
     pub sound: Option<String>,
     pub textures: Option<TextureMapping>,
+    /// Biome colour applied to faces (biome data is kept separate from the
+    /// base texture data).
+    pub tint: FaceTint,
 }
 
 /// Parsed block table.
@@ -248,6 +310,8 @@ fn parse_block_def(name: &str, v: &Value, path_hint: &str) -> Result<BlockDef, R
         .map(|t| crate::pack::parse_texture_mapping(t, path_hint, name))
         .transpose()?;
 
+    let tint = parse_tint(obj.get("tint"), name, path_hint)?;
+
     Ok(BlockDef {
         name: name.to_owned(),
         geometry,
@@ -255,7 +319,69 @@ fn parse_block_def(name: &str, v: &Value, path_hint: &str) -> Result<BlockDef, R
         material,
         sound,
         textures,
+        tint,
     })
+}
+
+/// Parse the optional `tint` field: `"grass"` (all faces) or a face map
+/// (`{"up": "grass", "side": "foliage"}`).
+fn parse_tint(v: Option<&Value>, name: &str, path_hint: &str) -> Result<FaceTint, ResourceError> {
+    let Some(v) = v else {
+        return Ok(FaceTint::NONE);
+    };
+    let slot_of = |s: &str| -> Result<TintSlot, ResourceError> {
+        match s {
+            "grass" => Ok(TintSlot::Grass),
+            "foliage" => Ok(TintSlot::Foliage),
+            "dry_foliage" => Ok(TintSlot::DryFoliage),
+            other => Err(ResourceError::InvalidValue {
+                path: path_hint.into(),
+                field: format!("{name}.tint"),
+                value: other.to_owned(),
+            }),
+        }
+    };
+    match v {
+        Value::String(s) => Ok(FaceTint::all(slot_of(s)?)),
+        Value::Object(map) => {
+            // Face order: up, down, north, south, east, west.
+            let mut slots = [None; 6];
+            for (key, value) in map {
+                let slot = slot_of(value.as_str().ok_or_else(|| ResourceError::InvalidValue {
+                    path: path_hint.into(),
+                    field: format!("{name}.tint.{key}"),
+                    value: value.to_string(),
+                })?)?;
+                match key.as_str() {
+                    "up" => slots[0] = Some(slot),
+                    "down" => slots[1] = Some(slot),
+                    "north" => slots[2] = Some(slot),
+                    "south" => slots[3] = Some(slot),
+                    "east" => slots[4] = Some(slot),
+                    "west" => slots[5] = Some(slot),
+                    "side" => {
+                        slots[2] = Some(slot);
+                        slots[3] = Some(slot);
+                        slots[4] = Some(slot);
+                        slots[5] = Some(slot);
+                    }
+                    other => {
+                        return Err(ResourceError::InvalidValue {
+                            path: path_hint.into(),
+                            field: format!("{name}.tint.{other}"),
+                            value: "unknown face".to_owned(),
+                        });
+                    }
+                }
+            }
+            Ok(FaceTint { slots })
+        }
+        other => Err(ResourceError::InvalidValue {
+            path: path_hint.into(),
+            field: format!("{name}.tint"),
+            value: other.to_string(),
+        }),
+    }
 }
 
 fn parse_geometry(

@@ -28,6 +28,10 @@ pub enum ResourceError {
     /// A `/* ... */` comment was never closed.
     #[error("unterminated block comment in {path}")]
     UnterminatedComment { path: PathBuf },
+
+    /// An image referenced by a resource failed to decode.
+    #[error("image decode failed for {path}: {message}")]
+    Image { path: PathBuf, message: String },
 }
 
 impl ResourceError {

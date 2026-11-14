@@ -23,8 +23,30 @@ use crate::mesh::{
 use crate::shape::{self, FenceConnections, ShapeBox, WallConnections};
 use bread_core::grid::{BlockPos, SECTION_SIZE, SectionPos};
 use bread_resources::BlockMaterial;
-use bread_resources::{AtlasImage, BlockTable, GeometrySpec, Occlusion};
-use bread_world::{StateId, StateRegistry, World};
+use bread_resources::{AtlasImage, BlockTable, GeometrySpec, Occlusion, Rgb, TintSlot};
+use bread_world::{BiomeId, BiomeRegistry, StateId, StateRegistry, World};
+
+/// Resolves the biome colour of a face tint slot.
+///
+/// Biome identity lives in the world (bread-world); the colours live in the
+/// resource layer (bread-resources). This struct joins the two at mesh time.
+pub struct TintResolver<'a> {
+    pub biomes: &'a BiomeRegistry,
+    pub palette: &'a bread_resources::BiomePalette,
+}
+
+impl TintResolver<'_> {
+    /// Colour for `slot` in `biome` (None when the biome or colour is unknown).
+    pub fn color_for(&self, biome: BiomeId, slot: TintSlot) -> Option<Rgb> {
+        let name = self.biomes.name(biome)?;
+        let colors = self.palette.get(name)?;
+        Some(match slot {
+            TintSlot::Grass => colors.grass,
+            TintSlot::Foliage => colors.foliage,
+            TintSlot::DryFoliage => colors.dry_foliage?,
+        })
+    }
+}
 
 /// Which material path a visual resolves to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,6 +63,8 @@ pub struct BlockVisual {
     pub material: MaterialKind,
     /// Face UVs in face order: up, down, north, south, east, west.
     pub face_tiles: [FaceUv; 6],
+    /// Per-face biome tint slots (colour data lives in the resource layer).
+    pub tint: bread_resources::FaceTint,
 }
 
 /// Registry × block table × atlas → per-state visuals.
@@ -131,6 +155,7 @@ fn resolve_one(
         occlusion: def.occlusion,
         material,
         face_tiles,
+        tint: def.tint,
     })
 }
 
@@ -230,8 +255,9 @@ type CrossQuad = [[f32; 3]; 4];
 struct CellGeometry {
     /// Boxes (absolute world units) for solid geometry.
     boxes: Vec<VoxelBox>,
-    /// Plant crosses (absolute world units) — no box faces, always double-sided.
-    crosses: Vec<CrossQuad>,
+    /// Plant crosses (absolute world units) — no box faces, always
+    /// double-sided, carrying the block's tile tint.
+    crosses: Vec<(CrossQuad, [u8; 4])>,
 }
 
 /// Convert a shape box (1/16 units, cell-local) to absolute world units,
@@ -250,6 +276,7 @@ fn shape_to_world(r#box: ShapeBox, cell_origin: [f32; 3], face_uvs: [FaceUv; 6])
             cell_origin[2] + r#box.max[2] * s,
         ],
         face_uvs,
+        face_tints: [crate::mesh::NO_TINT; 6],
         cull: [false; 6],
     }
 }
@@ -271,10 +298,11 @@ fn cell_geometry(
     art: &BlockArt,
     pos: BlockPos,
     visual: &BlockVisual,
+    tint: Option<&TintResolver<'_>>,
 ) -> CellGeometry {
     let cell_origin = [pos.x as f32, pos.y as f32, pos.z as f32];
     let mut boxes: Vec<VoxelBox> = Vec::new();
-    let mut crosses: Vec<CrossQuad> = Vec::new();
+    let mut crosses: Vec<(CrossQuad, [u8; 4])> = Vec::new();
 
     let shape_boxes: Vec<ShapeBox> = match &visual.geometry {
         GeometrySpec::Cube => vec![ShapeBox::new([0.0, 0.0, 0.0], [16.0, 16.0, 16.0])],
@@ -348,14 +376,40 @@ fn cell_geometry(
                         cell_origin[2] + p[2] / 16.0,
                     ];
                 }
-                crosses.push(world_quad);
+                crosses.push((world_quad, crate::mesh::NO_TINT));
             }
             Vec::new()
         }
     };
 
+    // Per-face biome tint: the block table declares which faces take the
+    // grass/foliage colour; the colour comes from the column's biome.
+    let biome = world.biome_at(pos.x, pos.z);
+    let mut face_tints = [crate::mesh::NO_TINT; 6];
+    for (face, slot) in visual.tint.slots.iter().enumerate() {
+        let Some(slot) = slot else { continue };
+        let Some(resolver) = tint else { continue };
+        if let Some(color) = resolver.color_for(biome, *slot) {
+            face_tints[face] = [color.r, color.g, color.b, 255];
+        }
+    }
+
+    // Cross-shaped plants use one representative tile for both quads and
+    // take the block's first declared tint slot. (Previously they emitted
+    // full-atlas 0..1 UVs, which sampled unrelated tiles — fixed here.)
+    let cross_tint = face_tints
+        .iter()
+        .copied()
+        .find(|t| *t != crate::mesh::NO_TINT)
+        .unwrap_or(crate::mesh::NO_TINT);
+    for entry in &mut crosses {
+        entry.1 = cross_tint;
+    }
+
     for b in shape_boxes {
-        boxes.push(shape_to_world(b, cell_origin, visual.face_tiles));
+        let mut vb = shape_to_world(b, cell_origin, visual.face_tiles);
+        vb.face_tints = face_tints;
+        boxes.push(vb);
     }
 
     // Face culling: a face on the cell boundary is hidden when a neighbour
@@ -412,6 +466,7 @@ pub fn mesh_section(
     world: &World,
     section: SectionPos,
     art: &BlockArt,
+    tint: Option<&TintResolver<'_>>,
 ) -> (SectionMeshes, MeshBuildStats) {
     let start = Instant::now();
     let mut stats = MeshBuildStats::default();
@@ -431,7 +486,7 @@ pub fn mesh_section(
                     continue; // air or unregistered state
                 };
 
-                let geometry = cell_geometry(world, art, pos, visual);
+                let geometry = cell_geometry(world, art, pos, visual, tint);
                 let mesh = if visual.material == MaterialKind::Opaque {
                     &mut opaque
                 } else {
@@ -439,9 +494,17 @@ pub fn mesh_section(
                 };
                 let faces_before = mesh.indices.len();
                 emit_boxes(mesh, &geometry.boxes);
-                for quad in &geometry.crosses {
-                    let uvs = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
-                    emit_double_sided_quad(mesh, *quad, uvs);
+                for (quad, tint) in &geometry.crosses {
+                    // Crosses sample their declared tile (face 2 is the
+                    // representative side texture), not the whole atlas.
+                    let tile = visual.face_tiles[2];
+                    let uvs = [
+                        [tile.u0, tile.v0],
+                        [tile.u1, tile.v0],
+                        [tile.u1, tile.v1],
+                        [tile.u0, tile.v1],
+                    ];
+                    emit_double_sided_quad(mesh, *quad, uvs, *tint);
                 }
                 stats.faces_emitted += ((mesh.indices.len() - faces_before) / 6) as u32;
                 stats.faces_culled += geometry
@@ -519,13 +582,14 @@ impl SectionMesher {
         &mut self,
         world: &World,
         art: &BlockArt,
+        tint: Option<&TintResolver<'_>>,
     ) -> Vec<(SectionPos, SectionMeshes, MeshBuildStats)> {
         let dirty = std::mem::take(&mut self.dirty);
         self.known_dirty.clear();
         dirty
             .into_iter()
             .map(|section| {
-                let (meshes, stats) = mesh_section(world, section, art);
+                let (meshes, stats) = mesh_section(world, section, art, tint);
                 (section, meshes, stats)
             })
             .collect()
@@ -569,7 +633,7 @@ mod tests {
             "bread:fence": { "geometry": "fence", "occlusion": "none", "material": "opaque", "textures": "face_side" },
             "bread:fence_gate_north": { "geometry": "fence_gate_north", "occlusion": "none", "material": "opaque", "textures": "face_side" },
             "bread:plant": { "geometry": "cross", "occlusion": "none", "material": "cutout", "textures": "face_top" },
-            "bread:grass": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": { "up": "face_top", "side": "face_side", "down": "face_bottom" } }
+            "bread:grass": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": { "up": "face_top", "side": "face_side", "down": "face_bottom" }, "tint": { "up": "grass" } }
         }
     }"#;
 
@@ -660,7 +724,7 @@ mod tests {
         let atlas = fixture_atlas();
         let art = fixture_art(&atlas, &registry);
         let world = World::new(StateId(0));
-        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
+        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
         assert_eq!(meshes.opaque.index_count() + meshes.cutout.index_count(), 0);
         assert_eq!(stats.faces_emitted, 0);
     }
@@ -671,7 +735,7 @@ mod tests {
         let atlas = fixture_atlas();
         let art = fixture_art(&atlas, &registry);
         let world = world_with(&registry, &[(0, 0, 0, "bread:stone")]);
-        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
+        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
         assert_eq!(stats.faces_emitted, 6);
         assert_eq!(meshes.opaque.vertex_count(), 24);
         assert_eq!(meshes.opaque.index_count(), 36);
@@ -687,7 +751,7 @@ mod tests {
             &registry,
             &[(0, 0, 0, "bread:stone"), (1, 0, 0, "bread:stone")],
         );
-        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
+        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
         assert_eq!(
             stats.faces_emitted, 10,
             "two adjacent cubes share one hidden face pair"
@@ -705,7 +769,7 @@ mod tests {
             &registry,
             &[(0, 0, 0, "bread:stone"), (1, 0, 0, "bread:glass")],
         );
-        let (_, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
+        let (_, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
         assert_eq!(
             stats.faces_emitted, 11,
             "stone's face toward glass renders; glass face into stone is hidden"
@@ -717,6 +781,108 @@ mod tests {
     }
 
     #[test]
+    fn plant_crosses_sample_their_tile_not_the_whole_atlas() {
+        let registry = test_registry();
+        let atlas = fixture_atlas();
+        let art = fixture_art(&atlas, &registry);
+        let world = world_with(&registry, &[(0, 0, 0, "bread:plant")]);
+        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        let (u0, v0, u1, v1) = atlas.tile_uv("face_top").expect("face_top tile");
+        assert!(
+            !(u0 == 0.0 && v0 == 0.0 && u1 == 1.0 && v1 == 1.0),
+            "test requires a packed tile smaller than the atlas"
+        );
+        assert!(!meshes.cutout.vertices.is_empty());
+        for v in &meshes.cutout.vertices {
+            assert!(
+                v.uv[0] >= u0 - 1e-6
+                    && v.uv[0] <= u1 + 1e-6
+                    && v.uv[1] >= v0 - 1e-6
+                    && v.uv[1] <= v1 + 1e-6,
+                "cross vertex UV {:?} escapes tile rect ({u0}, {v0}, {u1}, {v1})",
+                v.uv
+            );
+        }
+    }
+
+    #[test]
+    fn biome_tint_is_applied_to_declared_faces_only() {
+        use bread_resources::{
+            BiomePalette, ClientBiome, ColormapIndexing, ColormapLibrary, TintSource,
+        };
+        use bread_world::BiomeRegistry;
+
+        let registry = test_registry();
+        let atlas = fixture_atlas();
+        let art = fixture_art(&atlas, &registry);
+        let mut world = world_with(&registry, &[(0, 0, 0, "bread:grass")]);
+        let mut biomes = BiomeRegistry::new();
+        let biome = biomes.register("test:plains");
+        world.set_biome_column(0, 0, biome);
+
+        let grass = bread_resources::Rgb {
+            r: 10,
+            g: 200,
+            b: 30,
+        };
+        let mut client = std::collections::BTreeMap::new();
+        client.insert(
+            "test:plains".to_owned(),
+            ClientBiome {
+                identifier: "test:plains".to_owned(),
+                grass: Some(TintSource::Color(grass)),
+                foliage: Some(TintSource::Color(grass)),
+                dry_foliage: None,
+                grass_is_shaded: false,
+            },
+        );
+        let palette = BiomePalette::resolve(
+            &client,
+            &std::collections::BTreeMap::new(),
+            &ColormapLibrary::default(),
+            ColormapIndexing::default(),
+        )
+        .unwrap();
+        let resolver = TintResolver {
+            biomes: &biomes,
+            palette: &palette,
+        };
+        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, Some(&resolver));
+
+        let tint = [grass.r, grass.g, grass.b, 255];
+        let tinted = meshes
+            .opaque
+            .vertices
+            .iter()
+            .filter(|v| v.tint == tint)
+            .count();
+        assert_eq!(tinted, 4, "only the declared up face carries the tint");
+        assert_eq!(
+            meshes.opaque.vertices.len() - tinted,
+            20,
+            "the other five faces stay neutral white"
+        );
+        assert!(
+            meshes
+                .opaque
+                .vertices
+                .iter()
+                .filter(|v| v.tint != tint)
+                .all(|v| v.tint == crate::mesh::NO_TINT)
+        );
+
+        // Without a resolver the same mesh is fully neutral (no accidental tint).
+        let (neutral, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        assert!(
+            neutral
+                .opaque
+                .vertices
+                .iter()
+                .all(|v| v.tint == crate::mesh::NO_TINT)
+        );
+    }
+
+    #[test]
     fn half_slabs_are_half_height_and_six_faces() {
         let registry = test_registry();
         let atlas = fixture_atlas();
@@ -724,7 +890,7 @@ mod tests {
 
         for (name, expect_top) in [("bread:slab_bottom", 0.5), ("bread:slab_top", 1.0)] {
             let world = world_with(&registry, &[(0, 0, 0, name)]);
-            let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
+            let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
             assert_eq!(stats.faces_emitted, 6, "{name} emits six faces");
             let aabb = meshes.opaque.aabb().unwrap();
             assert!((aabb.max.y - expect_top).abs() < 1e-6, "{name} height");
@@ -748,7 +914,7 @@ mod tests {
             &registry,
             &[(0, 0, 0, "bread:stone"), (0, 1, 0, "bread:slab_bottom")],
         );
-        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
+        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
         // The touching faces are hidden both ways: cube 6-1=5, slab 6-1=5.
         assert_eq!(stats.faces_emitted, 10);
         assert!(stats.faces_culled >= 2);
@@ -767,7 +933,7 @@ mod tests {
             "bread:stairs_west",
         ] {
             let world = world_with(&registry, &[(0, 0, 0, name)]);
-            let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
+            let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
             assert!(
                 stats.faces_emitted > 6,
                 "{name} has more than a cube's faces"
@@ -787,7 +953,7 @@ mod tests {
         let atlas = fixture_atlas();
         let art = fixture_art(&atlas, &registry);
         let world = world_with(&registry, &[(0, 0, 0, "bread:stairs_north_top")]);
-        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
+        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
         let aabb = meshes.opaque.aabb().unwrap();
         assert!(
             (aabb.max.y - 1.0).abs() < 1e-6,
@@ -809,9 +975,9 @@ mod tests {
         let straight = world_with(&registry, &[(0, 0, 0, "bread:stairs_north")]);
         let inner = world_with(&registry, &[(0, 0, 0, "bread:stairs_north_inner_left")]);
         let outer = world_with(&registry, &[(0, 0, 0, "bread:stairs_north_outer_right")]);
-        let (ms, s) = mesh_section(&straight, SectionPos::new(0, 0, 0), &art);
-        let (mi, i) = mesh_section(&inner, SectionPos::new(0, 0, 0), &art);
-        let (mo, _o) = mesh_section(&outer, SectionPos::new(0, 0, 0), &art);
+        let (ms, s) = mesh_section(&straight, SectionPos::new(0, 0, 0), &art, None);
+        let (mi, i) = mesh_section(&inner, SectionPos::new(0, 0, 0), &art, None);
+        let (mo, _o) = mesh_section(&outer, SectionPos::new(0, 0, 0), &art, None);
 
         // Inner corner: the step covers three quarters -> two boxes above the
         // base, so it has strictly more upper geometry than a straight stair.
@@ -855,7 +1021,7 @@ mod tests {
         let atlas = fixture_atlas();
         let art = fixture_art(&atlas, &registry);
         let world = world_with(&registry, &[(0, 0, 0, "bread:wall")]);
-        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
+        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
         // Post box only: 6 faces.
         assert_eq!(stats.faces_emitted, 6);
         let aabb = meshes.opaque.aabb().unwrap();
@@ -877,7 +1043,7 @@ mod tests {
             &registry,
             &[(0, 0, 0, "bread:wall"), (1, 0, 0, "bread:wall")],
         );
-        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
+        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
         assert!(stats.faces_emitted > 6, "connected walls grow arms");
         // The wall run is wider than a single post.
         let aabb = meshes.opaque.aabb().unwrap();
@@ -893,7 +1059,7 @@ mod tests {
             &registry,
             &[(0, 0, 0, "bread:wall"), (1, 0, 0, "bread:wall")],
         );
-        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
+        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
         let aabb = meshes.opaque.aabb().unwrap();
         assert!(
             aabb.max.x >= 1.0,
@@ -908,14 +1074,14 @@ mod tests {
         let atlas = fixture_atlas();
         let art = fixture_art(&atlas, &registry);
         let alone = world_with(&registry, &[(0, 0, 0, "bread:fence")]);
-        let (_meshes_a, stats_a) = mesh_section(&alone, SectionPos::new(0, 0, 0), &art);
+        let (_meshes_a, stats_a) = mesh_section(&alone, SectionPos::new(0, 0, 0), &art, None);
         assert_eq!(stats_a.faces_emitted, 6, "fence post only");
 
         let paired = world_with(
             &registry,
             &[(0, 0, 0, "bread:fence"), (1, 0, 0, "bread:fence")],
         );
-        let (meshes_b, stats_b) = mesh_section(&paired, SectionPos::new(0, 0, 0), &art);
+        let (meshes_b, stats_b) = mesh_section(&paired, SectionPos::new(0, 0, 0), &art, None);
         assert!(
             stats_b.faces_emitted > stats_a.faces_emitted,
             "fence grows a rail"
@@ -930,7 +1096,7 @@ mod tests {
         let atlas = fixture_atlas();
         let art = fixture_art(&atlas, &registry);
         let world = world_with(&registry, &[(0, 0, 0, "bread:plant")]);
-        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
+        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
         assert_eq!(
             meshes.opaque.index_count(),
             0,
@@ -950,7 +1116,7 @@ mod tests {
             &registry,
             &[(0, 0, 0, "bread:stone"), (1, 0, 0, "bread:plant")],
         );
-        let (_, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
+        let (_, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
         // The plant is non-occluding, so the cube's east face survives.
         assert!(
             stats.faces_culled < 1,
@@ -968,8 +1134,8 @@ mod tests {
             &registry,
             &[(15, 0, 0, "bread:stone"), (16, 0, 0, "bread:stone")],
         );
-        let (_, s0) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
-        let (_, s1) = mesh_section(&world, SectionPos::new(1, 0, 0), &art);
+        let (_, s0) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        let (_, s1) = mesh_section(&world, SectionPos::new(1, 0, 0), &art, None);
         // Section 0's east face is culled by section 1's block; section 1's west face likewise.
         assert_eq!(s0.faces_culled, 1);
         assert_eq!(s1.faces_culled, 1);
@@ -981,7 +1147,7 @@ mod tests {
         let atlas = fixture_atlas();
         let art = fixture_art(&atlas, &registry);
         let world = world_with(&registry, &[(0, 0, 0, "bread:grass")]);
-        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
+        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
         let top_uv = atlas.tile_uv("face_top").unwrap();
         // Top face verts are the first four (up face emitted first).
         for v in &meshes.opaque.vertices[..4] {
@@ -1018,7 +1184,7 @@ mod tests {
             &[(3, 3, 3, "bread:stone"), (20, 0, 0, "bread:stone")],
         );
         mesher.notify_changed(BlockPos::new(3, 3, 3));
-        let rebuilt = mesher.mesh_dirty(&world, &art);
+        let rebuilt = mesher.mesh_dirty(&world, &art, None);
         assert_eq!(rebuilt.len(), 1, "only the dirty section was meshed");
         assert_eq!(rebuilt[0].2.faces_emitted, 6);
     }

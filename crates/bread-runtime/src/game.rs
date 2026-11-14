@@ -9,12 +9,32 @@
 //! `Game` → `SectionMesher` → meshes → `RenderWorld` (bread-render).
 
 use bread_core::grid::{BlockPos, SectionPos};
-use bread_render::{BlockArt, PerspectiveCamera, SectionMesher, SectionMeshes};
-use bread_resources::{AtlasImage, BlockTable};
-use bread_world::{StateId, StateRegistry, World, build_fixture_world, fixture_registry};
+use bread_render::{BlockArt, PerspectiveCamera, SectionMesher, SectionMeshes, TintResolver};
+use bread_resources::{
+    AtlasImage, BiomePalette, BlockTable, ClientBiome, Climate, ColormapLibrary, LoadedTextureSet,
+};
+use bread_world::{
+    BiomeRegistry, StateId, StateRegistry, World, build_fixture_world, fixture_registry,
+};
 use glam::{Mat4, Vec3};
 
 use crate::error::RuntimeError;
+
+/// Everything the engine needs to build a frame: the block table, the packed
+/// atlas, the biome definition and its colour maps.
+///
+/// Loaded by the platform layer (APK assets or a directory on disk) and
+/// handed to [`Game`] — the runtime itself never touches the filesystem.
+pub struct GameAssets {
+    pub table: BlockTable,
+    pub atlas: AtlasImage,
+    pub client_biome: ClientBiome,
+    pub climate: Climate,
+    pub colormaps: ColormapLibrary,
+    /// Decoded PBR texture sets (CPU memory). Uploaded by the platform layer;
+    /// shaders do not sample them yet.
+    pub pbr_sets: std::collections::BTreeMap<String, LoadedTextureSet>,
+}
 
 /// The shared fixture world, wired to everything the engine needs for a
 /// complete frame without any platform concepts.
@@ -23,6 +43,13 @@ pub struct Game {
     pub world: World,
     /// Fixture registry (air = 0, then bread:* blocks in registration order).
     pub registry: StateRegistry,
+    /// Biome identity (world state) — names resolve against `palette`.
+    pub biomes: BiomeRegistry,
+    /// Biome colours (resource data), resolved once at startup.
+    pub palette: BiomePalette,
+    /// Decoded PBR texture sets (CPU memory, owned until the platform uploads
+    /// them; the renderer does not sample them yet).
+    pub pbr_sets: std::collections::BTreeMap<String, LoadedTextureSet>,
     art: BlockArt,
     mesher: SectionMesher,
     camera_eye: Vec3,
@@ -32,15 +59,51 @@ pub struct Game {
 }
 
 impl Game {
-    /// Build the fixture world: registry, island, block art, mesher.
-    pub fn new(table: &BlockTable, atlas: &AtlasImage) -> Result<Self, RuntimeError> {
+    /// Build the fixture world: registry, island, biomes, block art, mesher.
+    pub fn new(assets: GameAssets) -> Result<Self, RuntimeError> {
+        let GameAssets {
+            table,
+            atlas,
+            client_biome,
+            climate,
+            colormaps,
+            pbr_sets,
+        } = assets;
+
         let registry = fixture_registry();
 
         let mut world = World::new(StateId(0));
         build_fixture_world(&mut world, &registry);
 
+        // Biome identity lives in the world; colours come from the resource
+        // layer and are resolved once (not per vertex).
+        let mut biomes = BiomeRegistry::new();
+        let biome_id = biomes.register(client_biome.identifier.clone());
+        for x in 0..32 {
+            for z in 0..32 {
+                world.set_biome_column(x, z, biome_id);
+            }
+        }
+        let mut client_map = std::collections::BTreeMap::new();
+        client_map.insert(client_biome.identifier.clone(), client_biome.clone());
+        let mut climate_map = std::collections::BTreeMap::new();
+        climate_map.insert(client_biome.identifier.clone(), climate);
+        let palette = BiomePalette::resolve(
+            &client_map,
+            &climate_map,
+            &colormaps,
+            bread_resources::ColormapIndexing::default(),
+        )?;
+        tracing::info!(
+            biome = %client_biome.identifier,
+            grass = ?palette.get(&client_biome.identifier).map(|c| c.grass),
+            foliage = ?palette.get(&client_biome.identifier).map(|c| c.foliage),
+            colormaps = colormaps.len(),
+            "biome palette resolved"
+        );
+
         let mut warnings = Vec::new();
-        let art = BlockArt::resolve(&registry, table, atlas, &mut warnings);
+        let art = BlockArt::resolve(&registry, &table, &atlas, &mut warnings);
         for warning in &warnings {
             tracing::warn!("block art: {warning}");
         }
@@ -63,10 +126,16 @@ impl Game {
         Ok(Self {
             world,
             registry,
+            biomes,
+            palette,
+            pbr_sets,
             art,
             mesher,
-            camera_eye: Vec3::new(20.5, 8.5, 18.5),
-            camera_target: Vec3::new(12.0, 5.0, 11.0),
+            // AVD view: south-east of the island looking across it, so the
+            // biome-tinted grass/foliage patch (x 24..27, z 20..23) is in
+            // frame alongside the shape showcase.
+            camera_eye: Vec3::new(30.5, 9.5, 28.5),
+            camera_target: Vec3::new(18.0, 4.5, 15.0),
             fov_y_radians: 55.0_f32.to_radians(),
             clear_color: [0.055, 0.075, 0.14, 1.0],
         })
@@ -93,8 +162,12 @@ impl Game {
 
     /// Re-mesh dirty sections; returns only what changed this tick.
     pub fn frame_update(&mut self) -> Vec<(SectionPos, SectionMeshes)> {
+        let resolver = TintResolver {
+            biomes: &self.biomes,
+            palette: &self.palette,
+        };
         self.mesher
-            .mesh_dirty(&self.world, &self.art)
+            .mesh_dirty(&self.world, &self.art, Some(&resolver))
             .into_iter()
             .map(|(section, meshes, stats)| {
                 if stats.faces_emitted > 0 {

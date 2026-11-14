@@ -20,7 +20,11 @@
             "occlusion": "full",
             "material": "opaque",
             "sound": "grass",
-            "textures": { "up": "face_top", "side": "face_side", "down": "face_bottom" }
+            "textures": {
+                "up": "face_top",
+                "side": "face_side",
+                "down": "face_bottom"
+            }
         },
         "bread:glass": {
             "geometry": "cube",
@@ -91,6 +95,35 @@
             "material": "cutout",
             "sound": "grass",
             "textures": "face_top"
+        },
+        "bread:grass_tinted": {
+            "geometry": "cube",
+            "occlusion": "full",
+            "material": "opaque",
+            "sound": "grass",
+            "textures": {
+                "up": "face_grass_tint",
+                "side": "face_side",
+                "down": "face_bottom"
+            },
+            "tint": {
+                "up": "grass"
+            }
+        },
+        "bread:leaves": {
+            "geometry": "cube",
+            "occlusion": "none",
+            "material": "cutout",
+            "sound": "grass",
+            "textures": "face_leaves_tint",
+            "tint": "foliage"
+        },
+        "bread:mask": {
+            "geometry": "cube",
+            "occlusion": "full",
+            "material": "opaque",
+            "sound": "grass",
+            "textures": "face_grass_tint"
         }
     }
 }

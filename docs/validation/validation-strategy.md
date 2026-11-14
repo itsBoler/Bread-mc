@@ -68,6 +68,10 @@ Every claim lives in a reference record (`docs/references/<domain>-reference.md`
 - Phase 2: x86_64 AVD smoke test green; frame counter present; logcat crash scan wired in.
 - Phase 3: first deterministic scene (textured fullscreen quad → then cube) with golden image; camera unit tests.
 - Phase 4: chunk scene goldens; frustum culling property tests (visible-set correctness).
-- Phase 5: fog/sky/AO scenes; lighting decisions each carry evidence class.
+- Phase 5 slice 1: biome-tint golden (`tint_320x180.png`: untinted vs grass-tinted vs
+  foliage-tinted masks), colormap/palette unit tests, samples-gated validation of all 8 real
+  colour maps + all client biomes + all 3,130 texture sets, byte-exact GPU readback proving
+  MER/normal stay linear, and an AVD log assertion that PBR is resident but not shader-sampled.
+- Phase 5 later: fog/sky/AO scenes; lighting decisions each carry evidence class.
 - Phase 6+: behavioral corpus seeded from Tier-1 block docs; world-engine golden saves.
 - Phase 9: redstone corpus with per-case evidence records.

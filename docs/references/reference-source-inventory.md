@@ -20,6 +20,12 @@
 - **Can support:** official format documentation, documented component properties and their defaults/ranges — VERIFIED_OFFICIAL for what is documented.
 - **Cannot support:** undocumented internals; exact C++ behavior; unpublished lighting/AO math.
 - Key sections to mine per phase: Scripting/reference JSON (Phase 1–2), Texture Sets / Atmospherics / Fogs / Lighting / Water (Phase 3–5), Redstone-relevant block/component docs (Phase 9).
+- Phase 5 slice 1 used: `documentation/Texture Sets.html` (layer/channel semantics),
+  `metadata/json_schemas/client/biome/*` (grass/foliage appearance + colour-map enumerations),
+  `resource_pack/textures/colormap/*` (8 maps, 256×256), `resource_pack/biomes/*.client_biome.json`,
+  `behavior_pack/biomes/*.biome.json` (`minecraft:climate`), and the 3,130
+  `textures/**/*.texture_set.json` files. The **colour-map sampling coordinates are UNKNOWN**
+  in all official material; ADR-0006 records the INFERRED rule and its swappable alternative.
 
 ### T1.3 Mojang GitHub — bedrock-samples repository
 

@@ -107,6 +107,7 @@ impl FaceUv {
 /// One axis-aligned box of a block's geometry, in absolute world units.
 /// `face_uvs` follows the face order used everywhere here: 0=up, 1=down,
 /// 2=north(-Z), 3=south(+Z), 4=east(+X), 5=west(-X).
+/// `face_tints` carries the per-face biome tint (RGBA8, white = untinted).
 /// `cull[i] == true` skips that face entirely (hidden by a neighbour);
 /// same-block containment culling is always applied during emission.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -114,8 +115,12 @@ pub struct VoxelBox {
     pub min: [f32; 3],
     pub max: [f32; 3],
     pub face_uvs: [FaceUv; 6],
+    pub face_tints: [[u8; 4]; 6],
     pub cull: [bool; 6],
 }
+
+/// The neutral tint (no multiplication).
+pub const NO_TINT: [u8; 4] = [255, 255, 255, 255];
 
 impl VoxelBox {
     /// A box spanning the whole cell at `origin` (world units).
@@ -124,8 +129,15 @@ impl VoxelBox {
             min: origin,
             max: [origin[0] + 1.0, origin[1] + 1.0, origin[2] + 1.0],
             face_uvs,
+            face_tints: [NO_TINT; 6],
             cull: [false; 6],
         }
+    }
+
+    /// Set the tint of one face.
+    pub fn with_face_tint(mut self, face: usize, tint: [u8; 4]) -> Self {
+        self.face_tints[face] = tint;
+        self
     }
 }
 
@@ -227,22 +239,27 @@ pub(crate) fn emit_boxes(mesh: &mut Mesh, boxes: &[VoxelBox]) {
                 [face_uv.u1, face_uv.v1],
                 [face_uv.u0, face_uv.v1],
             ];
+            let tint = r#box.face_tints[face];
             let verts = [
                 Vertex {
                     position: corners[0],
                     uv: uvs[0],
+                    tint,
                 },
                 Vertex {
                     position: corners[1],
                     uv: uvs[1],
+                    tint,
                 },
                 Vertex {
                     position: corners[2],
                     uv: uvs[2],
+                    tint,
                 },
                 Vertex {
                     position: corners[3],
                     uv: uvs[3],
+                    tint,
                 },
             ];
             quad(mesh, verts, normal);
@@ -252,23 +269,32 @@ pub(crate) fn emit_boxes(mesh: &mut Mesh, boxes: &[VoxelBox]) {
 
 /// Emit a double-sided quad (two opposing triangles sets) — used for plant
 /// crosses which are visible from both sides.
-pub(crate) fn emit_double_sided_quad(mesh: &mut Mesh, corners: [[f32; 3]; 4], uvs: [[f32; 2]; 4]) {
+pub(crate) fn emit_double_sided_quad(
+    mesh: &mut Mesh,
+    corners: [[f32; 3]; 4],
+    uvs: [[f32; 2]; 4],
+    tint: [u8; 4],
+) {
     let verts = [
         Vertex {
             position: corners[0],
             uv: uvs[0],
+            tint,
         },
         Vertex {
             position: corners[1],
             uv: uvs[1],
+            tint,
         },
         Vertex {
             position: corners[2],
             uv: uvs[2],
+            tint,
         },
         Vertex {
             position: corners[3],
             uv: uvs[3],
+            tint,
         },
     ];
     quad(mesh, verts, [0.0, 1.0, 0.0]);
@@ -397,12 +423,14 @@ mod tests {
             min: [0.0, 0.0, 0.0],
             max: [1.0, 0.5, 1.0],
             face_uvs: [red_uv(); 6],
+            face_tints: [NO_TINT; 6],
             cull: [false; 6],
         };
         let upper = VoxelBox {
             min: [0.0, 0.5, 0.0],
             max: [1.0, 1.0, 1.0],
             face_uvs: [red_uv(); 6],
+            face_tints: [NO_TINT; 6],
             cull: [false; 6],
         };
         let mut mesh = Mesh::new();
@@ -420,6 +448,7 @@ mod tests {
             min: [0.0, 1.0, 0.0],
             max: [1.0, 1.5, 1.0],
             face_uvs: [red_uv(); 6],
+            face_tints: [NO_TINT; 6],
             cull: [false; 6],
         };
         assert!(neighbor_hides_face(&[slab_above], 0, &ours));
@@ -430,6 +459,7 @@ mod tests {
             min: [0.0, 1.5, 0.0],
             max: [1.0, 2.0, 1.0],
             face_uvs: [red_uv(); 6],
+            face_tints: [NO_TINT; 6],
             cull: [false; 6],
         };
         assert!(!neighbor_hides_face(&[floating], 0, &ours));
@@ -440,6 +470,7 @@ mod tests {
             min: [0.0, 1.0, 0.0],
             max: [0.5, 2.0, 1.0],
             face_uvs: [red_uv(); 6],
+            face_tints: [NO_TINT; 6],
             cull: [false; 6],
         };
         assert!(!neighbor_hides_face(&[half], 0, &ours));

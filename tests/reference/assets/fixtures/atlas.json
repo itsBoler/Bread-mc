@@ -7,6 +7,8 @@
         "face_top": { "textures": "face_top" },
         "face_side": { "textures": "face_side" },
         "face_bottom": { "textures": "face_bottom" },
+        "face_grass_tint": { "textures": "face_grass_tint" },
+        "face_leaves_tint": { "textures": "face_leaves_tint" },
         "missing": { "textures": "missing_texture" }
     }
 }
