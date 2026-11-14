@@ -22,7 +22,7 @@ use crate::world::World;
 /// Registration order of fixture states (append-only): air is always id 0.
 /// Matches the alphabetical order in
 /// `tests/reference/assets/fixtures/block_table.json`.
-pub const FIXTURE_BLOCK_NAMES: [&str; 21] = [
+pub const FIXTURE_BLOCK_NAMES: [&str; 22] = [
     "minecraft:air",
     "bread:dirt",
     "bread:fence",
@@ -47,6 +47,7 @@ pub const FIXTURE_BLOCK_NAMES: [&str; 21] = [
     "bread:pbr_rough",
     "bread:pbr_emissive",
     "bread:pbr_normal",
+    "bread:pbr_foliage",
 ];
 
 /// Build the fixture registry: air + the fixture blocks.
@@ -86,6 +87,7 @@ pub fn build_fixture_world(world: &mut World, registry: &StateRegistry) {
     let pbr_rough = fixture_state(registry, "bread:pbr_rough");
     let pbr_emissive = fixture_state(registry, "bread:pbr_emissive");
     let pbr_normal = fixture_state(registry, "bread:pbr_normal");
+    let pbr_foliage = fixture_state(registry, "bread:pbr_foliage");
     let fence = fixture_state(registry, "bread:fence");
     let plant = fixture_state(registry, "bread:plant");
 
@@ -162,6 +164,10 @@ pub fn build_fixture_world(world: &mut World, registry: &StateRegistry) {
             .set_block(BlockPos::new(18 + i as i32, 5, 18), state)
             .unwrap();
     }
+    // Combined biome tint + PBR material (foliage tint on a rough dielectric).
+    world
+        .set_block(BlockPos::new(22, 5, 18), pbr_foliage)
+        .unwrap();
 }
 
 #[cfg(test)]

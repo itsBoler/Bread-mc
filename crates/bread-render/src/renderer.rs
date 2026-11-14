@@ -20,6 +20,7 @@ use glam::Mat4;
 use crate::chunk::SectionMeshes;
 use crate::error::RenderError;
 use crate::frustum::{Aabb, Frustum};
+use crate::lighting::WorldLighting;
 use crate::material::MaterialSystem;
 use crate::material_resources::MaterialResources;
 use crate::mesh::{Mesh, MeshBuffers};
@@ -342,6 +343,8 @@ pub struct RenderWorld {
     pub materials: MaterialResources,
     pub atlas_bind_group: wgpu::BindGroup,
     camera_buffer: wgpu::Buffer,
+    lighting_buffer: wgpu::Buffer,
+    lighting: WorldLighting,
     camera_bind_group: wgpu::BindGroup,
     clear_color: wgpu::Color,
     opaque_pipeline: wgpu::RenderPipeline,
@@ -384,9 +387,21 @@ impl RenderWorld {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let camera_bind_group = core
-            .materials
-            .camera_bind_group(&core.device, &camera_buffer);
+        let lighting = WorldLighting::default();
+        let lighting_buffer = core.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("bread-lighting-uniform"),
+            size: std::mem::size_of::<crate::lighting::LightingUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        core.queue.write_buffer(
+            &lighting_buffer,
+            0,
+            bytemuck::bytes_of(&lighting.to_uniform()),
+        );
+        let camera_bind_group =
+            core.materials
+                .camera_bind_group(&core.device, &camera_buffer, &lighting_buffer);
         let opaque_pipeline = core
             .materials
             .pipeline(crate::material::MATERIAL_OPAQUE)
@@ -413,6 +428,8 @@ impl RenderWorld {
             materials,
             atlas_bind_group,
             camera_buffer,
+            lighting_buffer,
+            lighting,
             camera_bind_group,
             clear_color,
             opaque_pipeline,
@@ -436,6 +453,25 @@ impl RenderWorld {
                 camera_pos: [eye.x, eye.y, eye.z, 1.0],
             }),
         );
+    }
+
+    /// Update world lighting. Writes the uniform only when the value
+    /// actually changed (no redundant uploads, no pipeline rebuilds).
+    pub fn set_lighting(&mut self, core: &RendererCore, lighting: WorldLighting) {
+        if self.lighting == lighting {
+            return;
+        }
+        core.queue.write_buffer(
+            &self.lighting_buffer,
+            0,
+            bytemuck::bytes_of(&lighting.to_uniform()),
+        );
+        self.lighting = lighting;
+    }
+
+    /// Current world lighting.
+    pub fn lighting(&self) -> WorldLighting {
+        self.lighting
     }
 
     /// Upload re-meshed sections into the store.

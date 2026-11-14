@@ -31,4 +31,8 @@ pub enum RenderError {
     /// GPU readback (copy to buffer) failed.
     #[error("gpu readback failed: {0}")]
     Readback(String),
+
+    /// Lighting values are unusable (bad direction/range).
+    #[error("invalid lighting: {0}")]
+    Lighting(String),
 }

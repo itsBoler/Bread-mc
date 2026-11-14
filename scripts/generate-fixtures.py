@@ -134,6 +134,11 @@ def _checker(base, alt, size=16, step=4):
     return img
 
 
+def pbr_foliage():
+    """Grayscale foliage mask with a PBR texture set (tint × material)."""
+    return face_leaves_tint()
+
+
 def pbr_metal():
     return _checker((150, 150, 155, 255), (120, 120, 128, 255))
 
@@ -223,11 +228,13 @@ def main():
     save(pbr_rough(), "pbr_rough.png")
     save(pbr_emissive(), "pbr_emissive.png")
     save(pbr_normal_albedo(), "pbr_normal.png")
+    save(pbr_foliage(), "pbr_foliage.png")
     # Texture sets live in `pbr/`; their colour layers resolve next to them.
     save(pbr_metal(), "pbr/pbr_metal.png")
     save(pbr_rough(), "pbr/pbr_rough.png")
     save(pbr_emissive(), "pbr/pbr_emissive.png")
     save(pbr_normal_albedo(), "pbr/pbr_normal.png")
+    save(pbr_foliage(), "pbr/pbr_foliage.png")
     save(pbr_metal_mers(), "pbr/pbr_metal_mers.png")
     save(pbr_rough_mers(), "pbr/pbr_rough_mers.png")
     save(pbr_emissive_mers(), "pbr/pbr_emissive_mers.png")

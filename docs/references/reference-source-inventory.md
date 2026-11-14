@@ -31,6 +31,10 @@
   validation. The rule is COMMUNITY_DOCUMENTED + VERIFIED_IMPLEMENTATION, not
   VERIFIED_OFFICIAL; see ADR-0007. Packaging/licensing boundaries are recorded in
   `docs/references/asset-provenance.md`.
+- Phase 5 slice 3 used `documentation/Lighting.html` (lux units, ambient range,
+  keyframes, emissive desaturation, sky intensity) and the 15
+  `resource_pack/lighting/*.json` documents. Official data is parsed as evidence;
+  BREAD's normalized lighting is separate and BREAD-authored (ADR-0008).
 
 ### T1.3 Mojang GitHub — bedrock-samples repository
 

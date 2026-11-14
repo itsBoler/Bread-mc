@@ -18,4 +18,8 @@ pub enum RuntimeError {
     /// World storage failure.
     #[error(transparent)]
     World(#[from] bread_world::WorldError),
+
+    /// Renderer/scene setup failure (e.g. invalid lighting).
+    #[error(transparent)]
+    Render(#[from] bread_render::RenderError),
 }

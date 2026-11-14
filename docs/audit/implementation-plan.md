@@ -175,6 +175,29 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
   11,428 verts on AVD (14.7–16.1 fps SwiftShader); harness 4/4.
   **ARM64 device validation remains NOT VERIFIED.**
 
+## 8c. Phase 5 slice 3 — world-lighting foundation (DONE 2026-11-14)
+
+**STATUS: DONE 2026-11-14** (ADR-0008).
+- Lighting is data: `WorldLighting` (directional + ambient + sky intensity +
+  emissive desaturation) in one 80-byte uniform; no shader variants and no
+  lighting constants left in WGSL.
+- BRDF preserved (GGX/Smith-Schlick/Fresnel/Lambert); prior material tests and
+  goldens pass unchanged under default lighting.
+- Official evidence ingested: 15 lighting documents parsed (2 orbital, 13
+  static); lux/keyframe fields, ambient 0–5, emissive desaturation, sky
+  intensity documented as VERIFIED_OFFICIAL. **No lux→renderer conversion is
+  invented.**
+- Official `sky.intensity` scales indirect light; official
+  `emissive.desaturation` blends emissive albedo toward luma.
+- Deterministic scenes/goldens: sun high/low, ambient low/high, combined
+  biome tint + PBR. Quantitative: sun angle mean 134.10/max 205; ambient luma
+  +15.81; sky +7.58; desaturation chroma 57.20→7.76; tinted PBR diff 27.05.
+- Measured separately: 4-section CPU mesh 35.97 ms debug / 4.17 ms release host; mesh upload
+  343,080 bytes; data atlases 131,072 bytes; lighting uniform 80 bytes.
+- 188 workspace tests; AVD harness 4/4 (12.6–13.9 fps SwiftShader); 36-file APK
+  asset audit; reproducible APKs (arm64 `c40c4df1…`, x86_64 `f2bbd5b3…`).
+  **ARM64 hardware validation remains NOT VERIFIED.**
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

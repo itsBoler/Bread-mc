@@ -10,14 +10,15 @@ BREAD separates three kinds of content. They must not be conflated.
   `scripts/generate-fixtures.py` (Pillow drawing calls; no downloads).
 - Contents: synthetic 16×16 block textures, a synthetic atlas descriptor and
   block table, two biome JSON files with invented `bread:plains` values, a
-  16×16 authored colour-map ramp, and authored MER/normal maps.
+  16×16 authored colour-map ramp, authored MER/normal maps, and BREAD-authored
+  normalized lighting (`lighting.json`).
 - Licence: original BREAD test content; no Mojang art or data.
 - Packaging: `scripts/build-android.sh` copies the whole fixtures tree into
   `assets/fixtures/`.
 - Enforcement: every build runs `scripts/verify-apk-assets.sh`, which fails if
   any asset is outside `assets/fixtures/` or differs byte-for-byte from
-  `tests/reference/assets/`. Last measured result: **32 files, all
-  BREAD-authored, byte-identical**.
+  `tests/reference/assets/`. Last measured result: **36 files, all
+  BREAD-authored, byte-identical** (Phase 5 slice 3).
 
 ## 2. Mojang Bedrock Samples — reference material, never packaged
 

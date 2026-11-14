@@ -77,6 +77,10 @@ Every claim lives in a reference record (`docs/references/<domain>-reference.md`
   pixel/rect tests; GPU linear readback + neutral fallbacks; independent
   metal/rough/emissive/normal response measurements; PBR golden; mandatory APK
   asset-provenance audit.
-- Phase 5 later: fog/sky/AO scenes; lighting decisions each carry evidence class.
+- Phase 5 slice 3: matched sun-angle goldens, ambient-low/high goldens, combined
+  tint+PBR golden; quantitative sun-angle/ambient/sky-intensity/emissive-desaturation
+  checks; BRDF preservation under a second light; samples-gated ingestion of all 15
+  official lighting documents; separate CPU-mesh and upload-byte measurements.
+- Phase 5 later: fog/sky/water/translucency scenes; each decision carries an evidence class.
 - Phase 6+: behavioral corpus seeded from Tier-1 block docs; world-engine golden saves.
 - Phase 9: redstone corpus with per-case evidence records.

@@ -1,0 +1,18 @@
+{
+    "format_version": "1.0.0",
+    "bread:world_lighting": {
+        "sun": {
+            "direction": [0.4397, 0.8305, 0.3420],
+            "color": [1.05, 1.02, 0.98],
+            "intensity": 1.0
+        },
+        "ambient": {
+            "color": [1.0, 1.0, 1.0],
+            "intensity": 0.28,
+            "specular_color": [0.16, 0.18, 0.22]
+        },
+        "sky_intensity": 1.0,
+        "emissive_strength": 2.5,
+        "emissive_desaturation": 0.0
+    }
+}

@@ -21,6 +21,7 @@ use std::path::PathBuf;
 use bread_core::grid::{BlockPos, SectionPos};
 use bread_render::{
     BlockArt, PerspectiveCamera, RenderWorld, RendererCore, SectionMesher, TintResolver,
+    WorldLighting,
 };
 use bread_resources::{
     AtlasOptions, BiomePalette, BlockTable, ColormapLibrary, TextureSet, build_atlas,
@@ -113,6 +114,129 @@ fn fixture_pbr_atlases(
         build_data_atlas(base, &mer, [0, 0, 255, 0]).expect("MER atlas"),
         build_data_atlas(base, &normal, [128, 128, 255, 255]).expect("normal atlas"),
     )
+}
+
+/// Render the standard PBR showcase under the given world lighting.
+fn pbr_showcase_pixels(core: &RendererCore, lighting: WorldLighting) -> Vec<u8> {
+    let registry = fixture_registry();
+    let mut world = World::new(StateId(0));
+    for x in 0..5 {
+        for z in 0..5 {
+            world
+                .set_block(
+                    BlockPos::new(x, 0, z),
+                    registry.find("bread:stone").unwrap(),
+                )
+                .unwrap();
+        }
+    }
+    for (x, z, name) in [
+        (1, 1, "bread:pbr_metal"),
+        (3, 1, "bread:pbr_rough"),
+        (1, 3, "bread:pbr_emissive"),
+        (3, 3, "bread:pbr_normal"),
+    ] {
+        world
+            .set_block(BlockPos::new(x, 1, z), registry.find(name).unwrap())
+            .unwrap();
+    }
+
+    let atlas_image = load_fixture_atlas();
+    let art = fixture_block_art(&registry, &atlas_image);
+    let (mer_atlas, normal_atlas) = fixture_pbr_atlases(&atlas_image);
+    let sections = [SectionPos::new(0, 0, 0)];
+    let mut mesher = SectionMesher::new();
+    mesher.mark_all_dirty(sections);
+    let updates = mesher.mesh_dirty(&world, &art, None);
+
+    let mut render_world = RenderWorld::new_with_pbr(
+        core,
+        &atlas_image,
+        Some(&mer_atlas),
+        Some(&normal_atlas),
+        wgpu::Color {
+            r: 0.055,
+            g: 0.075,
+            b: 0.14,
+            a: 1.0,
+        },
+    )
+    .expect("PBR render world");
+    render_world.set_lighting(core, lighting);
+    render_world.replace_meshes(core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
+
+    let camera = PerspectiveCamera::look_at(
+        Vec3::new(2.5, 4.6, 7.6),
+        Vec3::new(2.5, 1.0, 2.0),
+        45.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        100.0,
+    )
+    .expect("camera");
+    let view_projection = camera.view_projection();
+    render_world.set_camera(core, view_projection);
+    render_world
+        .render_to_texture(core, view_projection, WIDTH, HEIGHT)
+        .expect("PBR scene renders")
+}
+
+/// Matched sun-angle scene: a metal and a rough dielectric side by side with
+/// the key-light reflection visible, so sun direction is visually obvious.
+fn sun_angle_pixels(core: &RendererCore, lighting: WorldLighting) -> Vec<u8> {
+    let registry = fixture_registry();
+    let mut world = World::new(StateId(0));
+    for x in 0..4 {
+        for z in 0..3 {
+            world
+                .set_block(
+                    BlockPos::new(x, 0, z),
+                    registry.find("bread:stone").unwrap(),
+                )
+                .unwrap();
+        }
+    }
+    for (x, name) in [(0, "bread:pbr_metal"), (2, "bread:pbr_rough")] {
+        world
+            .set_block(BlockPos::new(x, 1, 1), registry.find(name).unwrap())
+            .unwrap();
+    }
+    let atlas_image = load_fixture_atlas();
+    let art = fixture_block_art(&registry, &atlas_image);
+    let (mer_atlas, normal_atlas) = fixture_pbr_atlases(&atlas_image);
+    let mut mesher = SectionMesher::new();
+    mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
+    let updates = mesher.mesh_dirty(&world, &art, None);
+
+    let mut render_world = RenderWorld::new_with_pbr(
+        core,
+        &atlas_image,
+        Some(&mer_atlas),
+        Some(&normal_atlas),
+        wgpu::Color {
+            r: 0.055,
+            g: 0.075,
+            b: 0.14,
+            a: 1.0,
+        },
+    )
+    .unwrap();
+    render_world.set_lighting(core, lighting);
+    render_world.replace_meshes(core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
+    let camera = PerspectiveCamera::look_at(
+        Vec3::new(-1.26, 4.32, -0.86),
+        Vec3::new(1.2, 0.6, 0.9),
+        55.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        100.0,
+    )
+    .unwrap();
+    let vp = camera.view_projection();
+    render_world.set_camera(core, vp);
+    render_world
+        .render_to_texture(core, vp, WIDTH, HEIGHT)
+        .unwrap()
 }
 
 fn headless_core() -> RendererCore {
@@ -725,4 +849,146 @@ fn pbr_materials_produce_distinct_responses() {
         mean_luma(&emissive),
         mean_luma(&emissive_without_emission)
     );
+}
+
+/// Default sun angle on the matched metal/rough scene.
+#[test]
+fn lighting_sun_high_matches_golden() {
+    let core = headless_core();
+    let pixels = sun_angle_pixels(&core, WorldLighting::default());
+    assert_scene_content(&pixels, "default-sun lighting");
+    compare_or_update_golden("lighting_sun_high_320x180.png", &pixels);
+}
+
+/// Low sun angle: directional shading and specular placement change.
+#[test]
+fn lighting_sun_low_matches_golden() {
+    let core = headless_core();
+    let mut lighting = WorldLighting::default();
+    // Near-horizontal sun from the opposite side of the default key light.
+    lighting.sun.direction = Vec3::new(-0.75, 0.15, -0.64).normalize();
+    let pixels = sun_angle_pixels(&core, lighting);
+    assert_scene_content(&pixels, "low-sun lighting");
+    compare_or_update_golden("lighting_sun_low_320x180.png", &pixels);
+}
+
+/// Dim ambient: indirect illumination is visibly reduced.
+#[test]
+fn lighting_ambient_low_matches_golden() {
+    let core = headless_core();
+    let mut lighting = WorldLighting::default();
+    lighting.ambient.intensity = 0.05;
+    let pixels = pbr_showcase_pixels(&core, lighting);
+    assert_scene_content(&pixels, "low-ambient lighting");
+    compare_or_update_golden("lighting_ambient_low_320x180.png", &pixels);
+}
+
+/// Bright ambient: indirect illumination lifts the shadow side.
+#[test]
+fn lighting_ambient_high_matches_golden() {
+    let core = headless_core();
+    let mut lighting = WorldLighting::default();
+    lighting.ambient.intensity = 0.85;
+    let pixels = pbr_showcase_pixels(&core, lighting);
+    assert_scene_content(&pixels, "high-ambient lighting");
+    compare_or_update_golden("lighting_ambient_high_320x180.png", &pixels);
+}
+
+/// Combined biome tint + PBR: the same grayscale foliage mask is shown as a
+/// classic untinted control and as a tinted PBR rough dielectric.
+#[test]
+fn pbr_tinted_showcase_matches_golden() {
+    let core = headless_core();
+    let registry = fixture_registry();
+    let mut world = World::new(StateId(0));
+    for x in 0..4 {
+        for z in 0..3 {
+            world
+                .set_block(
+                    BlockPos::new(x, 0, z),
+                    registry.find("bread:stone").unwrap(),
+                )
+                .unwrap();
+        }
+    }
+    world
+        .set_block(BlockPos::new(1, 1, 1), registry.find("bread:mask").unwrap())
+        .unwrap();
+    world
+        .set_block(
+            BlockPos::new(2, 1, 1),
+            registry.find("bread:pbr_foliage").unwrap(),
+        )
+        .unwrap();
+
+    // Resolve the fixture biome palette (foliage tint).
+    let client_src =
+        std::fs::read_to_string(format!("{FIXTURES}/biomes/bread_plains.client_biome.json"))
+            .unwrap();
+    let client_biome = parse_client_biome(&client_src, "bread_plains.client_biome.json").unwrap();
+    let climate_src =
+        std::fs::read_to_string(format!("{FIXTURES}/biomes/bread_plains.biome.json")).unwrap();
+    let climate = parse_climate(&climate_src, "bread_plains.biome.json").unwrap();
+    let colormaps =
+        ColormapLibrary::load_from_dir(&PathBuf::from(FIXTURES).join("colormap")).unwrap();
+    let mut client = std::collections::BTreeMap::new();
+    client.insert(client_biome.identifier.clone(), client_biome.clone());
+    let mut climates = std::collections::BTreeMap::new();
+    climates.insert(client_biome.identifier.clone(), climate);
+    let palette =
+        BiomePalette::resolve(&client, &climates, &colormaps, Default::default()).unwrap();
+    let mut biomes = BiomeRegistry::new();
+    let biome = biomes.register(client_biome.identifier.clone());
+    for x in 0..4 {
+        for z in 0..3 {
+            world.set_biome_column(x, z, biome);
+        }
+    }
+    let resolver = TintResolver {
+        biomes: &biomes,
+        palette: &palette,
+    };
+
+    let atlas_image = load_fixture_atlas();
+    let art = fixture_block_art(&registry, &atlas_image);
+    let (mer_atlas, normal_atlas) = fixture_pbr_atlases(&atlas_image);
+    let sections = [SectionPos::new(0, 0, 0)];
+    let mut mesher = SectionMesher::new();
+    mesher.mark_all_dirty(sections);
+    let updates = mesher.mesh_dirty(&world, &art, Some(&resolver));
+    assert!(
+        updates[0].1.opaque_pbr.index_count() > 0,
+        "tinted block must render through the PBR bucket"
+    );
+
+    let mut render_world = RenderWorld::new_with_pbr(
+        &core,
+        &atlas_image,
+        Some(&mer_atlas),
+        Some(&normal_atlas),
+        wgpu::Color {
+            r: 0.055,
+            g: 0.075,
+            b: 0.14,
+            a: 1.0,
+        },
+    )
+    .unwrap();
+    render_world.replace_meshes(&core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
+    let camera = PerspectiveCamera::look_at(
+        Vec3::new(2.0, 3.6, 6.4),
+        Vec3::new(1.5, 1.0, 1.0),
+        45.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        100.0,
+    )
+    .unwrap();
+    let vp = camera.view_projection();
+    render_world.set_camera(&core, vp);
+    let pixels = render_world
+        .render_to_texture(&core, vp, WIDTH, HEIGHT)
+        .unwrap();
+    assert_scene_content(&pixels, "tinted PBR showcase");
+    compare_or_update_golden("pbr_tinted_320x180.png", &pixels);
 }

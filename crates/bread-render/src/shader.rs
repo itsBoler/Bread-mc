@@ -25,6 +25,20 @@ struct Camera {
 };
 @group(1) @binding(0) var<uniform> camera: Camera;
 
+struct Lighting {
+    // xyz = direction towards the light, w = intensity.
+    sun_direction: vec4<f32>,
+    // rgb = sun colour.
+    sun_color: vec4<f32>,
+    // rgb = ambient colour, w = ambient intensity.
+    ambient: vec4<f32>,
+    // rgb = ambient-specular colour, w = sky intensity (indirect scale).
+    ambient_specular: vec4<f32>,
+    // x = emissive strength, y = emissive desaturation.
+    emissive: vec4<f32>,
+};
+@group(1) @binding(1) var<uniform> lighting: Lighting;
+
 @group(0) @binding(0) var t_atlas: texture_2d<f32>;
 @group(0) @binding(1) var s_atlas: sampler;
 @group(0) @binding(2) var t_mer: texture_2d<f32>;
@@ -76,14 +90,6 @@ fn fs_cutout(in: VertexOutput) -> @location(0) vec4<f32> {
 // --- PBR path -------------------------------------------------------------
 
 const PI: f32 = 3.14159265359;
-// Fixed key light for material validation; BREAD-defined, not Bedrock lighting.
-const LIGHT_DIR: vec3<f32> = vec3<f32>(0.4397, 0.8305, 0.3420);
-const LIGHT_COLOR: vec3<f32> = vec3<f32>(1.05, 1.02, 0.98);
-const AMBIENT: f32 = 0.28;
-// Constant stand-in for an environment probe: metals get a small F0-tinted
-// specular ambient so they read as metal instead of black. Not IBL.
-const AMBIENT_SPECULAR: vec3<f32> = vec3<f32>(0.16, 0.18, 0.22);
-const EMISSIVE_STRENGTH: f32 = 2.5;
 
 fn distribution_ggx(n_dot_h: f32, roughness: f32) -> f32 {
     let a = roughness * roughness;
@@ -109,7 +115,8 @@ fn shade_pbr(albedo: vec3<f32>, mer: vec4<f32>, n: vec3<f32>, v: vec3<f32>) -> v
     let emissive = clamp(mer.g, 0.0, 1.0);
     let roughness = clamp(mer.b, 0.04, 1.0);
 
-    let l = LIGHT_DIR;
+    let l = normalize(lighting.sun_direction.xyz);
+    let light_color = lighting.sun_color.rgb * lighting.sun_direction.w;
     let h = normalize(l + v);
     let n_dot_l = max(dot(n, l), 0.0);
     let n_dot_v = max(dot(n, v), 1e-4);
@@ -125,11 +132,19 @@ fn shade_pbr(albedo: vec3<f32>, mer: vec4<f32>, n: vec3<f32>, v: vec3<f32>) -> v
     let kd = (vec3<f32>(1.0) - f) * (1.0 - metalness);
     let diffuse = kd * albedo / PI;
 
-    let direct = (diffuse + specular) * LIGHT_COLOR * n_dot_l;
-    // Cheap stand-in for environment lighting (no IBL in this slice).
-    let ambient_diffuse = albedo * AMBIENT * (1.0 - metalness);
-    let ambient_specular = f0 * AMBIENT_SPECULAR * (1.0 - roughness * 0.5);
-    let emissive_term = albedo * emissive * EMISSIVE_STRENGTH;
+    let direct = (diffuse + specular) * light_color * n_dot_l;
+    // Indirect terms scale with the official sky-intensity control. The
+    // specular ambient is a constant environment stand-in (no IBL yet).
+    let sky = lighting.ambient_specular.w;
+    let ambient_diffuse =
+        albedo * lighting.ambient.rgb * lighting.ambient.w * (1.0 - metalness) * sky;
+    let ambient_specular =
+        f0 * lighting.ambient_specular.rgb * (1.0 - roughness * 0.5) * sky;
+    // Official emissive.desaturation: blend albedo toward its luma.
+    let luma = dot(albedo, vec3<f32>(0.2126, 0.7152, 0.0722));
+    let emissive_albedo =
+        mix(albedo, vec3<f32>(luma), clamp(lighting.emissive.y, 0.0, 1.0));
+    let emissive_term = emissive_albedo * emissive * lighting.emissive.x;
     return direct + ambient_diffuse + ambient_specular + emissive_term;
 }
 
@@ -235,5 +250,26 @@ mod tests {
         assert!(source.contains("mer.r"), "metalness comes from R");
         assert!(source.contains("mer.g"), "emissive comes from G");
         assert!(source.contains("mer.b"), "roughness comes from B");
+    }
+
+    #[test]
+    fn lighting_is_uniform_data_not_hardcoded() {
+        let source = TEXTURED_WGSL;
+        assert!(source.contains("@group(1) @binding(1) var<uniform> lighting"));
+        for field in [
+            "lighting.sun_direction",
+            "lighting.sun_color",
+            "lighting.ambient",
+            "lighting.ambient_specular",
+            "lighting.emissive",
+        ] {
+            assert!(source.contains(field), "shader reads {field}");
+        }
+        for forbidden in ["const LIGHT_DIR", "const LIGHT_COLOR", "const AMBIENT"] {
+            assert!(
+                !source.contains(forbidden),
+                "lighting must not be hardcoded: {forbidden}"
+            );
+        }
     }
 }

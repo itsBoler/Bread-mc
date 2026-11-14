@@ -36,7 +36,7 @@ Whole-tree extensions: 9,022 JSON · 5,126 PNG · 4,761 FSB · 3,328 TGA · 29 `
 | `animations/`, `animation_controllers/` | 143 + 73 (216 total incl. v1.0/v2 naming variants) |
 | `render_controllers/` | 173 files; 2 files have a **space before `.json`** (`donkey.v4.render_controllers .json`); 1 typo `cow.v2.render_controllres.json` |
 | `fogs/` | 80 `minecraft:fog_settings` (distance air/water/weather, color, `render_distance_type`, transitions) |
-| `lighting/` | 15 `minecraft:lighting_settings`; `global.json`: `directional_lights.orbital.{sun,moon}` keyframed illuminance/color over time-of-day, `ambient`, `sky.intensity 1.0`, `emissive.desaturation 0.0`, `flash` |
+| `lighting/` | 15 `minecraft:lighting_settings` (2 orbital, 13 static). `global.json`: orbital sun illuminance (9 keyframes) / color (9), moon (6), ambient `#FFFFFF` 0.02 lx, `sky.intensity 1.0`, `emissive.desaturation 0.0`, flash 10 lx. Official units/semantics documented in ADR-0008; no lux→renderer conversion implemented |
 | `atmospherics/` | 17 `minecraft:atmosphere_settings` (zenith/horizon, rayleigh/mie strengths, horizon blend stops) |
 | `color_grading/` | 14 `minecraft:color_grading_settings` (midtones/highlights/shadows gain/gamma/offset/saturation; tonemapper ops documented in HTML doc) |
 | `water/water.json` | `minecraft:default_water`, `format_version 1.21.120`: caustics + waves parameters, particle concentrations |

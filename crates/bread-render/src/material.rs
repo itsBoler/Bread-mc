@@ -54,18 +54,33 @@ impl MaterialSystem {
         color_format: wgpu::TextureFormat,
     ) -> Result<Self, RenderError> {
         let camera_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("bread-camera-layout"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                // The PBR fragment shader needs the eye position.
-                binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: wgpu::BufferSize::new(size_of::<CameraUniform>() as u64),
+            label: Some("bread-scene-layout"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    // The PBR fragment shader needs the eye position.
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: wgpu::BufferSize::new(size_of::<CameraUniform>() as u64),
+                    },
+                    count: None,
                 },
-                count: None,
-            }],
+                wgpu::BindGroupLayoutEntry {
+                    // World lighting is uniform data: no shader variants.
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: wgpu::BufferSize::new(size_of::<
+                            crate::lighting::LightingUniform,
+                        >() as u64),
+                    },
+                    count: None,
+                },
+            ],
         });
 
         let texture_entry = |binding: u32| wgpu::BindGroupLayoutEntry {
@@ -168,19 +183,27 @@ impl MaterialSystem {
         })
     }
 
-    /// Bind group for the camera uniform (created once per scene upload).
+    /// Bind group for the camera + lighting uniforms (created once per scene;
+    /// buffer contents may change without rebuilding it).
     pub fn camera_bind_group(
         &self,
         device: &wgpu::Device,
-        uniform: &wgpu::Buffer,
+        camera: &wgpu::Buffer,
+        lighting: &wgpu::Buffer,
     ) -> wgpu::BindGroup {
         device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("bread-camera-bg"),
+            label: Some("bread-scene-bg"),
             layout: &self.camera_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: uniform.as_entire_binding(),
-            }],
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: camera.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: lighting.as_entire_binding(),
+                },
+            ],
         })
     }
 

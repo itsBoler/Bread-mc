@@ -137,6 +137,30 @@ emulator -list-avds → bread_test
   is byte-identical: arm64 `f31880dd…`, x86_64 `d665de83…` (warm and clean builds agree).
 - **arm64 APK: NEVER EXECUTED; device validation NOT VERIFIED.**
 
+## 10c. Phase 5 slice 3 — world lighting foundation (2026-11-14)
+
+- Workspace tests: **188/188** host; samples-gated tests include the new
+  official-lit 15-document parser (2 orbital, 13 static).
+- Lighting validation (lavapipe): sun angle mean diff **134.10** / max **205**;
+  ambient luma **72.41 → 88.22** (+15.81); sky intensity 1.0 vs 0.2 luma
+  **78.50 vs 70.92** (+7.58); emissive desaturation chroma **57.20 → 7.76**;
+  combined tint+PBR diff **27.05**. Prior material-response tests pass unchanged.
+- Work split: 4-section CPU mesh **35.97 ms debug host / 4.17 ms release host**;
+  mesh-store upload **343,080 bytes**; PBR data atlases
+  **131,072 bytes**; lighting uniform **80 bytes**, uploaded only on change.
+- Goldens added: `lighting_sun_high`, `lighting_sun_low`, `lighting_ambient_low`,
+  `lighting_ambient_high`, `pbr_tinted` (plus the unchanged slice-2 goldens).
+- APK: both ABIs build; asset audit passes (**36 files**, all BREAD-authored,
+  byte-identical); clean-room rebuild is byte-identical: arm64 `c40c4df1…`,
+  x86_64 `f2bbd5b3…` (warm and clean builds agree).
+- AVD (x86_64, SwiftShader): harness **4/4 PASS (14 s)**; steady **12.6–13.9 fps**,
+  7 draw calls, 11,436 verts, 5,718 tris. Logs: `world lighting resolved/applied`,
+  6 texture sets, `shader_samples_pbr=true`. Screenshot
+  `docs/validation/phase5-slice3-avd.png`. SwiftShader is CPU rendering — not
+  hardware performance. An earlier screenshot was black from emulator display
+  sleep while frames advanced; after wake, harness passed.
+- **arm64 APK: NEVER EXECUTED; device validation NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

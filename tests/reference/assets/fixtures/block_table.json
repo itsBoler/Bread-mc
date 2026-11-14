@@ -156,6 +156,15 @@
             "sound": "stone",
             "textures": "pbr_normal",
             "pbr": true
+        },
+        "bread:pbr_foliage": {
+            "geometry": "cube",
+            "occlusion": "full",
+            "material": "opaque",
+            "sound": "grass",
+            "textures": "pbr_foliage",
+            "tint": "foliage",
+            "pbr": true
         }
     }
 }

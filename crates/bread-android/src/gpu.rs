@@ -23,7 +23,7 @@ use bread_render::{FrameDiagnostics, RenderWorld, RendererCore, SurfaceRenderer}
 use bread_resources::{
     AtlasOptions, BlockTable, ClientBiome, Climate, ColormapLibrary, LoadedTextureSet,
     TextureAtlas, TextureSet, build_atlas_with, image_bytes_to_rgba8, parse_client_biome,
-    parse_climate,
+    parse_climate, parse_world_lighting,
 };
 use bread_runtime::game::{Game, GameAssets};
 
@@ -167,6 +167,11 @@ fn load_fixture_assets(assets: &AssetManager) -> Result<GameAssets, AndroidError
     let colormaps = load_colormaps(assets)?;
     let pbr_sets = load_pbr_sets(assets)?;
 
+    let lighting_src = read_asset(assets, "fixtures/lighting.json")?;
+    let lighting_src = String::from_utf8(lighting_src)
+        .map_err(|e| AndroidError::Asset(format!("fixtures/lighting.json is not UTF-8: {e}")))?;
+    let lighting = parse_world_lighting(&lighting_src, "fixtures/lighting.json")?;
+
     Ok(GameAssets {
         table,
         atlas,
@@ -174,6 +179,7 @@ fn load_fixture_assets(assets: &AssetManager) -> Result<GameAssets, AndroidError
         climate,
         colormaps,
         pbr_sets,
+        lighting,
     })
 }
 
@@ -187,12 +193,13 @@ fn load_pbr_sets(
 ) -> Result<std::collections::BTreeMap<String, LoadedTextureSet>, AndroidError> {
     // APK fixtures are BREAD-authored and fixed; list them explicitly (the
     // asset API offers no recursive directory walk on every API level).
-    const SETS: [&str; 5] = [
+    const SETS: [&str; 6] = [
         "face_top",
         "pbr_metal",
         "pbr_rough",
         "pbr_emissive",
         "pbr_normal",
+        "pbr_foliage",
     ];
     let mut sets = std::collections::BTreeMap::new();
     for name in SETS {
@@ -288,6 +295,11 @@ impl AndroidRenderer {
             Some(&game.normal_atlas),
             clear,
         )?;
+        render_world.set_lighting(&core, game.lighting);
+        tracing::info!(
+            lighting = ?game.lighting,
+            "world lighting applied"
+        );
         tracing::info!(
             sets = game.pbr_sets.len(),
             mer = ?(game.mer_atlas.width, game.mer_atlas.height),

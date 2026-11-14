@@ -26,10 +26,17 @@ fidelity against the Bedrock reference; not a voxel demo.
   community-documented triangular colormap indexing (validated against 8 real biome
   colours), per-face grass/foliage tint on real samples textures, PBR pipelines
   sampling MER/normal (GGX metalness/roughness, emissive, normal mapping), PBR golden,
-  automated APK asset-provenance audit (32 files, all BREAD-authored). 167 workspace
+  automated APK asset-provenance audit (36 files, all BREAD-authored). 167 workspace
   tests; samples-gated suite green; AVD harness 4/4. **BREAD PBR is not Bedrock parity.**
   **ARM64 device validation remains NOT VERIFIED.**
-- **Phase 5 — later slices (fog, sky, water, translucent, advanced lighting):** not started.
+- **Phase 5 slice 3 — world-lighting foundation:** done — lighting moved out of
+  shader constants into a validated `WorldLighting` uniform (directional + ambient +
+  official `sky.intensity`/`emissive.desaturation` semantics); official 15-file
+  lighting corpus parsed as evidence (no invented lux conversion); matched sun-angle,
+  ambient-low/high and tinted-PBR goldens; quantitative lighting tests. 188 workspace
+  tests; AVD harness 4/4. **BREAD lighting is not Bedrock parity.**
+  **ARM64 device validation remains NOT VERIFIED.**
+- **Phase 5 — later slices (fog, sky, water, translucent rendering):** not started.
 
 ## Documentation map
 

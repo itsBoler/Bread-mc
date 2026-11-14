@@ -9,10 +9,12 @@
 //! `Game` → `SectionMesher` → meshes → `RenderWorld` (bread-render).
 
 use bread_core::grid::{BlockPos, SectionPos};
-use bread_render::{BlockArt, PerspectiveCamera, SectionMesher, SectionMeshes, TintResolver};
+use bread_render::{
+    BlockArt, PerspectiveCamera, SectionMesher, SectionMeshes, TintResolver, WorldLighting,
+};
 use bread_resources::{
     AtlasImage, BiomePalette, BlockTable, ClientBiome, Climate, ColormapLibrary, LoadedTextureSet,
-    build_data_atlas,
+    WorldLightingSettings, build_data_atlas,
 };
 use bread_world::{
     BiomeRegistry, StateId, StateRegistry, World, build_fixture_world, fixture_registry,
@@ -32,9 +34,10 @@ pub struct GameAssets {
     pub client_biome: ClientBiome,
     pub climate: Climate,
     pub colormaps: ColormapLibrary,
-    /// Decoded PBR texture sets (CPU memory). Uploaded by the platform layer;
-    /// shaders do not sample them yet.
+    /// Decoded PBR texture sets (CPU memory).
     pub pbr_sets: std::collections::BTreeMap<String, LoadedTextureSet>,
+    /// BREAD-authored lighting settings (fixture `lighting.json`).
+    pub lighting: WorldLightingSettings,
 }
 
 /// The shared fixture world, wired to everything the engine needs for a
@@ -50,6 +53,8 @@ pub struct Game {
     pub palette: BiomePalette,
     /// Decoded PBR texture sets (CPU memory).
     pub pbr_sets: std::collections::BTreeMap<String, LoadedTextureSet>,
+    /// World lighting used by the shading pipelines.
+    pub lighting: WorldLighting,
     /// MER data atlas sharing the albedo atlas's UV rects (CPU).
     pub mer_atlas: AtlasImage,
     /// Normal data atlas sharing the albedo atlas's UV rects (CPU).
@@ -72,7 +77,17 @@ impl Game {
             climate,
             colormaps,
             pbr_sets,
+            lighting,
         } = assets;
+        let world_lighting = WorldLighting::from_settings(&lighting)?;
+        tracing::info!(
+            sun_direction = ?world_lighting.sun.direction,
+            sun_intensity = world_lighting.sun.intensity,
+            ambient_intensity = world_lighting.ambient.intensity,
+            sky_intensity = world_lighting.sky_intensity,
+            emissive_desaturation = world_lighting.emissive_desaturation,
+            "world lighting resolved"
+        );
 
         let registry = fixture_registry();
 
@@ -159,6 +174,7 @@ impl Game {
             biomes,
             palette,
             pbr_sets,
+            lighting: world_lighting,
             mer_atlas,
             normal_atlas,
             art,
