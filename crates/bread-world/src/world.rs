@@ -19,6 +19,9 @@ use crate::section::SectionDelta;
 pub struct World {
     default_state: StateId,
     chunks: HashMap<ChunkPos, Chunk>,
+    /// Parked columns: unloaded from the active set but retained as encoded
+    /// payloads so streaming actually frees their sparse section maps.
+    cold_chunks: HashMap<ChunkPos, Vec<u8>>,
     revision: u64,
     /// Biome per chunk column (biome colours live in the resource layer).
     biomes: HashMap<ChunkPos, BiomeId>,
@@ -31,6 +34,7 @@ impl World {
         Self {
             default_state,
             chunks: HashMap::new(),
+            cold_chunks: HashMap::new(),
             revision: 0,
             biomes: HashMap::new(),
         }
@@ -58,8 +62,24 @@ impl World {
         self.revision
     }
 
+    /// Columns in the active (hot) set.
     pub fn chunk_count(&self) -> usize {
         self.chunks.len()
+    }
+
+    /// Columns retained in encoded cold storage.
+    pub fn parked_chunk_count(&self) -> usize {
+        self.cold_chunks.len()
+    }
+
+    /// Hot + parked columns. A position is never in both sets.
+    pub fn total_chunk_count(&self) -> usize {
+        self.chunks.len() + self.cold_chunks.len()
+    }
+
+    /// Whether column data exists, active or parked.
+    pub fn has_chunk_data(&self, pos: ChunkPos) -> bool {
+        self.chunks.contains_key(&pos) || self.cold_chunks.contains_key(&pos)
     }
 
     /// State at any block position; unwritten space reads as the default.
@@ -81,6 +101,11 @@ impl World {
         state: StateId,
     ) -> Result<Option<SectionDelta>, WorldError> {
         let chunk_pos = pos.chunk();
+        // Writing into a parked column must restore it first; otherwise the
+        // write would allocate a fresh column and silently lose parked cells.
+        if !self.chunks.contains_key(&chunk_pos) && self.cold_chunks.contains_key(&chunk_pos) {
+            self.activate_chunk(chunk_pos)?;
+        }
         if let Some(chunk) = self.chunks.get_mut(&chunk_pos) {
             let delta = chunk.set_block(pos, state)?;
             if delta.is_some() {
@@ -108,18 +133,55 @@ impl World {
         self.chunks.get(&pos)
     }
 
-    /// Load an empty chunk column (idempotent). Unloaded space reads as the
-    /// default state; loading makes the presence explicit for lifecycle policy.
+    /// Load a chunk column (idempotent). Restores parked data when present;
+    /// otherwise creates an empty column. Unloaded space reads as the default
+    /// state; loading makes the presence explicit for lifecycle policy.
     pub fn load_chunk(&mut self, pos: ChunkPos) {
-        self.chunks
-            .entry(pos)
-            .or_insert_with(|| Chunk::new(pos, self.default_state));
+        // Parked payloads are produced by `park_chunk`; a decode failure means
+        // the process corrupted its own invariant, so fail loudly.
+        self.activate_chunk(pos)
+            .expect("parked chunk payloads are encoded by this crate");
     }
 
-    /// Unload a chunk column, dropping its block data. Persist a snapshot
-    /// first if the data must survive (lifecycle policy is explicit).
+    /// Park a loaded column in cold storage. Its cells are encoded, the hot
+    /// sparse map is dropped, and the column reads as unloaded space.
+    pub fn park_chunk(&mut self, pos: ChunkPos) -> bool {
+        let Some(chunk) = self.chunks.remove(&pos) else {
+            return false;
+        };
+        let payload = crate::snapshot::encode_chunk_sections(&chunk);
+        self.cold_chunks.insert(pos, payload);
+        true
+    }
+
+    /// Activate a column, restoring parked data if present. Returns `true`
+    /// when parked data was restored, `false` when an empty column was made.
+    pub fn activate_chunk(&mut self, pos: ChunkPos) -> Result<bool, WorldError> {
+        if self.chunks.contains_key(&pos) {
+            return Ok(false);
+        }
+        match self.cold_chunks.remove(&pos) {
+            Some(payload) => {
+                let chunk = crate::snapshot::decode_chunk_sections(
+                    pos,
+                    self.default_state,
+                    &payload,
+                    usize::MAX,
+                )?;
+                self.chunks.insert(pos, chunk);
+                Ok(true)
+            }
+            None => {
+                self.chunks.insert(pos, Chunk::new(pos, self.default_state));
+                Ok(false)
+            }
+        }
+    }
+
+    /// Unload a chunk column, dropping active and parked block data. Persist a
+    /// snapshot first if the data must survive (lifecycle policy is explicit).
     pub fn unload_chunk(&mut self, pos: ChunkPos) -> bool {
-        let removed = self.chunks.remove(&pos).is_some();
+        let removed = self.chunks.remove(&pos).is_some() | self.cold_chunks.remove(&pos).is_some();
         self.biomes.remove(&pos);
         if removed {
             self.revision += 1;
@@ -139,16 +201,21 @@ impl World {
     /// evicted positions in deterministic order. This is the memory-policy
     /// primitive; callers decide when to snapshot.
     pub fn retain_chunks_within(&mut self, center: ChunkPos, radius: u32) -> Vec<ChunkPos> {
-        let r = radius as i32;
+        let r = radius as i64;
         let mut evicted: Vec<ChunkPos> = self
             .chunks
             .keys()
+            .chain(self.cold_chunks.keys())
             .copied()
-            .filter(|p| (p.x - center.x).abs() > r || (p.z - center.z).abs() > r)
+            .filter(|p| {
+                (p.x as i64 - center.x as i64).abs() > r || (p.z as i64 - center.z as i64).abs() > r
+            })
             .collect();
         evicted.sort();
+        evicted.dedup();
         for pos in &evicted {
             self.chunks.remove(pos);
+            self.cold_chunks.remove(pos);
             self.biomes.remove(pos);
         }
         if !evicted.is_empty() {
@@ -159,6 +226,10 @@ impl World {
 
     pub(crate) fn chunk_map(&self) -> &HashMap<ChunkPos, Chunk> {
         &self.chunks
+    }
+
+    pub(crate) fn cold_chunk_map(&self) -> &HashMap<ChunkPos, Vec<u8>> {
+        &self.cold_chunks
     }
 
     pub(crate) fn biome_map(&self) -> &HashMap<ChunkPos, BiomeId> {
@@ -241,5 +312,60 @@ mod tests {
             w.chunk_positions(),
             vec![ChunkPos::new(0, 0), ChunkPos::new(1, 0)]
         );
+    }
+
+    #[test]
+    fn parked_chunk_reactivation_preserves_cells() {
+        let mut w = World::new(AIR);
+        w.set_block(BlockPos::new(0, 1, 0), STONE).unwrap();
+        w.set_block(BlockPos::new(1, 1, 0), STONE).unwrap();
+        let pos = ChunkPos::new(0, 0);
+        assert!(w.park_chunk(pos));
+        assert_eq!(w.get_block(BlockPos::new(0, 1, 0)), AIR);
+        assert!(w.has_chunk_data(pos));
+        assert_eq!(w.parked_chunk_count(), 1);
+        assert!(w.activate_chunk(pos).unwrap());
+        assert_eq!(w.get_block(BlockPos::new(0, 1, 0)), STONE);
+        assert_eq!(w.get_block(BlockPos::new(1, 1, 0)), STONE);
+        assert_eq!(w.parked_chunk_count(), 0);
+    }
+
+    #[test]
+    fn set_block_activates_a_parked_chunk_before_writing() {
+        let mut w = World::new(AIR);
+        w.set_block(BlockPos::new(0, 1, 0), STONE).unwrap();
+        assert!(w.park_chunk(ChunkPos::new(0, 0)));
+        w.set_block(BlockPos::new(2, 1, 0), STONE).unwrap();
+        assert_eq!(
+            w.get_block(BlockPos::new(0, 1, 0)),
+            STONE,
+            "parked cells must not be lost by a later write"
+        );
+        assert_eq!(w.get_block(BlockPos::new(2, 1, 0)), STONE);
+    }
+
+    #[test]
+    fn unloading_drops_parked_data() {
+        let mut w = World::new(AIR);
+        w.set_block(BlockPos::new(0, 1, 0), STONE).unwrap();
+        assert!(w.park_chunk(ChunkPos::new(0, 0)));
+        assert!(w.unload_chunk(ChunkPos::new(0, 0)));
+        assert!(!w.has_chunk_data(ChunkPos::new(0, 0)));
+        assert_eq!(w.parked_chunk_count(), 0);
+        assert_eq!(w.total_chunk_count(), 0);
+    }
+
+    #[test]
+    fn retain_chunks_within_evicts_parked_data_outside_radius() {
+        let mut w = World::new(AIR);
+        w.set_block(BlockPos::new(0, 1, 0), STONE).unwrap();
+        w.set_block(BlockPos::new(160, 1, 0), STONE).unwrap();
+        assert!(w.park_chunk(ChunkPos::new(0, 0)));
+        assert!(w.park_chunk(ChunkPos::new(10, 0)));
+        let evicted = w.retain_chunks_within(ChunkPos::new(0, 0), 2);
+        assert_eq!(evicted, vec![ChunkPos::new(10, 0)]);
+        assert_eq!(w.parked_chunk_count(), 1);
+        assert!(w.has_chunk_data(ChunkPos::new(0, 0)));
+        assert!(!w.has_chunk_data(ChunkPos::new(10, 0)));
     }
 }

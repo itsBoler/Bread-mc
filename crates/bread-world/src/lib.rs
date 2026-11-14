@@ -14,6 +14,7 @@ pub mod entity;
 pub mod fixture_world;
 pub mod section;
 pub mod snapshot;
+pub mod streaming;
 pub mod world;
 
 mod error;
@@ -27,4 +28,5 @@ pub use fixture_world::{
 };
 pub use section::{Section, SectionDelta};
 pub use snapshot::{WorldSnapshot, decode_world, encode_world};
+pub use streaming::{ChunkStreamer, StreamConfig, StreamDelta};
 pub use world::World;

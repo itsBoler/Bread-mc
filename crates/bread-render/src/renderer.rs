@@ -300,6 +300,17 @@ impl MeshStore {
         stats
     }
 
+    /// Drop meshes for unloaded sections. Missing keys are ignored.
+    pub fn remove_batch(&mut self, positions: impl IntoIterator<Item = SectionPos>) -> usize {
+        let mut removed = 0;
+        for pos in positions {
+            if self.entries.remove(&pos).is_some() {
+                removed += 1;
+            }
+        }
+        removed
+    }
+
     pub fn len(&self) -> usize {
         self.entries.len()
     }
@@ -510,6 +521,11 @@ impl RenderWorld {
         updates: Vec<(SectionPos, SectionMeshes)>,
     ) -> MeshStoreUpdate {
         self.store.replace_batch(&core.device, updates)
+    }
+
+    /// Drop GPU meshes for sections whose chunks were unloaded.
+    pub fn remove_meshes(&mut self, positions: impl IntoIterator<Item = SectionPos>) -> usize {
+        self.store.remove_batch(positions)
     }
 
     /// Render the world into a fresh RGBA8 texture (golden tests).
@@ -900,5 +916,43 @@ impl FrameDiagnostics {
         self.report_window_start = Some(Instant::now());
         self.frames_in_window = 0;
         Some(report)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glam::Vec3;
+
+    fn dummy_section(key: SectionPos) -> StoredSection {
+        let origin = Vec3::new(
+            (key.x * 16) as f32,
+            (key.y * 16) as f32,
+            (key.z * 16) as f32,
+        );
+        StoredSection {
+            key,
+            opaque: None,
+            cutout: None,
+            opaque_pbr: None,
+            cutout_pbr: None,
+            aabb: Aabb::new(origin, origin + Vec3::splat(16.0)),
+            index_count: 0,
+            vertex_count: 0,
+        }
+    }
+
+    #[test]
+    fn remove_batch_drops_only_named_sections() {
+        let mut store = MeshStore::new();
+        for x in 0..2 {
+            let key = SectionPos::new(x, 0, 0);
+            store.entries.insert(key, dummy_section(key));
+        }
+        assert_eq!(store.len(), 2);
+        assert_eq!(store.remove_batch([SectionPos::new(0, 0, 0)]), 1);
+        assert_eq!(store.len(), 1);
+        assert_eq!(store.remove_batch([SectionPos::new(9, 0, 0)]), 0);
+        assert_eq!(store.len(), 1);
     }
 }

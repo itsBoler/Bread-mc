@@ -49,32 +49,108 @@ pub fn encode_world(world: &World, states: &StateRegistry, biomes: &BiomeRegistr
     }
     put_u16(&mut out, world.default_state_id().0);
 
-    let mut chunks: Vec<_> = world.chunk_map().iter().collect();
-    chunks.sort_by_key(|(p, _)| **p);
+    enum Stored<'a> {
+        Hot(&'a Chunk),
+        Cold(&'a Vec<u8>),
+    }
+    let mut chunks: Vec<(ChunkPos, Stored<'_>)> = world
+        .chunk_map()
+        .iter()
+        .map(|(pos, chunk)| (*pos, Stored::Hot(chunk)))
+        .chain(
+            world
+                .cold_chunk_map()
+                .iter()
+                .map(|(pos, payload)| (*pos, Stored::Cold(payload))),
+        )
+        .collect();
+    chunks.sort_by_key(|(pos, _)| *pos);
     put_u32(&mut out, chunks.len() as u32);
-    for (pos, chunk) in chunks {
+    for (pos, source) in chunks {
         put_i32(&mut out, pos.x);
         put_i32(&mut out, pos.z);
-        let biome = world.biome_map().get(pos).map(|b| b.0).unwrap_or(NO_BIOME);
+        let biome = world.biome_map().get(&pos).map(|b| b.0).unwrap_or(NO_BIOME);
         put_u16(&mut out, biome);
-        put_u32(&mut out, chunk.section_map().len() as u32);
-        for (y, section) in chunk.section_map() {
-            put_i32(&mut out, *y);
-            let mut runs: Vec<(u16, u32)> = Vec::new();
-            for cell in section.raw_cells() {
-                match runs.last_mut() {
-                    Some((state, count)) if *state == cell.0 => *count += 1,
-                    _ => runs.push((cell.0, 1)),
-                }
-            }
-            put_u32(&mut out, runs.len() as u32);
-            for (state, count) in runs {
-                put_u16(&mut out, state);
-                put_u32(&mut out, count);
-            }
+        match source {
+            Stored::Hot(chunk) => out.extend_from_slice(&encode_chunk_sections(chunk)),
+            Stored::Cold(payload) => out.extend_from_slice(payload),
         }
     }
     out
+}
+
+/// Encode one column's sections (section count + Y/RLE records). Shared by
+/// active chunks and cold parked payloads, so both serialize identically.
+pub(crate) fn encode_chunk_sections(chunk: &Chunk) -> Vec<u8> {
+    let mut out = Vec::new();
+    put_u32(&mut out, chunk.section_map().len() as u32);
+    for (y, section) in chunk.section_map() {
+        put_i32(&mut out, *y);
+        let mut runs: Vec<(u16, u32)> = Vec::new();
+        for cell in section.raw_cells() {
+            match runs.last_mut() {
+                Some((state, count)) if *state == cell.0 => *count += 1,
+                _ => runs.push((cell.0, 1)),
+            }
+        }
+        put_u32(&mut out, runs.len() as u32);
+        for (state, count) in runs {
+            put_u16(&mut out, state);
+            put_u32(&mut out, count);
+        }
+    }
+    out
+}
+
+/// Decode a standalone parked payload. `state_count` bounds state ids;
+/// `usize::MAX` trusts internally generated payloads.
+pub(crate) fn decode_chunk_sections(
+    pos: ChunkPos,
+    default: StateId,
+    bytes: &[u8],
+    state_count: usize,
+) -> Result<Chunk, WorldError> {
+    let mut r = Reader { bytes, at: 0 };
+    let chunk = read_chunk_sections(&mut r, pos, default, state_count)?;
+    if r.at != bytes.len() {
+        return Err(WorldError::InvalidSnapshot("trailing chunk bytes".into()));
+    }
+    Ok(chunk)
+}
+
+fn read_chunk_sections(
+    r: &mut Reader<'_>,
+    pos: ChunkPos,
+    default: StateId,
+    state_count: usize,
+) -> Result<Chunk, WorldError> {
+    let section_count = r.u32()? as usize;
+    let mut sections = BTreeMap::new();
+    for _ in 0..section_count {
+        let y = r.i32()?;
+        let runs = r.u32()? as usize;
+        let mut cells = Vec::with_capacity(4096);
+        for _ in 0..runs {
+            let state = StateId(r.u16()?);
+            if state.0 as usize >= state_count {
+                return Err(WorldError::InvalidSnapshot("state id out of range".into()));
+            }
+            let count = r.u32()? as usize;
+            if cells.len() + count > 4096 {
+                return Err(WorldError::InvalidSnapshot("section RLE overflow".into()));
+            }
+            cells.extend(std::iter::repeat_n(state, count));
+        }
+        if cells.len() != 4096 {
+            return Err(WorldError::InvalidSnapshot("section RLE underflow".into()));
+        }
+        let section = Section::from_raw_cells(cells)
+            .ok_or_else(|| WorldError::InvalidSnapshot("bad section".into()))?;
+        if sections.insert(y, section).is_some() {
+            return Err(WorldError::InvalidSnapshot("duplicate section".into()));
+        }
+    }
+    Ok(Chunk::from_sections(pos, default, sections))
 }
 
 /// Restore a world snapshot, validating every length/id.
@@ -121,33 +197,8 @@ pub fn decode_world(bytes: &[u8]) -> Result<WorldSnapshot, WorldError> {
         if biome != NO_BIOME && biome as usize >= biomes.len() {
             return Err(WorldError::InvalidSnapshot("biome id out of range".into()));
         }
-        let section_count = r.u32()? as usize;
-        let mut sections = BTreeMap::new();
-        for _ in 0..section_count {
-            let y = r.i32()?;
-            let runs = r.u32()? as usize;
-            let mut cells = Vec::with_capacity(4096);
-            for _ in 0..runs {
-                let state = StateId(r.u16()?);
-                if state.0 as usize >= states.len() {
-                    return Err(WorldError::InvalidSnapshot("state id out of range".into()));
-                }
-                let count = r.u32()? as usize;
-                if cells.len() + count > 4096 {
-                    return Err(WorldError::InvalidSnapshot("section RLE overflow".into()));
-                }
-                cells.extend(std::iter::repeat_n(state, count));
-            }
-            if cells.len() != 4096 {
-                return Err(WorldError::InvalidSnapshot("section RLE underflow".into()));
-            }
-            let section = Section::from_raw_cells(cells)
-                .ok_or_else(|| WorldError::InvalidSnapshot("bad section".into()))?;
-            if sections.insert(y, section).is_some() {
-                return Err(WorldError::InvalidSnapshot("duplicate section".into()));
-            }
-        }
-        world.insert_persisted_chunk(Chunk::from_sections(pos, default, sections));
+        let chunk = read_chunk_sections(&mut r, pos, default, states.len())?;
+        world.insert_persisted_chunk(chunk);
         if biome != NO_BIOME {
             world.set_persisted_biome(pos, BiomeId(biome));
         }
@@ -285,5 +336,32 @@ mod tests {
         assert_eq!(world.get_block(BlockPos::new(0, 0, 64)), StateId(0));
         assert!(world.unload_chunk(ChunkPos::new(3, 0)));
         assert!(!world.unload_chunk(ChunkPos::new(3, 0)));
+    }
+
+    #[test]
+    fn parked_chunks_survive_snapshot_roundtrip() {
+        let mut states = StateRegistry::new();
+        let air = states.register("minecraft:air").unwrap();
+        let stone = states.register("minecraft:stone").unwrap();
+        let biomes = BiomeRegistry::new();
+        let mut world = World::new(air);
+        world.set_block(BlockPos::new(5, 40, 5), stone).unwrap();
+        assert!(world.park_chunk(ChunkPos::new(0, 0)));
+        assert_eq!(world.parked_chunk_count(), 1);
+
+        let bytes = encode_world(&world, &states, &biomes);
+        let restored = decode_world(&bytes).unwrap();
+        assert_eq!(
+            restored.world.get_block(BlockPos::new(5, 40, 5)),
+            stone,
+            "parking must not drop block data from persistence"
+        );
+        assert_eq!(
+            restored.world.parked_chunk_count(),
+            0,
+            "restored chunks are active on load"
+        );
+        let again = encode_world(&restored.world, &restored.states, &restored.biomes);
+        assert_eq!(bytes, again);
     }
 }

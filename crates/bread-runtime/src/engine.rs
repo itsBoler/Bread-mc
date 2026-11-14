@@ -6,11 +6,14 @@
 //! summary. Android brings the frame loop in Phase 2; the structure here
 //! (init order, diagnostics, teardown symmetry) is what it will plug into.
 
-use bread_core::grid::BlockPos;
+use bread_core::grid::{BlockPos, ChunkPos};
 use bread_core::version::build_banner;
 use bread_resources::{ResourcePack, TextureMapping};
 use bread_simulation::{BlockUpdateKind, BlockUpdateQueue, TickScheduler};
-use bread_world::{BiomeRegistry, StateId, World, decode_world, encode_world};
+use bread_world::{
+    BiomeRegistry, ChunkStreamer, StateId, StreamConfig, StreamDelta, World, decode_world,
+    encode_world,
+};
 
 use crate::config::EngineConfig;
 use crate::error::RuntimeError;
@@ -39,6 +42,7 @@ pub struct Engine {
     block_updates: BlockUpdateQueue,
     block_updates_processed: u64,
     loaded_pack: Option<ResourcePack>,
+    streamer: Option<ChunkStreamer>,
 }
 
 impl Engine {
@@ -99,6 +103,7 @@ impl Engine {
             block_updates: BlockUpdateQueue::new(),
             block_updates_processed: 0,
             loaded_pack,
+            streamer: None,
         })
     }
 
@@ -134,6 +139,7 @@ impl Engine {
         self.biomes = snap.biomes;
         self.world = snap.world;
         self.default_state = self.world.default_state_id();
+        self.streamer = None;
         Ok(())
     }
 
@@ -168,6 +174,34 @@ impl Engine {
     /// Pending deterministic block updates (diagnostics/tests).
     pub fn pending_block_updates(&self) -> usize {
         self.block_updates.len()
+    }
+
+    /// Apply the deterministic chunk-streaming policy around `center`.
+    /// Changing the config rebuilds the streamer; changing only the center
+    /// preserves hysteresis.
+    pub fn stream_chunks(
+        &mut self,
+        center: ChunkPos,
+        config: StreamConfig,
+    ) -> Result<StreamDelta, RuntimeError> {
+        let rebuild = self
+            .streamer
+            .as_ref()
+            .is_none_or(|streamer| streamer.config() != config);
+        if rebuild {
+            self.streamer = Some(ChunkStreamer::new(config, center));
+        }
+        let streamer = self.streamer.as_mut().expect("streamer just ensured");
+        Ok(streamer.update(&mut self.world, center)?)
+    }
+
+    /// Active + parked chunk counts (streaming diagnostics).
+    pub fn chunk_counts(&self) -> (usize, usize) {
+        (self.world.chunk_count(), self.world.parked_chunk_count())
+    }
+
+    pub fn stream_center(&self) -> Option<ChunkPos> {
+        self.streamer.as_ref().map(ChunkStreamer::center)
     }
 
     /// Advance the simulation `ticks` times. Deterministic: driven purely by
@@ -257,6 +291,48 @@ mod tests {
             f.save_world(),
             saved,
             "restored snapshots are deterministic"
+        );
+    }
+
+    #[test]
+    fn chunk_streaming_is_deterministic_and_preserves_parked_blocks() {
+        let config = StreamConfig::new(0, 0);
+        let mut a = Engine::initialize(EngineConfig::default()).unwrap();
+        let mut b = Engine::initialize(EngineConfig::default()).unwrap();
+        let stone = a.registry().find("minecraft:stone").unwrap();
+        a.set_block(BlockPos::new(0, 5, 0), stone).unwrap();
+        b.set_block(BlockPos::new(0, 5, 0), stone).unwrap();
+
+        let da = a.stream_chunks(ChunkPos::new(0, 0), config).unwrap();
+        let db = b.stream_chunks(ChunkPos::new(0, 0), config).unwrap();
+        assert_eq!(da, db);
+        assert_eq!(da, StreamDelta::default(), "column is already active");
+        assert_eq!(a.chunk_counts(), (1, 0));
+
+        let da = a.stream_chunks(ChunkPos::new(4, 0), config).unwrap();
+        let db = b.stream_chunks(ChunkPos::new(4, 0), config).unwrap();
+        assert_eq!(da, db);
+        assert_eq!(da.unloaded, vec![ChunkPos::new(0, 0)]);
+        assert_eq!(a.world().get_block(BlockPos::new(0, 5, 0)), StateId(0));
+
+        let saved = a.save_world();
+        let mut restored = Engine::initialize(EngineConfig::default()).unwrap();
+        restored.restore_world(&saved).unwrap();
+        assert_eq!(
+            restored.world().get_block(BlockPos::new(0, 5, 0)),
+            stone,
+            "a parked column's blocks must survive save/restore"
+        );
+
+        let back = a.stream_chunks(ChunkPos::new(0, 0), config).unwrap();
+        assert_eq!(back.loaded, vec![ChunkPos::new(0, 0)]);
+        assert_eq!(a.world().get_block(BlockPos::new(0, 5, 0)), stone);
+        assert_eq!(
+            StreamDelta {
+                loaded: vec![ChunkPos::new(0, 0)],
+                unloaded: vec![ChunkPos::new(4, 0)],
+            },
+            back
         );
     }
 
