@@ -1,0 +1,12 @@
+[package]
+name = "bread-render"
+description = "BREAD render frontend: camera, frustum, render-facing types. Backend-agnostic; no GPU dependencies yet (wgpu adapter lands in Phase 2)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+glam.workspace = true

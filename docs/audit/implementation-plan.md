@@ -22,6 +22,14 @@ Gate: bootstrap script runs clean from a fresh shell; recorded in environment-re
 
 ## 3. Phase 1 — Core engine architecture (deliverable: compilable engine skeleton + tests)
 
+**STATUS: DONE 2026-11-14.** Results (all run on this host):
+- `cargo fmt --all --check` clean; `cargo clippy --workspace --all-targets -- -D warnings` clean.
+- `cargo test --workspace`: **66 tests, 0 failures** (with `BREAD_SAMPLES_DIR=<samples>/resource_pack`: +2 live samples tests, all green).
+- `cargo check --workspace --target aarch64-linux-android` OK; `--target x86_64-linux-android` OK (both without NDK — precompiled std).
+- Headless binary: `bread-headless --headless-smoke --ticks 20` → exit 0, `ticks=20 world_revision=0 states_registered=2`; with `--samples`: opens the real Vanilla Resource Pack, validates (1,367 terrain tiles; 1,352 block entries; 301 face-mapped; 21 textureless blocks observed), exit 0.
+- Vanilla format discovery recorded in `asset-inventory.md` (three `texture_data` spec shapes; JSONC everywhere).
+- CI added at `.github/workflows/ci.yml` (fmt, clippy -D warnings, test, arm64 check, headless smoke).
+
 Workspace per `architecture/engine-architecture.md`. Order:
 
 1. **Workspace skeleton** — root `Cargo.toml` (resolver 2), crates: `bread-core`, `bread-world`, `bread-resources`, `bread-simulation` (stub w/ documented API surface), `bread-render` (traits + camera math + frame types), `bread-runtime` (headless shell), `bread-android` + `app/android` placeholders. All crates compile empty with docs stating responsibility (no dead code — each exposes only documented, tested API).

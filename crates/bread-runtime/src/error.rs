@@ -1,0 +1,21 @@
+use bread_resources::ResourceError;
+use bread_simulation::SimulationError;
+
+#[derive(Debug, thiserror::Error)]
+pub enum RuntimeError {
+    /// CLI/configuration could not be interpreted.
+    #[error("invalid arguments: {0}")]
+    Args(String),
+
+    /// Resource layer failure (pack open/parse).
+    #[error(transparent)]
+    Resources(#[from] ResourceError),
+
+    /// Scheduler failure (e.g. rejected tick rate).
+    #[error(transparent)]
+    Simulation(#[from] SimulationError),
+
+    /// World storage failure.
+    #[error(transparent)]
+    World(#[from] bread_world::WorldError),
+}

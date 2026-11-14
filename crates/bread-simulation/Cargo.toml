@@ -1,0 +1,13 @@
+[package]
+name = "bread-simulation"
+description = "BREAD deterministic simulation infrastructure: tick scheduler, ordered scheduled-update queue. No redstone logic yet — infrastructure only."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bread-core = { path = "../bread-core" }
+thiserror.workspace = true
+tracing.workspace = true

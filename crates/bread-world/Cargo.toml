@@ -1,0 +1,13 @@
+[package]
+name = "bread-world"
+description = "BREAD authoritative world state: sections, chunks, palette storage, block-state registry. No GPU, no file I/O, no Android."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bread-core = { path = "../bread-core" }
+thiserror.workspace = true
+tracing.workspace = true

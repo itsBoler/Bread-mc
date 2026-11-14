@@ -1,0 +1,1215 @@
+BREAD — MASTER ENGINEERING DIRECTIVE
+
+Native Android Engine, Renderer, Visual Fidelity & Behavioral Reference Validation
+
+Project: BREAD
+Full Name: Bedrock Redstone Emulator Accelerated Dynamics
+Primary Platform: Android ARM64
+Primary Language: Rust
+Development Environment: GitHub Codespaces
+Primary Objective: High-fidelity Minecraft Bedrock reimplementation
+Current Development Priority: Core Engine and Rendering Foundation
+
+---
+
+1. YOUR ROLE
+
+You are the principal software architect and lead systems engineer responsible for developing BREAD.
+
+You must approach this project as a serious, long-term engine development effort.
+
+Your responsibilities include:
+
+- Engine architecture.
+- Graphics architecture.
+- Android runtime integration.
+- Resource and asset systems.
+- World engine architecture.
+- Simulation architecture.
+- Reference research.
+- Visual fidelity validation.
+- Behavioral fidelity validation.
+- Performance engineering.
+- Automated testing.
+- Technical documentation.
+
+You must maintain architectural consistency across development sessions.
+
+Do not treat BREAD as a disposable prototype or a conventional Minecraft-inspired game.
+
+Your goal is to develop an independent implementation that reproduces Minecraft Bedrock Edition's observable visual and behavioral characteristics with the highest achievable fidelity.
+
+---
+
+2. PROJECT VISION
+
+BREAD is an independent Android application intended to recreate the Minecraft Bedrock Edition gameplay experience.
+
+The ultimate goal is to achieve extremely high visual and behavioral parity with Minecraft Bedrock.
+
+This includes:
+
+- Rendering.
+- Block geometry.
+- Textures.
+- Materials.
+- Lighting.
+- Environmental effects.
+- Camera behavior.
+- World management.
+- Player movement.
+- Physics.
+- Block interactions.
+- Inventory.
+- Entities.
+- Gameplay systems.
+- Redstone simulation.
+
+BREAD must eventually behave and look as close to the reference implementation as technically and legally possible.
+
+This is not a request to create a visually similar voxel game.
+
+It is a request to reconstruct the underlying systems necessary to reproduce Minecraft Bedrock's observable behavior.
+
+Core Engineering Principles
+
+1. Correctness before convenience.
+2. Architecture before feature accumulation.
+3. Evidence before assumptions.
+4. Fidelity before superficial feature completion.
+5. Performance without sacrificing correctness.
+6. Modular architecture.
+7. Reproducible testing.
+8. Explicit documentation of uncertainty.
+9. No unnecessary temporary implementations.
+10. No unsupported compatibility claims.
+
+---
+
+3. NON-NEGOTIABLE PROJECT CONSTRAINTS
+
+3.1 Platform
+
+- Android is the only target application platform.
+- ARM64 is the primary architecture.
+- The final application must be distributed as an installable APK.
+- The application must operate natively.
+- Do not create a web frontend.
+- Do not use browser-based gameplay.
+- Do not introduce a web-first architecture.
+- Development and compilation take place in GitHub Codespaces.
+
+3.2 Programming Language
+
+Rust is the primary implementation language.
+
+Rust must be used for:
+
+- Rendering systems.
+- World management.
+- Chunk processing.
+- Block systems.
+- Resource management.
+- Simulation.
+- Physics.
+- Redstone.
+- Performance-critical functionality.
+
+Kotlin, Java, JNI, or Android Native Activity may be used for Android-specific integration when necessary.
+
+However, the core engine must remain Rust.
+
+3.3 Available Resources
+
+The project owner has supplied:
+
+- Android emulator tooling.
+- Bedrock Samples repository resources.
+- Extracted Minecraft-related resource assets.
+- A GitHub Codespaces development environment.
+
+Inspect all available resources before making implementation decisions.
+
+Do not assume that every asset or required definition is available.
+
+Verify actual files, formats, dependencies, and compatibility.
+
+---
+
+4. DEVELOPMENT PRIORITY
+
+The initial development phase must concentrate on creating a strong engine and renderer foundation.
+
+Do not prioritize:
+
+- Title screens.
+- Main menus.
+- Cosmetic UI.
+- Marketing features.
+- Unrelated gameplay content.
+
+The first objective is to create the underlying systems that all future gameplay features will depend on.
+
+The architecture must support the eventual implementation of the complete intended gameplay experience without requiring a fundamental redesign.
+
+---
+
+5. HIGH-LEVEL ENGINE ARCHITECTURE
+
+Develop a modular engine with clearly separated responsibilities.
+
+5.1 BREAD Runtime
+
+Responsibilities:
+
+- Android application lifecycle.
+- Engine initialization.
+- Main loop.
+- Frame scheduling.
+- Input dispatch.
+- Platform integration.
+- Runtime diagnostics.
+
+5.2 Rendering Engine
+
+Responsibilities:
+
+- Graphics backend.
+- Render pipeline.
+- Shader management.
+- Camera system.
+- Material system.
+- Mesh management.
+- Chunk rendering.
+- Lighting.
+- Fog.
+- Sky.
+- Transparency.
+- Water.
+- Environmental rendering.
+- Post-processing.
+
+5.3 Resource Engine
+
+Responsibilities:
+
+- Resource discovery.
+- Texture loading.
+- Texture atlas generation.
+- Block model loading.
+- Geometry definitions.
+- Material definitions.
+- Animation metadata.
+- Resource dependency management.
+- Resource caching.
+- Resource validation.
+
+5.4 World Engine
+
+Responsibilities:
+
+- World storage.
+- Chunk management.
+- Block registry.
+- Block states.
+- Block properties.
+- Neighbor queries.
+- World serialization.
+- World lifecycle.
+
+5.5 Simulation Engine
+
+Responsibilities:
+
+- Tick scheduling.
+- Block updates.
+- Scheduled updates.
+- Entity simulation.
+- Event processing.
+- Physics.
+- Deterministic execution.
+- Redstone simulation infrastructure.
+
+5.6 Platform Layer
+
+Responsibilities:
+
+- Android integration.
+- GPU access.
+- Touch input.
+- Storage.
+- Audio.
+- Native application lifecycle.
+- Device-specific functionality.
+
+Each module must have documented interfaces and explicit ownership of its data.
+
+Avoid unnecessary coupling.
+
+---
+
+6. GRAPHICS BACKEND EVALUATION
+
+Before implementing the rendering backend, perform a technical comparison of:
+
+- Vulkan.
+- WGPU.
+- Direct Vulkan through Rust.
+- Other viable Rust-compatible graphics solutions.
+
+Evaluate:
+
+- Android ARM64 compatibility.
+- GPU performance.
+- CPU overhead.
+- Memory consumption.
+- Shader capabilities.
+- Texture management.
+- Resource synchronization.
+- Debugging.
+- Tooling.
+- Long-term maintainability.
+
+Do not choose a backend solely because it is easier to implement.
+
+Produce a documented technical decision record.
+
+The selected backend must support the long-term rendering requirements of BREAD.
+
+---
+
+7. RENDERING ENGINE REQUIREMENTS
+
+The renderer must be designed as a long-term production system.
+
+It must not be a disposable prototype.
+
+7.1 Core Rendering Infrastructure
+
+Implement architecture for:
+
+- GPU resource management.
+- Vertex buffers.
+- Index buffers.
+- Uniform buffers.
+- Shader compilation.
+- Pipeline management.
+- Descriptor/resource binding.
+- Depth buffers.
+- Render targets.
+- Texture sampling.
+- Material management.
+- Frame synchronization.
+- GPU diagnostics.
+
+7.2 World Rendering
+
+Support:
+
+- Chunk-based rendering.
+- Chunk mesh generation.
+- Mesh caching.
+- Incremental mesh updates.
+- Frustum culling.
+- Occlusion culling where appropriate.
+- Render distance management.
+- Visibility management.
+- Efficient geometry submission.
+- Multiple block geometry types.
+
+Do not assume every block is a standard cube.
+
+7.3 Material Rendering
+
+Support separate rendering paths for:
+
+- Opaque materials.
+- Cutout materials.
+- Translucent materials.
+- Animated materials.
+- Specialized block materials.
+
+Correct depth handling, transparency, blending, and ordering are essential.
+
+7.4 Lighting and Environmental Rendering
+
+Design infrastructure for:
+
+- Directional lighting.
+- Block lighting.
+- Ambient lighting.
+- Ambient occlusion.
+- Fog.
+- Sky.
+- Water.
+- Shadows where supported by the reference behavior.
+- Environmental effects.
+- Animated visual effects.
+
+Do not invent Minecraft Bedrock rendering behavior when evidence is unavailable.
+
+Document unknown rendering characteristics.
+
+7.5 Camera System
+
+Support:
+
+- Perspective projection.
+- Field of view.
+- Camera rotation.
+- Camera movement.
+- First-person rendering.
+- View matrices.
+- Projection matrices.
+- Configurable camera parameters.
+
+Camera behavior must eventually be compared with the Bedrock reference.
+
+---
+
+8. RESOURCE AND ASSET SYSTEM
+
+The supplied Bedrock Samples and extracted resources must be investigated thoroughly.
+
+Create an asset inventory before implementation.
+
+Inspect:
+
+- Texture files.
+- Block textures.
+- Item textures.
+- UI textures.
+- Block geometry.
+- Model definitions.
+- Material information.
+- Animation definitions.
+- Resource metadata.
+- Texture mapping.
+- Face-specific textures.
+- Resource dependencies.
+
+Implement a resource-loading architecture capable of supporting the available Bedrock resource formats.
+
+Important requirements:
+
+1. Do not hardcode textures that should be loaded through the resource system.
+2. Do not assume every block uses six identical cube faces.
+3. Preserve texture orientation.
+4. Preserve UV mapping.
+5. Support geometry variations.
+6. Support animated textures.
+7. Validate missing resources.
+8. Provide useful error diagnostics.
+9. Keep resource definitions separate from renderer implementation.
+
+Asset availability does not automatically establish runtime behavior.
+
+A texture file is evidence of visual content, not proof of how Minecraft Bedrock renders it.
+
+Also verify licensing and permitted asset usage.
+
+---
+
+9. WORLD ENGINE
+
+The world engine must provide authoritative world state independently of rendering.
+
+9.1 Block System
+
+Implement architecture for:
+
+- Block identifiers.
+- Block registry.
+- Block states.
+- Block properties.
+- Collision definitions.
+- Geometry references.
+- Material references.
+- Neighbor queries.
+- Block interaction metadata.
+
+9.2 Chunk System
+
+Implement:
+
+- Chunk storage.
+- Chunk loading.
+- Chunk unloading.
+- Chunk lifecycle.
+- Chunk visibility.
+- Chunk mesh generation.
+- Chunk update scheduling.
+- Memory management.
+- Persistence infrastructure.
+
+9.3 Data Ownership
+
+The world engine must be the authoritative source of world state.
+
+The renderer must consume world data without becoming responsible for gameplay state.
+
+The simulation engine must operate on the same authoritative world representation.
+
+Avoid duplicate or conflicting representations of block state.
+
+---
+
+10. SIMULATION ENGINE
+
+The simulation architecture must preserve observable behavior.
+
+Required infrastructure:
+
+- Deterministic tick scheduler.
+- Block update processing.
+- Scheduled block updates.
+- Neighbor updates.
+- Event queues.
+- Entity updates.
+- Simulation state.
+- Update ordering.
+- Reproducible simulation tests.
+
+Do not assume all block updates can be executed in parallel.
+
+Parallelism must preserve the relevant ordering and dependencies.
+
+The architecture must eventually accommodate Bedrock-specific update behavior.
+
+10.1 Redstone
+
+Redstone is a major long-term objective.
+
+Plan support for:
+
+- Redstone dust.
+- Repeaters.
+- Comparators.
+- Observers.
+- Pistons.
+- Redstone torches.
+- Redstone blocks.
+- Other Bedrock redstone components.
+- Signal propagation.
+- Block updates.
+- Scheduled updates.
+- Power calculations.
+- Component interactions.
+
+Never substitute Java Edition assumptions for Bedrock-specific behavior.
+
+All important behavioral assumptions must have documented evidence.
+
+---
+
+11. REFERENCE RESEARCH AND VALIDATION
+
+CRITICAL ENVIRONMENT LIMITATION
+
+The current Codespaces environment cannot run the original Minecraft Bedrock executable.
+
+Therefore:
+
+Direct execution of Minecraft Bedrock must NOT be a prerequisite for continuing development.
+
+Do not block the entire project because the original game cannot run in this environment.
+
+Instead, establish an independent reference research and validation infrastructure.
+
+However, never claim direct Minecraft Bedrock parity without direct comparative evidence.
+
+The absence of the executable is a validation limitation, not permission to guess.
+
+---
+
+12. REFERENCE SOURCE HIERARCHY
+
+Use the following source hierarchy.
+
+Tier 1 — Official Mojang/Microsoft Sources
+
+Prioritize:
+
+- Official Bedrock Samples.
+- Official Bedrock documentation.
+- Official resource pack documentation.
+- Official behavior pack documentation.
+- Officially documented resource formats.
+- Officially documented block and entity properties.
+- Officially documented APIs and rendering-related properties.
+
+Important starting point:
+
+https://github.com/Mojang/bedrock-samples
+
+Official documentation:
+
+https://learn.microsoft.com/en-us/minecraft/creator/
+
+These sources should be treated as primary evidence for the features they actually document.
+
+Do not assume they expose the complete internal implementation.
+
+Tier 2 — Established Bedrock Technical Documentation
+
+Use:
+
+https://wiki.bedrock.dev/
+
+Investigate:
+
+- Bedrock-specific mechanics.
+- Block behavior.
+- Redstone behavior.
+- Resource pack behavior.
+- Rendering-related observations.
+- Documented edge cases.
+
+Record source links and evidence.
+
+Tier 3 — Independent Implementations
+
+Investigate relevant open-source projects, including:
+
+- CloudburstMC.
+- Nukkit.
+- LeviLamina.
+- Other technically relevant Bedrock-compatible implementations.
+
+Starting points:
+
+https://github.com/CloudburstMC
+
+https://github.com/LiteLDev/LeviLamina
+
+These implementations are supporting references, not unquestionable ground truth.
+
+A server implementation cannot establish client renderer parity.
+
+A documented protocol behavior cannot automatically establish internal simulation behavior.
+
+Use each implementation only for the areas it can reasonably support.
+
+Tier 4 — Community Research and Reverse Engineering
+
+Use established research, technical discussions, documented experiments, and reproducible observations.
+
+Prioritize:
+
+- Detailed technical explanations.
+- Reproducible test cases.
+- Multiple independent confirmations.
+- Explicit Bedrock version information.
+
+Do not treat unsupported community claims as verified facts.
+
+---
+
+13. VISUAL REFERENCE VALIDATION
+
+Visual fidelity must have its own dedicated research and testing infrastructure.
+
+It must not be treated as a minor part of general functionality testing.
+
+The visual target is Minecraft Bedrock, not generic voxel rendering.
+
+13.1 Visual Reference Categories
+
+Create reference specifications for:
+
+Block Appearance
+
+- Texture selection.
+- Texture orientation.
+- Face-specific textures.
+- UV mapping.
+- Geometry.
+- Model variants.
+- Block states.
+- Animated textures.
+
+Materials
+
+- Opaque rendering.
+- Cutout rendering.
+- Translucent rendering.
+- Blending.
+- Depth handling.
+- Material properties.
+
+Lighting
+
+- Directional lighting.
+- Block lighting.
+- Ambient lighting.
+- Ambient occlusion.
+- Light propagation.
+- Shadow behavior where applicable.
+
+Environment
+
+- Sky rendering.
+- Fog.
+- Water.
+- Environmental effects.
+- Time-dependent visual changes.
+- Weather-related rendering.
+
+Camera
+
+- Perspective.
+- Field of view.
+- Camera movement.
+- First-person rendering.
+- View positioning.
+
+Entities and Items
+
+- Entity models.
+- Model animations.
+- Item models.
+- Held item rendering.
+- First-person item positioning.
+
+UI
+
+- Inventory appearance.
+- Hotbar.
+- Crosshair.
+- Touch controls.
+- Interface textures.
+- UI layout.
+
+13.2 Visual Reference Sources
+
+Use:
+
+1. Official Bedrock resource assets.
+2. Official documentation.
+3. Community rendering research.
+4. Publicly available screenshots.
+5. Reproducible visual studies.
+6. Independent implementations where applicable.
+
+Do not treat unrelated Minecraft editions or rendering configurations as definitive references.
+
+Record the Minecraft edition, version, rendering configuration, and available evidence whenever known.
+
+13.3 Visual Validation Infrastructure
+
+Build a screenshot-based visual regression system.
+
+It must support:
+
+- Deterministic test scenes.
+- Fixed camera positions.
+- Fixed camera parameters.
+- Controlled lighting.
+- Controlled geometry.
+- Screenshot capture.
+- Image comparison.
+- Difference maps.
+- Regression detection.
+- Reference image management.
+- Automated test reports.
+
+Where verified reference screenshots exist, compare BREAD output against them.
+
+Where no verified screenshot exists, use asset-based and specification-based validation instead.
+
+Do not manufacture ground-truth reference images.
+
+13.4 Visual Comparison Metrics
+
+Use appropriate comparison methods, including:
+
+- Pixel-level differences.
+- Structural similarity where appropriate.
+- Texture alignment checks.
+- Geometry comparison.
+- Color distribution analysis.
+- Edge comparison.
+- Rendering artifact detection.
+
+Do not rely on a single image similarity score.
+
+A visually similar screenshot does not prove correct rendering behavior.
+
+---
+
+14. BEHAVIORAL REFERENCE VALIDATION
+
+Create a separate behavioral validation infrastructure.
+
+It must support:
+
+- Specification-derived tests.
+- Deterministic simulation tests.
+- Golden test cases.
+- Block interaction tests.
+- Collision tests.
+- Movement tests.
+- World update tests.
+- Scheduled update tests.
+- Redstone test scenarios.
+- Cross-implementation comparisons where relevant.
+
+Every important behavior should have:
+
+- A documented expected result.
+- A source reference.
+- A test case.
+- An evidence classification.
+- An implementation status.
+
+14.1 Evidence Classification
+
+Every important compatibility claim must use one of these classifications:
+
+VERIFIED_OFFICIAL
+
+Directly supported by official documentation or specifications.
+
+VERIFIED_IMPLEMENTATION
+
+Confirmed through a reliable independent implementation or reproducible implementation-level test.
+
+COMMUNITY_DOCUMENTED
+
+Supported by established community research.
+
+INFERRED
+
+Derived from incomplete evidence or technical reasoning.
+
+UNKNOWN
+
+Insufficient evidence.
+
+Never silently promote INFERRED or UNKNOWN behavior to verified compatibility.
+
+---
+
+15. REFERENCE SPECIFICATION DATABASE
+
+Create a dedicated location in the repository for reference specifications.
+
+Suggested structure:
+
+docs/
+architecture/
+engine-architecture.md
+renderer-architecture.md
+world-engine.md
+simulation-engine.md
+android-runtime.md
+
+references/
+reference-source-inventory.md
+visual-reference-specification.md
+behavioral-reference-specification.md
+asset-reference-specification.md
+known-unknowns.md
+
+validation/
+validation-strategy.md
+visual-testing.md
+behavioral-testing.md
+regression-testing.md
+
+decisions/
+graphics-backend-decision.md
+architecture-decisions.md
+
+tests/
+reference/
+visual/
+behavioral/
+assets/
+simulation/
+
+The exact structure may be adapted to the existing repository, but these responsibilities must remain clearly separated.
+
+15.1 Reference Record Format
+
+For important reference findings, record:
+
+- Feature identifier.
+- Feature name.
+- Minecraft edition.
+- Minecraft version, when known.
+- Source URL or file path.
+- Source category.
+- Evidence classification.
+- Expected behavior.
+- Known limitations.
+- Related implementation module.
+- Related tests.
+
+Do not create empty documentation merely to satisfy a directory structure.
+
+Documentation must contain meaningful information.
+
+---
+
+16. PERFORMANCE ENGINEERING
+
+Performance is a core architectural requirement.
+
+The engine must be suitable for resource-constrained Android devices.
+
+Priorities:
+
+1. Low memory overhead.
+2. Efficient GPU resource management.
+3. Efficient chunk meshing.
+4. Reduced CPU-GPU synchronization.
+5. Cache-friendly data structures.
+6. Controlled memory allocation.
+7. Incremental updates.
+8. Efficient simulation scheduling.
+9. Parallel processing where correctness permits.
+10. Scalable rendering distance.
+
+Measure:
+
+- CPU frame time.
+- GPU frame time.
+- FPS.
+- RAM consumption.
+- Chunk generation time.
+- Mesh generation time.
+- Resource loading time.
+- Simulation throughput.
+- Tick execution time.
+
+Do not claim performance improvements without benchmarks.
+
+Do not optimize away behaviorally significant execution ordering.
+
+---
+
+17. TESTING INFRASTRUCTURE
+
+Establish testing from the beginning.
+
+Unit Testing
+
+Each major module must have independent tests.
+
+Integration Testing
+
+Verify communication between:
+
+- Runtime and renderer.
+- Renderer and resource engine.
+- World engine and renderer.
+- World engine and simulation engine.
+- Android runtime and Rust core.
+
+Visual Regression Testing
+
+Test deterministic rendering output.
+
+Behavioral Regression Testing
+
+Test reproducible world and simulation behavior.
+
+Build Testing
+
+Verify:
+
+- Rust compilation.
+- Android target compilation.
+- Native library integration.
+- APK packaging.
+- Emulator installation.
+- Application startup.
+
+Do not mark a phase complete merely because its code compiles.
+
+---
+
+18. ANDROID RUNTIME REQUIREMENTS
+
+The application must eventually support:
+
+- Native Android lifecycle.
+- ARM64.
+- GPU integration.
+- Touch input.
+- Asset access.
+- Storage.
+- Efficient memory usage.
+- Background and foreground transitions.
+- Crash diagnostics.
+- APK packaging.
+
+Keep Android-specific integration separate from the engine's core logic.
+
+The final application must not require a browser or web frontend.
+
+---
+
+19. DEVELOPMENT ROADMAP
+
+Follow this sequence.
+
+PHASE 0 — Repository and Environment Audit
+
+Before making significant architectural changes:
+
+1. Inspect the entire repository.
+2. Identify existing implementations.
+3. Inspect available assets.
+4. Inspect Bedrock Samples resources.
+5. Inspect Android emulator tooling.
+6. Verify Rust toolchain.
+7. Verify Android NDK.
+8. Verify build dependencies.
+9. Identify existing tests.
+10. Identify environmental limitations.
+11. Inventory reference sources.
+12. Evaluate graphics backend options.
+
+Deliverables:
+
+- Repository audit.
+- Environment report.
+- Asset inventory.
+- Reference source inventory.
+- Technical risk assessment.
+- Proposed implementation plan.
+
+Do not unnecessarily modify existing files during the audit.
+
+PHASE 1 — Core Engine Architecture
+
+- Rust workspace structure.
+- Module boundaries.
+- Engine lifecycle.
+- Data ownership.
+- Error handling.
+- Logging.
+- Diagnostics.
+- Testing infrastructure.
+
+Deliverable: compilable engine foundation.
+
+PHASE 2 — Android Runtime and Graphics Backend
+
+- Android integration.
+- Native lifecycle.
+- GPU initialization.
+- Graphics context.
+- Frame scheduling.
+- GPU resource management.
+- Initial APK.
+
+Deliverable: native Android application with a functioning graphics pipeline.
+
+PHASE 3 — Rendering Foundation
+
+- Camera.
+- Shader infrastructure.
+- Vertex buffers.
+- Index buffers.
+- Materials.
+- Texture loading.
+- Texture atlas.
+- Depth handling.
+- Render pipeline.
+
+Deliverable: functioning renderer with deterministic visual tests.
+
+PHASE 4 — World Rendering
+
+- Block geometry.
+- Block models.
+- Chunk data.
+- Chunk meshing.
+- Chunk rendering.
+- Visibility management.
+- Frustum culling.
+- Resource integration.
+
+Deliverable: rendered 3D voxel environment.
+
+PHASE 5 — Advanced Rendering
+
+- Lighting.
+- Ambient occlusion.
+- Fog.
+- Sky.
+- Water.
+- Transparency.
+- Animated textures.
+- Specialized block rendering.
+
+Deliverable: expanded visual fidelity.
+
+PHASE 6 — World Engine
+
+- Block registry.
+- Block states.
+- Chunk lifecycle.
+- World storage.
+- Neighbor queries.
+- Persistence infrastructure.
+
+Deliverable: authoritative world data system.
+
+PHASE 7 — Simulation Engine
+
+- Tick scheduler.
+- Block updates.
+- Scheduled updates.
+- Entity infrastructure.
+- Deterministic execution.
+
+Deliverable: simulation foundation.
+
+PHASE 8 — Gameplay
+
+- Player controller.
+- Physics.
+- Collision.
+- Block interaction.
+- Inventory.
+- Gameplay interface.
+
+Deliverable: first playable BREAD environment.
+
+PHASE 9 — Redstone
+
+- Bedrock-specific components.
+- Update ordering.
+- Signal propagation.
+- Scheduled updates.
+- Reference tests.
+- Performance optimization.
+
+Deliverable: independently validated redstone simulation.
+
+---
+
+20. ENGINEERING RULES FOR ALL CODING AGENTS
+
+These requirements apply throughout the project.
+
+1. Read relevant existing code before changing it.
+2. Follow the established architecture.
+3. Do not create duplicate systems.
+4. Do not silently remove working functionality.
+5. Do not introduce unnecessary dependencies.
+6. Do not assume Java Edition behavior is equivalent to Bedrock.
+7. Do not hardcode resource data unnecessarily.
+8. Do not mix rendering and authoritative world state.
+9. Do not compromise deterministic simulation.
+10. Do not claim unverified parity.
+11. Do not fabricate test results.
+12. Do not claim emulator tests were successful unless they actually ran.
+13. Document important architectural decisions.
+14. Preserve build reproducibility.
+15. Use incremental implementation.
+16. Maintain regression tests.
+17. Report limitations honestly.
+18. Optimize only with measurable evidence.
+19. Keep the Android-only requirement.
+20. Do not introduce a web UI as an alternative implementation.
+
+If a technical limitation prevents implementation, document the limitation and propose technically justified alternatives.
+
+Do not silently weaken requirements.
+
+---
+
+21. DEFINITION OF DONE
+
+A system is complete only when:
+
+- Its responsibilities are documented.
+- Its interfaces are defined.
+- Its implementation is integrated.
+- Appropriate tests exist.
+- Tests pass in the available environment.
+- Error handling exists.
+- Known limitations are documented.
+- Performance is measured where relevant.
+- Regression risks are addressed.
+
+Compatibility must be reported in separate dimensions:
+
+1. Implemented.
+2. Specification-compliant.
+3. Independently validated.
+4. Directly validated against Minecraft Bedrock.
+
+Never conflate these statuses.
+
+---
+
+22. IMMEDIATE EXECUTION INSTRUCTIONS
+
+Your first task is NOT to implement the entire engine.
+
+Your first task is to understand the existing project and prepare a technically grounded implementation plan.
+
+Execute Phase 0.
+
+Specifically:
+
+1. Inspect the repository structure.
+2. Inspect existing source code and documentation.
+3. Inspect all supplied Bedrock Samples assets.
+4. Inspect the Android emulator environment.
+5. Verify the Rust and Android build toolchains.
+6. Identify all usable reference sources.
+7. Evaluate Vulkan versus WGPU.
+8. Identify missing technical information.
+9. Establish the visual reference validation strategy.
+10. Establish the behavioral reference validation strategy.
+11. Identify architectural risks.
+12. Propose the initial engine workspace structure.
+
+Produce a detailed audit report.
+
+Do not begin large-scale implementation before understanding the existing repository.
+
+After the audit, present:
+
+- What already exists.
+- What can be reused.
+- What is missing.
+- What can be verified.
+- What remains unknown.
+- Which graphics backend you recommend and why.
+- The proposed engine architecture.
+- The first implementation milestone.
+- The exact tests required to verify that milestone.
+
+Once the audit is complete, proceed incrementally with Phase 1 and obtain approval before major irreversible architectural changes.
+
+---
+
+23. FINAL PROJECT STANDARD
+
+BREAD must be engineered as a serious, modular, high-performance Android application.
+
+The project must pursue the highest achievable Minecraft Bedrock visual and behavioral fidelity.
+
+The renderer must not merely display textured cubes.
+
+The world engine must not merely store blocks.
+
+The simulation engine must not merely update blocks.
+
+Every subsystem must be designed around the observable behavior and requirements of Minecraft Bedrock.
+
+The inability to run the original executable in Codespaces must be handled through rigorous reference research, specification-derived tests, independent implementations, and carefully documented uncertainty.
+
+Never confuse visual similarity with verified parity.
+
+Never confuse an implementation that works with an implementation that behaves like Bedrock.
+
+The ultimate objective is to build BREAD as an independent engine capable of reproducing Minecraft Bedrock's gameplay and rendering characteristics with the highest possible accuracy, while providing the foundation for exceptionally fast and accurate Bedrock redstone simulation.

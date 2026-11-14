@@ -37,9 +37,9 @@
 
 | Component | State |
 |---|---|
-| `rustc` / `cargo` / `rustup` | ❌ **absent** (`command not found`; no `~/.cargo`, `~/.rustup`) |
-| `aarch64-linux-android` target | ❌ (toolchain absent) |
-| `cargo-apk` / `cargo-ndk` | ❌ |
+| `rustc` / `cargo` / `rustup` | ✅ installed 2026-11-14: **rustc 1.100.0** (stable), `aarch64-linux-android` + `x86_64-linux-android` targets |
+| Components | rustfmt + clippy (clippy -D warnings clean on `--workspace --all-targets`) |
+| Workspace MSRV | 1.85 (edition 2024) |
 
 Installation plan (not executed yet — Phase 1 prerequisite): `rustup` + stable toolchain, targets `aarch64-linux-android` and `x86_64-linux-android` (for emulator smoke tests), plus `cargo-ndk` or Gradle-driven externalNativeBuild. See `implementation-plan.md` §Environment bootstrap.
 

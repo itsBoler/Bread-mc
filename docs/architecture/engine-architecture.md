@@ -1,8 +1,9 @@
 # BREAD — Proposed Engine Architecture (Phase Blueprint)
 
 **Date:** 2026-11-14
-**Status:** PROPOSED for review. Not yet approved; subject to Phase 0 approval gate.
-**Scope:** whole-engine shape with Phase 1–2 detail. Later phases implement against these boundaries.
+**Status:** ACCEPTED 2026-11-14 by project owner. Phase 1 implemented per this
+document (as amended — see "Phase 1 amendments" below). Later phases implement
+against these boundaries.
 
 ## 1. Design principles (from the directive, enforceable here)
 
@@ -36,6 +37,13 @@ bread-mc/
 ```
 
 Phase 1 activates: `bread-core`, `bread-resources` (skeleton + loader core), `bread-world` (palette/registry skeleton), `bread-render` (traits + camera math), `bread-runtime` (headless shell that compiles and tests), `bread-android` + `app/android` minimal "app starts" target. Later crates land in their phases; the workspace shape is fixed now to avoid relayouts.
+
+**Phase 1 amendments (accepted with Phase 1 approval):**
+1. `bread-android` and `app/android` are deferred to Phase 2 — creating them empty would violate the no-temporary-code rule.
+2. `bread-runtime` does **not** depend on `bread-render` yet (nothing renders headlessly); the dependency lands when the frame loop is real.
+3. `bread-render` has **no GPU dependency yet**; the wgpu adapter (TDR-0001) enters in Phase 2 behind this boundary.
+4. Section storage is `Vec<u16>` per cell (4,096 cells) — correct before clever; bit-packing is an optimization behind the same API, not an architecture change.
+5. Chunk no-op writes do not allocate sections/chunks (validated by tests).
 
 ## 3. Crate responsibilities and boundaries
 

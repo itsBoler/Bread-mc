@@ -1,0 +1,45 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust (stable + clippy + rustfmt + Android targets)
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt clippy
+          rustup target add aarch64-linux-android x86_64-linux-android
+          rustup default stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
+
+      - name: fmt
+        run: cargo fmt --all --check
+
+      - name: clippy (warnings denied)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: test
+        run: cargo test --workspace
+
+      - name: check Android arm64 target
+        run: cargo check --workspace --target aarch64-linux-android
+
+      - name: headless smoke
+        run: cargo run -q -p bread-runtime --bin bread-headless -- --headless-smoke --ticks 20

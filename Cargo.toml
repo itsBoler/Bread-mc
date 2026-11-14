@@ -1,0 +1,32 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/bread-core",
+    "crates/bread-world",
+    "crates/bread-resources",
+    "crates/bread-simulation",
+    "crates/bread-render",
+    "crates/bread-runtime",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/itsBoler/Bread-mc"
+rust-version = "1.85"
+
+[workspace.dependencies]
+# Shared external dependencies. Every entry here is justified in the crate that uses it.
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+serde_json = { version = "1", features = ["preserve_order"] }  # preserve_order: deterministic atlas/iteration order
+anyhow = "1"
+glam = "0.30"  # MIT/Apache-2.0; math for camera & frusta (TDR-0001 cycle will re-confirm)
+
+[profile.release]
+# Engine targets resource-constrained ARM64 devices.
+debug = false
+lto = "thin"
+codegen-units = 16

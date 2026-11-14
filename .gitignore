@@ -1,0 +1,8 @@
+# Rust workspace build artifacts (BREAD)
+/target/
+**/*.rs.bk
+
+# Android / packaging outputs
+*.apk
+*.apk.idsig
+out/

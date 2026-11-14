@@ -1,0 +1,21 @@
+[package]
+name = "bread-runtime"
+description = "BREAD engine orchestrator: lifecycle, configuration, headless smoke mode. Platform glue (Android) lands in Phase 2 as bread-android."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bread-core = { path = "../bread-core" }
+bread-world = { path = "../bread-world" }
+bread-resources = { path = "../bread-resources" }
+bread-simulation = { path = "../bread-simulation" }
+thiserror.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+
+[[bin]]
+name = "bread-headless"
+path = "src/main.rs"
