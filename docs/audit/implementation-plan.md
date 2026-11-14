@@ -1,0 +1,72 @@
+# BREAD — Implementation Plan (Phases 0 → 2, and roadmap beyond)
+
+**Date:** 2026-11-14
+**Status:** PROPOSED — requires sign-off alongside `engine-architecture.md` and TDR-0001 before Phase 1 begins.
+**Basis:** PRD §12/§15, MASTER_ENGINEERING_DIRECTIVE §19/§22, audit findings, TDR-0001.
+
+## 1. Phase 0 wrap-up (this branch of work)
+
+Completed: repository audit, environment report, reference-source inventory, risk assessment, validation strategy, backend TDR, asset inventory, architecture blueprint.
+Deliverables index: `docs/audit/README.md`. Commit: single audit commit (suggested message: `docs: Phase 0 audit — repository, environment, assets, references, risks, backend TDR`). No existing files modified.
+
+## 2. Environment bootstrap (Phase 1, step 0 — no engine code before this)
+
+Script `scripts/bootstrap-dev.sh` (idempotent, echoes what changed):
+1. rustup (stable, pinned in `rust-toolchain.toml`) + targets `aarch64-linux-android`, `x86_64-linux-android`, `aarch64-linux-android-linker` config via `.cargo/config.toml`.
+2. `sdkmanager "ndk;<latest LTS-ish side-by-side, e.g. 27/28>"` — record exact version in `docs/audit/environment-report.md` after install.
+3. `rustup component add rustfmt clippy`; `cargo install cargo-deny` (license gate) — optional; or `cargo deny` via `cargo-deny` binary.
+4. Verify: `cargo --version`, `rustc --print cfg --target aarch64-linux-android` (via prebuilt core), NDK clang present, `cargo check` on empty workspace.
+5. Disk watch: NDK ~2.5 GB; prune AVD/system images if disk < 2 GB free at any point.
+
+Gate: bootstrap script runs clean from a fresh shell; recorded in environment-report.
+
+## 3. Phase 1 — Core engine architecture (deliverable: compilable engine skeleton + tests)
+
+Workspace per `architecture/engine-architecture.md`. Order:
+
+1. **Workspace skeleton** — root `Cargo.toml` (resolver 2), crates: `bread-core`, `bread-world`, `bread-resources`, `bread-simulation` (stub w/ documented API surface), `bread-render` (traits + camera math + frame types), `bread-runtime` (headless shell), `bread-android` + `app/android` placeholders. All crates compile empty with docs stating responsibility (no dead code — each exposes only documented, tested API).
+2. **bread-core** — `BlockId`/`StateId` newtypes, `ChunkPos`, error taxonomy (`thiserror`), `tracing` init, `Diagnostic` types, version info from build.rs. Unit tests for ids, position math, error display.
+3. **bread-resources** — JSONC-tolerant parser (comment stripping + golden tests against samples snippets), pack discovery + manifest parse, terrain texture atlas *description* build (from `terrain_texture.json` — entries, multi-frame counts, padding/mip levels), block model loader *types* (parsing only; no GPU). Validation diagnostics (`MissingTexture`, `UnknownFlipbookTarget`, …). Golden fixture tests: a 3-block mini pack fixture authored for tests (ours, not Mojang's assets), plus samples-derived assertions gated behind `BREAD_SAMPLES_DIR` env (skipped when unset — CI sets nothing; dev machines set the path).
+4. **bread-world** — `Section` palette (bit-width adaptive), `WorldRevision`, unit tests: palette round-trips at 1/2/4/…/16 bits, max-capacity behavior, revision bump rules.
+5. **bread-render** — camera: perspective projection + view matrix (right-handed, matches glTF/Vulkan conventions; Bedrock eye-height constant placeholder behind config, marked INFERRED with source note), matrix unit tests (project→unproject round-trip), frustum planes extract + culling property tests on synthetic points/AABBs.
+6. **bread-runtime** — `Engine::init/run/stop` skeleton in headless mode only (no GPU yet): config → logging → resources (fixture pack) → world (empty) → runs N ticks → exits 0. `--headless-smoke` CLI. Integration test in `tests/integration/` invokes it and asserts exit code + diagnostics log lines.
+7. **CI** (`.github/workflows/ci.yml`) — fmt, clippy (warnings denied), test, cargo-deny, build x86_64+arm64 cdylib; cache cargo + sdk ndk path. Emulator job: NOT in CI initially (too heavy); keep `android-testing/` as manual gate.
+8. **Docs** — per-crate README (responsibility, interfaces, known limits), `docs/architecture/engine-architecture.md` finalized (PROPOSED → ACCEPTED with your approval), ADR for JSONC handling + asset redistribution policy.
+
+Phase 1 DoD: `cargo test` green in this environment; `cargo check --target aarch64-linux-android` green; headless smoke passes; docs committed; **no Android packaging yet** (that is Phase 2).
+
+## 4. Phase 2 — Android Runtime and Graphics Backend (deliverable: native APK with functioning pipeline)
+
+1. **app/android** — minimal Gradle-less build via `cargo-ndk` + `aapt2`/`zipalign`/`apksigner` scripts (justified: host cannot run full Gradle+SDK Build-Tools+NDK comfortably; Gradle only if needed for AGP conveniences — decide in implementation review), OR minimal Gradle with `externalNativeBuild` omitted (prebuilt .so packaging). Decision recorded as ADR-0002.
+2. **bread-android** — `android-activity` crate; ANativeWindow surface → wgpu `Surface`; lifecycle (resume/suspend) handling with the wgpu Android surface rules (create on resume, drop on suspend); logcat layer for `tracing`; touch input events → runtime.
+3. **bread-runtime** — real main loop on Android surface: clear color + frame counter; camera positioned at a fixed vantage (Phase 3 scenes come next); frame scheduling with Android's vsync when available (AChoreographer via JNI) else unthrottled-with-FPS-cap fallback — recorded as INFERRED; diagnostics printed per second (frame ms, tick ms, FPS).
+4. **Packaging** — arm64-v8a APK (primary) + x86_64 debug APK for AVD; signed with debug keystore (never release keys in repo); resources: **no Mojang assets shipped** — APK contains engine only; a tiny synthetic PNG fixture (our own) to prove asset loading path end-to-end in-app.
+5. **Verification** — `android-testing/scripts/run-all.sh bread-debug-x86_64.apk` (extended: logcat scan for `BREAD` frame counters) — tests: app starts, native lib loads, ≥ 60 frames presented in N seconds, zero crash signatures, screenshot differs from plain black (proves swapchain presented). ARM64 device verification = user's hardware or ARM64 cloud — recorded as pending, not faked.
+6. **Benchmark spike** — frame-time distribution on AVD recorded in `docs/audit/environment-report.md` (labeled SwiftShader; not a performance claim).
+
+Phase 2 DoD: installable arm64 APK built reproducibly (script), x86_64 leg tested green on AVD via existing harness, diagnostics observable, docs + ADR committed. ARM64 on-device: attempted by user/device; otherwise explicitly reported as NOT VERIFIED.
+
+## 5. First implementation milestone (the concrete gate you approve)
+
+> **Milestone M1:** `git checkout <branch> && scripts/bootstrap-dev.sh && cargo test && scripts/build-android.sh --debug && android-testing/scripts/run-all.sh out/bread-x86_64-debug.apk` — and the resulting report shows the BREAD app launched, presented frames, and produced no crash signatures; all Rust tests pass; ARM64 `cargo check` (and cross-`build` if linker works here) green.
+
+Exact tests required to verify M1:
+1. `cargo test --workspace` — palette round-trip, JSONC parser vs fixtures, camera matrix round-trip, frustum culling property tests, headless smoke (`bread-runtime::headless_smoke_runs_and_exits_clean`).
+2. `cargo check --target aarch64-linux-android -p bread-android`.
+3. Harness: `android-testing/scripts/run-all.sh out/bread-x86_64-debug.apk` → exit 0; `reports/test-report.txt` PASS; logcat free of `FATAL EXCEPTION|Fatal signal` for package `com.bread.engine`.
+4. Manual review artifact: screenshot of the presented frame + adapter info log line (`BREAD-render: adapter backend=Gl?/Vulkan device=… driver=…`) attached to the milestone report.
+
+## 6. Beyond Phase 2 (roadmap pointers, not commitments)
+
+- Phase 3 (rendering foundation): atlas pipeline built + uploaded; textured cube scene; deterministic golden test in SwiftShader (environment-labeled); camera BEDROCK-like FOV investigation recorded (T-2.1 doc).
+- Phase 4 (world rendering): chunk meshing w/ neighbor culling; frustum culling property tests; samples-derived block set rendering under BREAD_SAMPLES_DIR.
+- Phase 5 (advanced rendering): fog/sky/water/AO — each with evidence record; lighting model INFERRED until sources found.
+- Phase 6–7: world + simulation; behavioral corpus seeded from Tier-1 block docs; redstone spec pulled from wiki.bedrock.dev + Cloudburst Data cross-check.
+- Phase 8–9: gameplay, then redstone (evidence-bound).
+
+## 7. Explicitly out of scope now
+
+- Menus/UI/title screens, inventory, gameplay mechanics.
+- Any shipping of Mojang assets in APKs.
+- ARM64 device CI (no device available; documented limitation).
+- Redstone implementation before Phase 9.

@@ -1,0 +1,131 @@
+# BREAD — Proposed Engine Architecture (Phase Blueprint)
+
+**Date:** 2026-11-14
+**Status:** PROPOSED for review. Not yet approved; subject to Phase 0 approval gate.
+**Scope:** whole-engine shape with Phase 1–2 detail. Later phases implement against these boundaries.
+
+## 1. Design principles (from the directive, enforceable here)
+
+1. World state is authoritative and lives outside the renderer.
+2. One responsibility per crate; no crate imports another's internals; cross-crate traffic via documented types.
+3. Determinism in simulation; parallelism only where it cannot reorder observable behavior.
+4. Resources are data-driven via the resource engine; no hardcoded texture paths in engine code.
+5. Android is a platform *layer* under the engine, never the other way around.
+6. Every claim-bearing subsystem carries evidence class + tests.
+
+## 2. Workspace layout (target)
+
+```
+bread-mc/
+├── Cargo.toml                  # workspace root (resolver = "2", workspace deps)
+├── crates/
+│   ├── bread-core/             # ids, math types, errors, logging/diagnostics, config
+│   ├── bread-world/            # authoritative world: chunks, palette, block registry, neighbor queries
+│   ├── bread-resources/        # discovery, JSONC parse, atlas build, models, validation, caching
+│   ├── bread-simulation/       # tick scheduler, block update pipeline, event queues (Phase 7)
+│   ├── bread-render/           # camera, frame graph/passes, materials, meshes; backend-agnostic traits
+│   ├── bread-gpu-<backend>/    # concrete backend (pending TDR: wgpu vs ash); impl of bread-render traits
+│   ├── bread-runtime/          # engine lifecycle, frame scheduling, input dispatch, diagnostics bus
+│   └── bread-android/          # native-activity / JNI shim, AssetManager access, lifecycle bridge
+├── app/android/                # Gradle project (or documented raw-native pipeline): APK packaging
+├── tests/
+│   ├── reference/              # golden fixtures: assets, scenes, behavioral corpus
+│   └── integration/            # cross-crate tests (render/world/resources interplay)
+├── docs/                       # (existing) PRD, directive, audit/, decisions/, validation/
+└── android-testing/            # (existing) emulator harness — reused for smoke tests
+```
+
+Phase 1 activates: `bread-core`, `bread-resources` (skeleton + loader core), `bread-world` (palette/registry skeleton), `bread-render` (traits + camera math), `bread-runtime` (headless shell that compiles and tests), `bread-android` + `app/android` minimal "app starts" target. Later crates land in their phases; the workspace shape is fixed now to avoid relayouts.
+
+## 3. Crate responsibilities and boundaries
+
+### bread-core
+- `BlockId`, `ChunkPos`/`SectionPos`, `BlockStateId`, `Vec3i`-ish grid math (or glam re-export policy — decided in implementation, documented there), `BreadError` taxonomy, `tracing` setup, `Diagnostic` records, version info.
+- Depends on: nothing internal. External: `thiserror`, `tracing`, `glam` (if adopted — license-checked, MIT).
+- Owns: **no** world state, **no** GPU handles.
+
+### bread-world
+- Sections (16×16×16), palette container (bit-depth-adaptive indices, `u16` global state ids), chunk lifecycle states (`Empty → Populated → MeshPending → Renderable`), neighbor-section queries for meshing, world revision counters for dirty propagation.
+- Renderer reads via an immutable `WorldSnapshot`/`SectionView` API; simulation mutates through `WorldEditor` (applies `BlockUpdate`s with ordering).
+- Owns: authoritative block data. **Never** touches GPU, Android, or asset files.
+
+### bread-resources
+- Pack discovery (`manifest.json` walk), JSONC-tolerant parsing (samples prove `//` comments are vanilla-style), texture decode (PNG via `image`), terrain atlas packing (`padding`, `num_mip_levels` honored from `terrain_texture.json`), flipbook/animation metadata, block model + `.geo.json` parsing, material/render-controller parse, validation with structured diagnostics (`MissingTexture(key)`, `BadUv`, …), content cache keyed by file hash.
+- Depends on: `bread-core` only. No GPU types — it produces GPU-ready *descriptions* (atlas RGBA8 bytes, rects, mesh templates), keeping it testable headlessly.
+- Output consumed by: `bread-render` (materials, meshes, atlas upload) from `bread-runtime`.
+
+### bread-render
+- `Camera` (perspective; Bedrock-like FOV configurable; view/proj matrices; validated against references later), render pass definitions, material programs (opaque/cutout/translucent), mesh store (slab-allocated vertex/index buffers), frame synchronization abstractions.
+- Backend behind a trait (`GpuBackend`) or via the ecosystem crate chosen in the TDR (e.g. wgpu already *is* the portability layer — then `bread-render` targets wgpu types directly and no extra trait fan-out is introduced; final shape follows the TDR to avoid double abstraction).
+- Depends on: `bread-core`, `bread-resources` (for data, not files), backend crate.
+- Never: owns world mutation, parses files, touches Android lifecycle.
+
+### bread-gpu-<backend>
+- Concrete GPU resource mgmt: device init, swapchain/surface, pipelines, descriptors, uploads, frame timing queries. (Only if a self-hosted backend is chosen — e.g. direct Vulkan — this crate exists; if wgpu is chosen, `bread-render` speaks wgpu directly and this crate does not, per TDR outcome.)
+
+### bread-runtime
+- `Engine` struct: init order (config → logging → resources → world → backend → window), main loop (fixed-timestep 20 Hz sim tick accumulator + render each frame), input event dispatch (touch/key → camera/player), lifecycle events (pause/resume), diagnostics bus (frame time, tick time, memory) surfaced to logcat.
+- Owns: orchestration. Borrows everything else; owns nothing it doesn't create.
+- Headless mode (`--headless-smoke`) for CI without GPU: initializes resources+world, runs N ticks, exits 0/1 — proves engine integrity without Android.
+
+### bread-android
+- `android_main` entry (native-activity via `android-activity` crate) or JNI shim if Java Activity needed; ANativeWindow surface lifecycle → backend surface; AssetManager/open via JNI for APK assets; logcat logging layer; `android_logger`-equivalent but tracing-based.
+- Kept as thin as possible: every logic decision lives behind it in runtime crates.
+
+### app/android
+- Minimal Gradle wrapper-less-or-minimal project: `:app` with `externalNativeBuild` (CMake) or prebuilt-`.so` packaging from cargo; minSdk 26+ (BREAD's own choice, ≥ Minecraft's 32 is also compatible but unnecessary), targetSdk 34, ABI arm64-v8a (+ optional x86_64 debug leg), `debuggable` builds only in CI.
+- Signing: debug keystore for local/CI; release signing is a later, explicitly gated decision.
+
+## 4. Data flow (frame path)
+
+```
+ANativeWindow Surface ──► bread-android ──► bread-runtime::Engine
+                                                  │
+   sim tick (20 Hz, deterministic)                ▼
+ bread-simulation ──BlockUpdates──► bread-world (WorldEditor)
+                                                  │ WorldRevision bump
+                                                  ▼
+                              bread-world::WorldSnapshot (read-only)
+                                                  │
+                                                  ▼
+                              bread-render: camera update → pass schedule → backend
+                                                  │
+                                                  ▼
+                                     swapchain present → logcat diagnostics
+```
+
+## 5. Memory ownership rules
+
+- `bread-world` sections are heap-allocated, reference-counted only at the snapshot boundary; no shared mutable state across crates.
+- GPU resources are owned by backend/render layer; host meshes are rebuilt on `WorldRevision` mismatch, not diffed in place (simple, correct; optimize later with evidence).
+- Resource cache: content-addressed; bounded LRU (configurable cap, default documented).
+- Diagnostics counters are atomic, allocated once.
+
+## 6. Error handling & diagnostics
+
+- Libraries: `thiserror`-derived `Error` enums per crate; no `unwrap` outside tests and `main` shim; `anyhow` only at application edges.
+- `tracing` everywhere; Android layer bridges to `logcat` with per-tag filtering (`BREAD-core`, `BREAD-render`, …).
+- Crash path: panic hook → logcat flush + tombstone-ish file in app cache dir (best effort) — no silent aborts.
+- Diagnostics overlay (Phase 2+): frame ms, FPS, tick ms, chunk counts, memory — drawn only in debug builds.
+
+## 7. Testing strategy (see `validation-strategy.md`)
+
+- Unit: per crate (palette round-trip, atlas packing non-overlap, camera matrix sanity, JSONC parser edge cases).
+- Golden fixtures: samples-derived snippets stored as small files under `tests/reference/assets/` (not redistributing whole assets).
+- Deterministic scene goldens: SwiftShader in CI with environment labeling.
+- Cross-crate integration tests in `tests/integration/`.
+- Emulator smoke: reuse `android-testing/` for x86_64 leg.
+- Behavioral corpus starts in Phase 6/7; format lands in Phase 1.
+
+## 8. What this replaces / what it forbids
+
+- No "game engine in one crate". No rendering inside `bread-world`. No file I/O in `bread-render`. No Android types in `bread-core`.
+- No wgpu-or-ash details above this document until TDR closes.
+
+## 9. Open items for approval
+
+1. Backend choice (TDR outcome) — gates `bread-gpu-*` existence.
+2. Gradle vs raw-native packaging for the APK (recommendation inside `implementation-plan.md`).
+3. glam vs hand-rolled math (recommend glam; MIT; mature).
+4. Distribution signing policy (debug-only for now).
+5. Whether x86_64 leg remains permanently, or device-only verification gates release.
