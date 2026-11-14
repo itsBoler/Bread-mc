@@ -332,6 +332,18 @@ emulator -list-avds → bread_test
 - Instant break, no drops/icons/slot persistence/crafting. Reach and touch
   layout are INFERRED. **ARM64 hardware: NOT VERIFIED.**
 
+## 10o. Phase 8a — redstone foundation (2026-11-14)
+
+- **306/306** workspace tests; **10/10** samples-gated; **29/29** goldens
+  unchanged; Clippy/fmt clean.
+- Official schema catalog test covers 14+ vanilla redstone component names from
+  `mojang-blocks.json`; unit fixtures cover filtering/malformed input.
+- Generic graph tests: wire decay/consumer threshold, insulator break,
+  strong/weak conductors, face gating, loop convergence, determinism.
+- Corpus runner validates 4 evidence-tagged spec-shape cases.
+- No vanilla redstone component behavior/ordering is claimed; Phase 8 remains
+  PARTIAL. **ARM64 hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

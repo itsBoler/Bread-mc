@@ -90,6 +90,10 @@ fidelity against the Bedrock reference; not a voxel demo.
   crosshair/hotbar/action HUD pipeline, and touch break/place/slot selection. 295 tests;
   29 goldens; on-device break+place verified. Break timing/drops, item icons, crafting and
   slot persistence remain open.
+- **Phase 8a — redstone foundation:** done increment — official component state-schema catalog,
+  deterministic generic producer/conductor/insulator/wire/consumer power graph, and an
+  evidence-tagged behavioral corpus runner. No vanilla component behavior/timings are claimed
+  or implemented yet. 306 tests; 29 goldens unchanged.
 - **Phase 5 slice 8 — specialized blocks:** done increment — state-driven doors, trapdoors,
   panes (INFERRED geometry), composters/cake (official sample boxes), collision consistency,
   family/state tests and showcase golden. 252 tests; 28 goldens. Remaining specialized

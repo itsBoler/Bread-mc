@@ -346,6 +346,19 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - Break timing/drops, item icons/counts, crafting, selected-slot persistence,
   hand rendering and Bedrock parity remain open.
 
+## 8o. Phase 8a — redstone evidence/power-graph foundation (DONE increment, 2026-11-14)
+
+**STATUS: DONE increment** (ADR-0020).
+- Official component state-schema catalog (names/properties only) parsed from
+  Mojang data; samples-gated coverage tests.
+- Deterministic generic power graph: producer connected/strong faces,
+  conductors, insulators, wire decay, consumer thresholds; bounded monotone
+  fixed point.
+- Evidence-tagged behavioral corpus runner + four spec-shape cases.
+- 306 workspace tests; 10/10 samples; 29/29 goldens unchanged.
+- Vanilla component state transitions, delays, update order, piston/observer/
+  torch behavior and world wiring remain open and UNKNOWN.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.
