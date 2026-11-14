@@ -332,6 +332,20 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - Block interaction, inventory/HUD, advanced movement states and Bedrock
   parity remain open.
 
+## 8n. Phase 7b — block interaction, inventory, HUD (DONE increment, 2026-11-14)
+
+**STATUS: DONE increment** (ADR-0019).
+- Deterministic voxel DDA targeting; instant break; selected-slot placement
+  with occupied-cell and player-overlap rejection.
+- Nine-slot hotbar/selection; new alpha-blended 2D UI pipeline; crosshair,
+  hotbar and touch-action markers; HUD golden.
+- Touch break/place buttons and slot selection; Android break+place verified
+  on-device.
+- 295 workspace tests; 10/10 samples; 29/29 goldens; AVD 4/4; reproducible
+  APKs.
+- Break timing/drops, item icons/counts, crafting, selected-slot persistence,
+  hand rendering and Bedrock parity remain open.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

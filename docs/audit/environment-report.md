@@ -320,6 +320,18 @@ emulator -list-avds → bread_test
   frame; luma assertion still fails if both are black.
 - Bedrock movement constants are INFERRED. **ARM64 hardware: NOT VERIFIED.**
 
+## 10n. Phase 7b — interaction/inventory/HUD (2026-11-14)
+
+- **295/295** workspace tests; **10/10** samples-gated; **29/29** goldens
+  (prior 28 unchanged + HUD); Clippy/fmt clean.
+- Raycast/placement/inventory/HUD/touch unit coverage; UI WGSL validates.
+- AVD x86_64: harness 4/4; on-device look-down targeting, `block broken` at
+  `(18,4,22)` and `block placed` at the same cell; HUD visible in screenshot;
+  no crash/fatal logs.
+- Clean-room APKs: arm64 `4b55c585…`, x86_64 `3f98dc69…`; 40-file asset audit.
+- Instant break, no drops/icons/slot persistence/crafting. Reach and touch
+  layout are INFERRED. **ARM64 hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

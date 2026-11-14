@@ -85,6 +85,11 @@ fidelity against the Bedrock reference; not a voxel demo.
   boxes (slabs/stairs/walls/fences), first-person camera, and Android joystick/look/jump touch.
   282 tests; 28 goldens; AVD movement/look verified; reproducible APKs. Block interaction,
   inventory/HUD and Bedrock physics parity remain open. **ARM64 device validation remains NOT VERIFIED.**
+- **Phase 7b — block interaction, inventory and HUD:** done increment — deterministic voxel
+  raycast, instant break, selected-slot placement (rejects player overlap), nine-slot hotbar,
+  crosshair/hotbar/action HUD pipeline, and touch break/place/slot selection. 295 tests;
+  29 goldens; on-device break+place verified. Break timing/drops, item icons, crafting and
+  slot persistence remain open.
 - **Phase 5 slice 8 — specialized blocks:** done increment — state-driven doors, trapdoors,
   panes (INFERRED geometry), composters/cake (official sample boxes), collision consistency,
   family/state tests and showcase golden. 252 tests; 28 goldens. Remaining specialized

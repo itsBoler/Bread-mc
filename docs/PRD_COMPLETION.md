@@ -2,7 +2,7 @@
 
 **Created:** 2026-11-14
 **Source of truth:** `docs/PRD.md` (664 lines) and `docs/MASTER_ENGINEERING_DIRECTIVE`
-**Latest accepted baseline:** `7dd96bfe` (Phase 7a player controller)
+**Latest accepted baseline:** `2dc62ddf` (Phase 7b interaction/HUD)
 **Status legend:** DONE = implemented + validated · PARTIAL = subset implemented ·
 MISSING = absent · BLOCKED = external dependency · UNVERIFIED = implemented but lacks
 required reference/hardware validation.
@@ -23,7 +23,7 @@ measurements, limitations, and requirements satisfied.
 | 4 World rendering | DONE | chunk meshing/culling, fixture + samples, goldens |
 | 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures + five specialized families done; remaining specialized families and water/transparency open |
 | 6 World & simulation foundations | PARTIAL | block states/collision, lifecycle + deterministic streaming/cold parking, BREADW01 persistence, entity store/event queue, update queue; entity behavior/updates and budgeted/background streaming missing |
-| 7 Gameplay integration | PARTIAL | first-person player controller, AABB collision, gravity/jump, touch look/move/jump, player camera; interaction/inventory/HUD missing |
+| 7 Gameplay integration | PARTIAL | first playable loop: controller/physics/touch, raycast break/place, nine-slot hotbar, crosshair/HUD; no break timing/drops, item icons, slot persistence or crafting |
 | 8 Redstone engine | MISSING | no components, propagation, behavioral corpus |
 
 ---
@@ -39,7 +39,7 @@ measurements, limitations, and requirements satisfied.
 | 3 | Resource pack loading | PARTIAL | JSONC, atlas, blocks.json textures, texture sets, biomes, lighting/fog/atmos parsers | generic block models/geometry, animation metadata, dependency resolution/caching |
 | 4 | World/chunk management | PARTIAL | sparse world/chunks, revision, deterministic streaming/cold parking, persistence | budgeted/background generation, hardware memory validation |
 | 5 | Player movement/physics | PARTIAL | fixed-tick AABB controller, gravity/jump, collision table from state geometry, touch look/move/jump, first-person camera | Bedrock constants/parity, auto-step/sprint/swim/fly, hardware validation |
-| 6 | Block interaction/inventory | MISSING | — | Phase 7b |
+| 6 | Block interaction/inventory | PARTIAL | deterministic raycast, instant break, selected-slot placement, nine-slot hotbar/selection, HUD | break timing/drops, item icons/counts, slot persistence, crafting, placement orientation |
 | 7 | Entity simulation | MISSING | — | Phase 6 entity infrastructure |
 | 8 | Lighting/environmental rendering | PARTIAL | PBR, AO, sky, fog, goldens | water/translucency blocked; shadows/advanced lighting unspecified |
 | 9 | Accurate Bedrock redstone | MISSING | — | Phase 8 |
@@ -122,7 +122,7 @@ measurements, limitations, and requirements satisfied.
 | Geometry references | DONE | BlockTable/BlockArt | generic models |
 | Collision definitions | PARTIAL | auto/none/explicit boxes + slab/stair/wall/fence geometry; player physics consumes per-state table | neighbor-derived fence/wall arms, exact Bedrock boxes |
 | Neighbor queries | DONE | culling/AO/connection | none |
-| Interaction metadata | PARTIAL | hardness/replaceable parsed (BREAD metadata) | interaction/gameplay wiring |
+| Interaction metadata | PARTIAL | hardness/replaceable parsed; break/place wired with empty-cell + player-overlap rules | hardness timing/drops and replaceable-plant rules |
 | Chunk storage | DONE | sparse sections | palette compaction optional |
 | Chunk loading/unloading | DONE | explicit lifecycle + deterministic `ChunkStreamer` radius/hysteresis and cold parking; snapshot preservation | budgeted/background generation |
 | Chunk visibility | DONE | section AABB/frustum | streaming integration |
@@ -155,7 +155,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | ARM64 support | PARTIAL | builds, never run | hardware blocked |
 | Native lifecycle | DONE | android-activity events | none |
-| Touch input | DONE (basic) | motion events → joystick/look/jump layout, multi-touch roles | UI scaling/options, key/gamepad bindings |
+| Touch input | DONE (basic) | motion events → joystick/look/jump + break/place/hotbar, multi-touch roles | UI scaling/options, key/gamepad bindings |
 | GPU integration | DONE | wgpu Vulkan | none |
 | Asset access | DONE | AssetManager fixtures | none |
 | Storage management | MISSING | — | Phase 6 persistence |
@@ -186,7 +186,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
 | Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
-| Regression tests | PARTIAL | 225 tests, 22 goldens | gameplay/redstone corpora |
+| Regression tests | PARTIAL | 295 tests, 29 goldens (incl. HUD) | redstone/behavioral corpora |
 
 ---
 
@@ -217,7 +217,8 @@ Block update/neighbor/event system (6c) — PARTIAL
 
 Player controller/touch/collision (7a) — DONE increment
   ├─ first-person camera — DONE increment
-  └─ block interaction/inventory/HUD (7b) — NEXT
+  └─ block interaction/inventory/HUD (7b) — DONE increment
+      └─ break timing/drops, icons, slot persistence, crafting remain open
 
 Redstone engine (8)
   ├─ dust/torch/repeater/comparator/observer/piston/block
@@ -289,6 +290,9 @@ Water/translucency (5-remaining)
 - Raycast break/place, hotbar/inventory model, minimal native HUD, persistence of
   selected slot.
 - DoD: playable fixture walkthrough, interaction tests, AVD screenshots.
+- Status: DONE increment (`2dc62ddf`) for raycast break/place, nine-slot hotbar,
+  HUD overlay and touch actions; break timing/drops, item icons/counts, selected
+  slot persistence and crafting remain open. First playable loop is available.
 
 ### Phase 8 — Redstone engine
 
@@ -335,3 +339,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `ba851d0b` | Phase 5 S8 | doors, trapdoors, panes, composters, cake; 252 tests/28 goldens | PRD §5.2/§12 Phase 5 |
 | `315bce12` | Phase 6d | deterministic streaming radius/hysteresis, cold parking, snapshot preservation, mesh eviction; 266 tests/28 goldens | PRD §7.2/§10 |
 | `7dd96bfe` | Phase 7a | player AABB physics/collision, first-person camera, touch joystick/look/jump, shape-derived collision; 282 tests/28 goldens | PRD §7/§9 |
+| `2dc62ddf` | Phase 7b | raycast break/place, nine-slot inventory, HUD overlay, touch actions; 295 tests/29 goldens | PRD §7/§9 |
