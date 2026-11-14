@@ -41,5 +41,8 @@ jobs:
       - name: check Android arm64 target
         run: cargo check --workspace --target aarch64-linux-android
 
+      - name: clippy Android arm64 target (check-only; no NDK needed)
+        run: cargo clippy --workspace --target aarch64-linux-android --all-targets -- -D warnings
+
       - name: headless smoke
         run: cargo run -q -p bread-runtime --bin bread-headless -- --headless-smoke --ticks 20

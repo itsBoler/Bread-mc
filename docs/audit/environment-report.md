@@ -30,7 +30,7 @@
 | platforms | ✅ `android-34` only | Android 14 target |
 | system-images | ✅ `android-34;default;x86_64` | AOSP default, no Google Play |
 | AVD `bread_test` | ✅ exists, x86_64, KVM-accelerated, pixel_5 profile, 2048 MB guest RAM, SwiftShader GPU | running now |
-| **NDK** | ❌ **absent** | no `~/android-sdk/ndk*` directories. Required for any Rust `cdylib` → APK packaging. Installable via `sdkmanager "ndk;<version>"` |
+| **NDK** | ✅ installed 2026-11-14 | `ndk;28.2.13676358` (r28c) at `~/android-sdk/ndk/28.2.13676358`; clang r28c. Used via `CARGO_TARGET_*_LINKER` env in `scripts/build-android.sh` (no committed absolute paths) |
 | ARM system images | ❌ not usable | QEMU2 on x86_64 refuses arm64 guests (verified fatal once; removed) |
 
 ## 3. Rust toolchain
@@ -76,12 +76,21 @@ emulator -list-avds → bread_test
 - `minecraft-26-60.apk`: debug-signed; provenance unverified; **never executed, never repackaged, never shipped**.
 - BREAD's distribution must eventually rely on user-supplied assets or its own/original assets.
 
-## 8. Build reproducibility gaps
+## 8. Build reproducibility (resolved 2026-11-14)
 
-- No lockfile strategy yet (no Cargo workspace), no NDK pinned, no CI.
-- `gradle` wrapper absent (no Android project), no `settings.gradle`.
-- `ninja` absent (cmake falls back to make; Android Gradle Plugin typically uses ninja from SDK — usually bundled with AGP; verify at Phase 2).
+- `Cargo.lock` is committed; NDK pinned to `ndk;28.2.13676358` (r28c) in `scripts/build-android.sh`; CI at `.github/workflows/ci.yml` (fmt, clippy -D warnings host + arm64 check-only, tests, headless smoke).
+- APK packaging is script-only (ADR-0001); no Gradle wrapper or Android Studio dependency.
 
-## 9. Measured emulator facts worth reusing
+## 9. Phase 2 verification results (2026-11-14)
+
+- NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.
+- Rust 1.100.0 stable. `bread-android` compiles for `aarch64-linux-android` and `x86_64-linux-android`; clippy `-D warnings` clean on both (check-only for arm64, no NDK link needed).
+- **Reproducible builds verified:** after `rm -rf target/<triple>/release`, the pipeline rebuilt both APKs byte-identically (x86_64 `94f44c9b…`, arm64 `abbb00ac…`).
+- x86_64 APK: installed on AVD (`bread_test`, API 34, SwiftShader), launched, **4/4 harness tests pass** (`android-testing/tests/test_bread_engine.py`): process alive, `BREAD-frame frame report` lines present and advancing (~31–39 fps under SwiftShader), screenshot mean-luma ≈ 122 (not black, not magenta), no crash signatures, no `BREAD-gpu` FATAL markers.
+- SwiftShader is CPU rendering — the ~30–39 fps figure is **not** a device performance measurement and must not be reported as one.
+- **arm64 APK: builds, packages and signature-verifies; it has never been executed.** It cannot install on the x86_64 AVD (`INSTALL_FAILED_NO_MATCHING_ABIS`). Physical ARM64 device validation remains **NOT VERIFIED**.
+- Emulator is RAM-fragile on this host: it died once under build load. Stop builds before launching the emulator, or expect to reboot it.
+
+## 10. Measured emulator facts worth reusing
 
 From `android-testing/README.md` (measured 2026-11-14): cold boot ≈ 60–70 s; guest RAM ≈ 2475 MB; emulator RSS ≈ 2.6 GB; `run-all.sh` ≈ 2 min end-to-end; 5-test suite ≈ 15–17 s. AVD is recreated on each `setup.sh` (in-guest data wiped). Do not raise AVD RAM above 2560 MB.

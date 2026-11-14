@@ -1,0 +1,34 @@
+[package]
+name = "bread-android"
+description = "BREAD Android integration: NativeActivity entry, ANativeWindow surface lifecycle, logcat diagnostics. The only crate in the workspace allowed to know Android exists."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+# cdylib for the APK; rlib so host tooling can reference the crate's types.
+crate-type = ["rlib", "cdylib"]
+
+# All dependencies are Android-only: the crate compiles to an empty stub on
+# host so `cargo test --workspace` stays portable. Everything Android lives
+# under cfg(target_os = "android").
+[target.'cfg(target_os = "android")'.dependencies]
+bread-core = { path = "../bread-core" }
+thiserror.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+android-activity = { version = "0.6", features = ["native-activity"] }
+raw-window-handle = "0.6"
+wgpu = { version = "30", default-features = false, features = [
+    "std",
+    "vulkan",
+    "wgsl",
+    # Optional future floor for devices without Vulkan; NOT enabled in this phase.
+] }
+# android-activity depends on ndk with default-features = false; we need the
+# rwh_06 (raw-window-handle 0.6) implementation for the surface path.
+ndk = { version = "0.9", features = ["rwh_06"] }
+bytemuck = { version = "1", features = ["derive"] }
+pollster = "1"

@@ -8,10 +8,12 @@ fidelity against the Bedrock reference; not a voxel demo.
 ## Status
 
 - **Phase 0 — Repository & environment audit:** done (`docs/audit/`).
-- **Phase 1 — Core engine architecture:** done — workspace, crate boundaries,
-  headless-testable runtime, logged diagnostics, CI. Results in
-  `docs/audit/implementation-plan.md`.
-- **Phase 2 — Android runtime & graphics backend:** not started (requires Phase 1 sign-off).
+- **Phase 1 — Core engine architecture:** done (`docs/audit/implementation-plan.md`).
+- **Phase 2 — Android runtime & graphics backend:** done on the x86_64 AVD —
+  `scripts/build-android.sh` produces reproducible APKs (`out/`), the app
+  boots, Vulkan (SwiftShader) initializes, frames present, harness tests 4/4.
+  **ARM64 device validation remains NOT VERIFIED.**
+- **Phase 3 — Rendering foundation:** not started (requires Phase 2 report sign-off).
 
 ## Documentation map
 
@@ -34,6 +36,15 @@ cargo test --workspace            # all tests
 cargo check --workspace --target aarch64-linux-android
 cargo run -p bread-runtime --bin bread-headless -- --headless-smoke --ticks 20
 BREAD_SAMPLES_DIR=$PWD/bedrock-samples-main/resource_pack cargo test --workspace
+
+# Android (needs NDK 28.2.13676358; script installs nothing):
+scripts/build-android.sh          # builds out/bread-{arm64,x86_64}-debug.apk
+
+# Smoke-test the x86_64 APK on the AVD (see android-testing/README.md):
+cd android-testing && \
+BREAD_APP_PACKAGE=com.bread.engine BREAD_APP_ACTIVITY=android.app.NativeActivity \
+  BREAD_APP_APK=$PWD/../out/bread-x86_64-debug.apk \
+  scripts/run-tests.sh tests/test_bread_engine.py
 ```
 
 ## Legal / assets

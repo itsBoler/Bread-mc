@@ -45,6 +45,21 @@ Phase 1 DoD: `cargo test` green in this environment; `cargo check --target aarch
 
 ## 4. Phase 2 — Android Runtime and Graphics Backend (deliverable: native APK with functioning pipeline)
 
+**STATUS: DONE 2026-11-14.** Results (all on this host + the x86_64 AVD):
+- NDK r28c installed; `bread-android` compiles for aarch64 + x86_64; clippy `-D warnings` clean (host + arm64 check-only).
+- `scripts/build-android.sh` produces `out/bread-{arm64,x86_64}-debug.apk` — reproducible: `rm -rf target/<triple>/release` → byte-identical sha256 (arm64 `abbb00ac…`, x86_64 `94f44c9b…`).
+- APK verified with `apksigner` (v2/v3) and inspected (`.so` present under `lib/<abi>/`, ELF64 for arm64).
+- x86_64 APK on AVD: app installs, launches; Vulkan (SwiftShader) adapter acquired; frames present at ~30–39 fps (SwiftShader, CPU rendering — not a performance figure); `BREAD-frame` log lines advance; screenshot verified non-black/non-magenta with scene content; no crash signatures. Harness: `android-testing/tests/test_bread_engine.py` **4/4 PASS**.
+- arm64 APK: **never executed; device validation NOT VERIFIED**.
+- Known limits documented in `docs/decisions/android-runtime-decisions.md` (system bars visible; no device matrix; CI can't link/package/run Android).
+
+1. **app/android** — minimal Gradle-less build via `cargo-ndk` + `aapt2`/`zipalign`/`apksigner` scripts (justified: host cannot run full Gradle+SDK Build-Tools+NDK comfortably; Gradle only if needed for AGP conveniences — decide in implementation review), OR minimal Gradle with `externalNativeBuild` omitted (prebuilt .so packaging). Decision recorded as ADR-0002.
+2. **bread-android** — `android-activity` crate; ANativeWindow surface → wgpu `Surface`; lifecycle (resume/suspend) handling with the wgpu Android surface rules (create on resume, drop on suspend); logcat layer for `tracing`; touch input events → runtime.
+3. **bread-runtime** — real main loop on Android surface: clear color + frame counter; camera positioned at a fixed vantage (Phase 3 scenes come next); frame scheduling with Android's vsync when available (AChoreographer via JNI) else unthrottled-with-FPS-cap fallback — recorded as INFERRED; diagnostics printed per second (frame ms, tick ms, FPS).
+4. **Packaging** — arm64-v8a APK (primary) + x86_64 debug APK for AVD; signed with debug keystore (never release keys in repo); resources: **no Mojang assets shipped** — APK contains engine only; a tiny synthetic PNG fixture (our own) to prove asset loading path end-to-end in-app.
+5. **Verification** — `android-testing/scripts/run-all.sh bread-debug-x86_64.apk` (extended: logcat scan for `BREAD` frame counters) — tests: app starts, native lib loads, ≥ 60 frames presented in N seconds, zero crash signatures, screenshot differs from plain black (proves swapchain presented). ARM64 device verification = user's hardware or ARM64 cloud — recorded as pending, not faked.
+6. **Benchmark spike** — frame-time distribution on AVD recorded in `docs/audit/environment-report.md` (labeled SwiftShader; not a performance claim).
+
 1. **app/android** — minimal Gradle-less build via `cargo-ndk` + `aapt2`/`zipalign`/`apksigner` scripts (justified: host cannot run full Gradle+SDK Build-Tools+NDK comfortably; Gradle only if needed for AGP conveniences — decide in implementation review), OR minimal Gradle with `externalNativeBuild` omitted (prebuilt .so packaging). Decision recorded as ADR-0002.
 2. **bread-android** — `android-activity` crate; ANativeWindow surface → wgpu `Surface`; lifecycle (resume/suspend) handling with the wgpu Android surface rules (create on resume, drop on suspend); logcat layer for `tracing`; touch input events → runtime.
 3. **bread-runtime** — real main loop on Android surface: clear color + frame counter; camera positioned at a fixed vantage (Phase 3 scenes come next); frame scheduling with Android's vsync when available (AChoreographer via JNI) else unthrottled-with-FPS-cap fallback — recorded as INFERRED; diagnostics printed per second (frame ms, tick ms, FPS).

@@ -38,6 +38,8 @@ bread-mc/
 
 Phase 1 activates: `bread-core`, `bread-resources` (skeleton + loader core), `bread-world` (palette/registry skeleton), `bread-render` (traits + camera math), `bread-runtime` (headless shell that compiles and tests), `bread-android` + `app/android` minimal "app starts" target. Later crates land in their phases; the workspace shape is fixed now to avoid relayouts.
 
+**Phase 2 implemented state (2026-11-14, ADR-0002):** `bread-android` exists and is the only Android-aware crate: NativeActivity entry (`android_main`), ANativeWindow→wgpu surface lifecycle, Vulkan-only bootstrap, FIFO frame loop, rotating-triangle smoke scene, oscillating clear, logcat diagnostics, FATAL-marker failure policy. `app/android` was not created — packaging is script-only (`scripts/build-android.sh`, ADR-0001): aapt2 + zipalign + apksigner, no Gradle. `bread-runtime` is still not linked from the Android app (nothing to drive yet — the wiring lands in Phase 4+). APK artifacts live in `out/` (gitignored).
+
 **Phase 1 amendments (accepted with Phase 1 approval):**
 1. `bread-android` and `app/android` are deferred to Phase 2 — creating them empty would violate the no-temporary-code rule.
 2. `bread-runtime` does **not** depend on `bread-render` yet (nothing renders headlessly); the dependency lands when the frame loop is real.
