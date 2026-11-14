@@ -296,6 +296,16 @@ emulator -list-avds → bread_test
   **ARM64 hardware: NOT VERIFIED.**
 - Door/trapdoor/pane geometry is INFERRED; composter/cake official.
 
+## 10l. Phase 6d — automatic chunk streaming (2026-11-14)
+
+- Deterministic radius/hysteresis policy; 9 policy tests, 4 world parking tests,
+  snapshot round-trip, engine determinism, mesh eviction.
+- **266/266** workspace tests; **10/10** samples-gated; **28/28** goldens unchanged;
+  Clippy/fmt clean.
+- `BREADW01` layout unchanged; parked columns round-trip byte-identically.
+- Budgeted/background generation, player-centered streaming, and ARM64 memory
+  measurements remain open. **ARM64 hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

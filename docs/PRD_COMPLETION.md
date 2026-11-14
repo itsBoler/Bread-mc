@@ -2,7 +2,7 @@
 
 **Created:** 2026-11-14
 **Source of truth:** `docs/PRD.md` (664 lines) and `docs/MASTER_ENGINEERING_DIRECTIVE`
-**Latest accepted baseline:** `ba851d0b` (Phase 5 slice 8)
+**Latest accepted baseline:** `315bce12` (Phase 6d streaming)
 **Status legend:** DONE = implemented + validated · PARTIAL = subset implemented ·
 MISSING = absent · BLOCKED = external dependency · UNVERIFIED = implemented but lacks
 required reference/hardware validation.
@@ -22,7 +22,7 @@ measurements, limitations, and requirements satisfied.
 | 3 Rendering foundation | DONE | camera, pipelines, atlas, goldens |
 | 4 World rendering | DONE | chunk meshing/culling, fixture + samples, goldens |
 | 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures + five specialized families done; remaining specialized families and water/transparency open |
-| 6 World & simulation foundations | PARTIAL | block states/collision, chunk lifecycle, BREADW01 persistence, entity store/event queue, deterministic update queue; automatic streaming and entity behavior/updates missing |
+| 6 World & simulation foundations | PARTIAL | block states/collision, lifecycle + deterministic streaming/cold parking, BREADW01 persistence, entity store/event queue, update queue; entity behavior/updates and budgeted/background streaming missing |
 | 7 Gameplay integration | MISSING | no player, collision, interaction, inventory, touch UI |
 | 8 Redstone engine | MISSING | no components, propagation, behavioral corpus |
 
@@ -37,7 +37,7 @@ measurements, limitations, and requirements satisfied.
 | 1 | Bedrock-like 3D rendering | PARTIAL | textured chunks, PBR, lighting/sky/fog, AO, goldens | water/transparency blocked; animated/specialized blocks (S7/S8) |
 | 2 | Accurate block geometry/materials | PARTIAL | cubes/slabs/stairs/walls/fences/plants; PBR texture sets | doors/trapdoors/panes/beds/etc. (S8); block-state properties |
 | 3 | Resource pack loading | PARTIAL | JSONC, atlas, blocks.json textures, texture sets, biomes, lighting/fog/atmos parsers | generic block models/geometry, animation metadata, dependency resolution/caching |
-| 4 | World/chunk management | PARTIAL | sparse world/chunks/sections; revision | lifecycle (load/unload), persistence, memory policy |
+| 4 | World/chunk management | PARTIAL | sparse world/chunks, revision, deterministic streaming/cold parking, persistence | budgeted/background generation, hardware memory validation |
 | 5 | Player movement/physics | MISSING | — | Phase 7 |
 | 6 | Block interaction/inventory | MISSING | — | Phase 7 |
 | 7 | Entity simulation | MISSING | — | Phase 6 entity infrastructure |
@@ -124,12 +124,12 @@ measurements, limitations, and requirements satisfied.
 | Neighbor queries | DONE | culling/AO/connection | none |
 | Interaction metadata | PARTIAL | hardness/replaceable parsed (BREAD metadata) | interaction/gameplay wiring |
 | Chunk storage | DONE | sparse sections | palette compaction optional |
-| Chunk loading/unloading | DONE | explicit load/unload/is_loaded/eviction policy, deterministic cleanup | automatic streaming policy |
+| Chunk loading/unloading | DONE | explicit lifecycle + deterministic `ChunkStreamer` radius/hysteresis and cold parking; snapshot preservation | budgeted/background generation |
 | Chunk visibility | DONE | section AABB/frustum | streaming integration |
 | Chunk mesh generation | DONE | SectionMesher | animated textures later |
-| Chunk update scheduling | PARTIAL | dirty sections | lifecycle-driven streaming |
-| Chunk persistence | DONE | BREADW01 snapshots (registry/biomes/RLE), engine save/restore, corruption tests | runtime save/load UX |
-| Memory management | PARTIAL | sparse storage + explicit eviction | streaming/GPU unload integration |
+| Chunk update scheduling | PARTIAL | dirty sections + stream deltas; renderer `remove_meshes` | frame-loop budgeted streaming |
+| Chunk persistence | DONE | BREADW01 snapshots include active + parked columns; round-trip/corruption tests | runtime save/load UX |
+| Memory management | PARTIAL | sparse storage, encoded cold parking, GPU mesh eviction API | budgeted streaming + ARM64 memory measurements |
 | World/render separation | DONE | authoritative `World`, renderer snapshots | none |
 
 ### 2.7 Simulation (PRD §8)
@@ -176,7 +176,7 @@ measurements, limitations, and requirements satisfied.
 | Parallel processing | MISSING | single-threaded mesher | measure then parallelize |
 | Efficient simulation scheduling | PARTIAL | fixed scheduler/queue | Phase 6/8 |
 | Incremental updates | DONE | dirty sections/mesh cache | none |
-| Scalable render distance | PARTIAL | fixed fixture sections | chunk streaming |
+| Scalable render distance | PARTIAL | configurable streaming radius/hysteresis + cold parking | frame-loop render-distance controller, budgeted/background generation, ARM64 measurements |
 | Benchmarks: CPU/GPU/FPS/memory/chunk/mesh/resource/sim | PARTIAL | host release + AVD SwiftShader; mesh/upload | ARM64; chunk gen/resource/sim throughput |
 | No premature optimization | DONE | measured slices, rejected speculative changes | maintain |
 
@@ -204,15 +204,16 @@ Block-state/property + collision/interaction metadata (6a)
   ├─ block interaction/inventory (Phase 7b)
   └─ redstone components/state variants (Phase 8)
 
-Chunk lifecycle + serialization (6b)
-  ├─ scalable render distance
-  ├─ save/load and deterministic worlds
-  └─ memory/streaming measurements
+Chunk lifecycle + serialization (6b) — DONE
+  ├─ deterministic streaming + cold parking (6d) — DONE
+  ├─ scalable render distance — PARTIAL (budgeted frame-loop controller open)
+  ├─ save/load and deterministic worlds — DONE
+  └─ memory/streaming measurements — host only
 
-Block update/neighbor/event system (6c)
+Block update/neighbor/event system (6c) — PARTIAL
   ├─ redstone scheduled updates
   ├─ observer/piston interactions
-  └─ entity updates
+  └─ entity updates/behavior
 
 Player controller/touch/collision (7a)
   ├─ first-person camera/rendering
@@ -268,6 +269,15 @@ Water/translucency (5-remaining)
 - Wire scheduled/neighbor updates into deterministic tick loop; event queue; basic
   entity store/update if evidence permits; no speculative Bedrock ordering.
 - DoD: deterministic update tests, entity lifecycle tests, throughput benchmark.
+- Status: infrastructure DONE; entity behavior/updates and component reactions open.
+
+**6d — Automatic chunk streaming and memory handoff**
+- Deterministic load radius + hysteresis, park/unpark encoded columns, snapshot
+  preservation, engine `StreamDelta`, renderer mesh eviction.
+- DoD: radius/hysteresis/ordering tests, parked-data persistence, deterministic
+  deltas, prior goldens unchanged.
+- Status: DONE (`315bce12`); budgeted/background generation and frame-loop
+  render-distance control remain open.
 
 ### Phase 7 — Gameplay
 
@@ -321,3 +331,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `46ebcfff` | Phase 6 foundation | canonical states, collision metadata, block update queue; 241 tests | PRD §7.1, §8 |
 | `9c2407a1` | Phase 6b/6c | snapshots, lifecycle, entities, events; 247 tests | PRD §7.2/§8 |
 | `ba851d0b` | Phase 5 S8 | doors, trapdoors, panes, composters, cake; 252 tests/28 goldens | PRD §5.2/§12 Phase 5 |
+| `315bce12` | Phase 6d | deterministic streaming radius/hysteresis, cold parking, snapshot preservation, mesh eviction; 266 tests/28 goldens | PRD §7.2/§10 |

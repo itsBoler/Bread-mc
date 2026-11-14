@@ -305,6 +305,19 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - 252 tests; 28 goldens; Android/reproducibility/harness gates green.
 - Remaining specialized families tracked in the completion matrix.
 
+## 8l. Phase 6d — automatic chunk streaming (DONE increment, 2026-11-14)
+
+**STATUS: DONE increment** (ADR-0017).
+- Deterministic `ChunkStreamer`: Chebyshev radius, hysteresis, nearest-first
+  loads, farthest-first unloads, idempotent updates.
+- `World` parks unloaded columns as encoded cold payloads; reactivation and
+  `BREADW01` save/restore preserve their cells; writes activate first.
+- Engine `StreamDelta`/`chunk_counts`; renderer `remove_meshes` frees GPU
+  buffers for unloaded sections.
+- 266 workspace tests; 10/10 samples-gated; 28/28 goldens unchanged.
+- Budgeted/background generation and the player-centered frame-loop controller
+  remain open.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

@@ -75,6 +75,11 @@ fidelity against the Bedrock reference; not a voxel demo.
   BREADW01 world snapshots (registry/biomes/RLE), explicit chunk load/unload/eviction,
   EntityStore and simulation EventQueue infrastructure. 247 tests. Automatic streaming,
   entity behavior and redstone consumers remain.
+- **Phase 6d — automatic chunk streaming:** done increment — deterministic Chebyshev
+  radius + hysteresis, encoded cold parking that preserves block data across
+  save/restore, engine `StreamDelta`, renderer mesh eviction. 266 tests; 28 goldens.
+  Budgeted/background generation and the player-centered frame-loop controller remain.
+  **ARM64 device validation remains NOT VERIFIED.**
 - **Phase 5 slice 8 — specialized blocks:** done increment — state-driven doors, trapdoors,
   panes (INFERRED geometry), composters/cake (official sample boxes), collision consistency,
   family/state tests and showcase golden. 252 tests; 28 goldens. Remaining specialized
