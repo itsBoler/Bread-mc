@@ -2,7 +2,7 @@
 
 **Created:** 2026-11-14
 **Source of truth:** `docs/PRD.md` (664 lines) and `docs/MASTER_ENGINEERING_DIRECTIVE`
-**Latest accepted baseline:** `309a2888` (west-face correction)
+**Latest accepted baseline:** `ba851d0b` (Phase 5 slice 8)
 **Status legend:** DONE = implemented + validated · PARTIAL = subset implemented ·
 MISSING = absent · BLOCKED = external dependency · UNVERIFIED = implemented but lacks
 required reference/hardware validation.
@@ -22,7 +22,7 @@ measurements, limitations, and requirements satisfied.
 | 3 Rendering foundation | DONE | camera, pipelines, atlas, goldens |
 | 4 World rendering | DONE | chunk meshing/culling, fixture + samples, goldens |
 | 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures + five specialized families done; remaining specialized families and water/transparency open |
-| 6 World & simulation foundations | PARTIAL | storage/scheduler/update queue primitives; block properties, chunk lifecycle, persistence, entity layer missing |
+| 6 World & simulation foundations | PARTIAL | block states/collision, chunk lifecycle, BREADW01 persistence, entity store/event queue, deterministic update queue; automatic streaming and entity behavior/updates missing |
 | 7 Gameplay integration | MISSING | no player, collision, interaction, inventory, touch UI |
 | 8 Redstone engine | MISSING | no components, propagation, behavioral corpus |
 
@@ -320,4 +320,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `55f470b3` | Phase 5 S7 | animated textures; 235 tests; 25 goldens | PRD §5.2/§6/Phase 5 |
 | `46ebcfff` | Phase 6 foundation | canonical states, collision metadata, block update queue; 241 tests | PRD §7.1, §8 |
 | `9c2407a1` | Phase 6b/6c | snapshots, lifecycle, entities, events; 247 tests | PRD §7.2/§8 |
-| `_S8_` | Phase 5 S8 | doors, trapdoors, panes, composters, cake; 252 tests/28 goldens | PRD §5.2/§12 Phase 5 |
+| `ba851d0b` | Phase 5 S8 | doors, trapdoors, panes, composters, cake; 252 tests/28 goldens | PRD §5.2/§12 Phase 5 |
