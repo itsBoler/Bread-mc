@@ -47,8 +47,8 @@ Bedrock's streaming order/radius policy is unpublished. This slice is
 - Streaming policy/parking tests from ADR-0017 continue to pass.
 - AVD x86_64 harness 4/4 with the player-centered streamer active; frame
   reports still show the four fixture sections.
-- APK: 44-file asset audit; hashes `ab4b68cc…` (arm64), `c09137bc…` (x86_64);
-  clean-room re-verification pending in the final gate.
+- APK: 44-file asset audit; clean-room reproducible hashes `ab4b68cc…`
+  (arm64), `c09137bc…` (x86_64).
 
 ## 4. Limitations
 

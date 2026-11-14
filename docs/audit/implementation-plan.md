@@ -384,6 +384,16 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - 317 tests; 10/10 samples; 30/30 goldens unchanged.
 - No Bedrock entity behavior/AI/collision/rendering; infrastructure only.
 
+## 8r. Phase 6f — player-centered streaming (DONE increment, 2026-11-14)
+
+**STATUS: DONE increment** (ADR-0023).
+- Game-driven streamer on chunk crossing; loaded-section dirty marking and
+  GPU chunk-column eviction in the Android loop.
+- MeshStore `remove_chunks` test; streaming policy/parking tests still pass.
+- 318 tests; 10/10 samples; 30/30 goldens unchanged; AVD 4/4; reproducible
+  APKs.
+- Synchronous/unbudgeted; no terrain generation/background work.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

@@ -367,6 +367,18 @@ emulator -list-avds → bread_test
 - Entity infrastructure only; Bedrock behavior/AI remains UNKNOWN. **ARM64
   hardware: NOT VERIFIED.**
 
+## 10r. Phase 6f — player-centered streaming (2026-11-14)
+
+- **318/318** workspace tests; **10/10** samples-gated; **30/30** goldens
+  unchanged; Clippy/fmt clean.
+- Chunk-column mesh eviction test added; streamer radius/hysteresis/cold-parking
+  tests still pass.
+- AVD x86_64 harness 4/4 with player-centered streaming active; frame reports
+  retain the four fixture sections.
+- Clean-room APKs: arm64 `ab4b68cc…`, x86_64 `c09137bc…`; 44-file asset audit.
+- Synchronous/unbudgeted streaming; no generation. **ARM64 hardware: NOT
+  VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

@@ -94,6 +94,10 @@ fidelity against the Bedrock reference; not a voxel demo.
   deterministic generic producer/conductor/insulator/wire/consumer power graph, and an
   evidence-tagged behavioral corpus runner. No vanilla component behavior/timings are claimed
   or implemented yet. 306 tests; 29 goldens unchanged.
+- **Phase 6f — player-centered streaming:** done increment — the Android frame loop drives the
+  deterministic streamer on chunk crossings, marks loaded sections dirty and evicts GPU meshes
+  for unloaded columns. 318 tests; 30 goldens unchanged; reproducible APKs. Synchronous and
+  unbudgeted; no background generation.
 - **Phase 6e — entity persistence/integration:** done increment — deterministic entity store,
   BREADW01 v2 world+entity snapshots with validated restore, and fixed-tick velocity integration
   in the headless engine. 317 tests; 30 goldens unchanged. Bedrock entity behavior/AI,

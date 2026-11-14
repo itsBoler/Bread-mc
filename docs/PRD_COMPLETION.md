@@ -2,7 +2,7 @@
 
 **Created:** 2026-11-14
 **Source of truth:** `docs/PRD.md` (664 lines) and `docs/MASTER_ENGINEERING_DIRECTIVE`
-**Latest accepted baseline:** `253a3c4a` (Phase 6e entity persistence)
+**Latest accepted baseline:** `1faaa33c` (Phase 6f player-centered streaming)
 **Status legend:** DONE = implemented + validated · PARTIAL = subset implemented ·
 MISSING = absent · BLOCKED = external dependency · UNVERIFIED = implemented but lacks
 required reference/hardware validation.
@@ -22,7 +22,7 @@ measurements, limitations, and requirements satisfied.
 | 3 Rendering foundation | DONE | camera, pipelines, atlas, goldens |
 | 4 World rendering | DONE | chunk meshing/culling, fixture + samples, goldens |
 | 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures + five specialized families done; remaining specialized families and water/transparency open |
-| 6 World & simulation foundations | PARTIAL | block states/collision, streaming/cold parking, BREADW01 v2 world+entity persistence, deterministic entity integration/event queue; entity behavior and budgeted/background streaming missing |
+| 6 World & simulation foundations | PARTIAL | block states/collision, player-centered streaming + GPU eviction, BREADW01 v2 world+entity persistence, entity integration/event queue; entity behavior and budgeted/background streaming missing |
 | 7 Gameplay integration | PARTIAL | first playable loop: controller/physics/touch, raycast break/place, nine-slot hotbar, crosshair/HUD; no break timing/drops, item icons, slot persistence or crafting |
 | 8 Redstone engine | PARTIAL | official schemas, generic power graph/corpus, world-integrated BREAD fixture torch/wire/lamp sync; no vanilla component behavior/timing |
 
@@ -124,12 +124,12 @@ measurements, limitations, and requirements satisfied.
 | Neighbor queries | DONE | culling/AO/connection | none |
 | Interaction metadata | PARTIAL | hardness/replaceable parsed; break/place wired with empty-cell + player-overlap rules | hardness timing/drops and replaceable-plant rules |
 | Chunk storage | DONE | sparse sections | palette compaction optional |
-| Chunk loading/unloading | DONE | explicit lifecycle + deterministic `ChunkStreamer` radius/hysteresis and cold parking; snapshot preservation | budgeted/background generation |
+| Chunk loading/unloading | DONE | lifecycle + `ChunkStreamer` radius/hysteresis, cold parking, player-centered frame-loop updates, GPU mesh eviction, snapshot preservation | budgeted/background generation |
 | Chunk visibility | DONE | section AABB/frustum | streaming integration |
 | Chunk mesh generation | DONE | SectionMesher | animated textures later |
-| Chunk update scheduling | PARTIAL | dirty sections + stream deltas; renderer `remove_meshes` | frame-loop budgeted streaming |
+| Chunk update scheduling | PARTIAL | dirty sections + player-centered stream deltas; renderer chunk eviction | budgeted/background generation |
 | Chunk persistence | DONE | BREADW01 snapshots include active + parked columns; round-trip/corruption tests | runtime save/load UX |
-| Memory management | PARTIAL | sparse storage, encoded cold parking, GPU mesh eviction API | budgeted streaming + ARM64 memory measurements |
+| Memory management | PARTIAL | sparse storage, encoded cold parking, live GPU chunk eviction | budgeted streaming + ARM64 memory measurements |
 | World/render separation | DONE | authoritative `World`, renderer snapshots | none |
 
 ### 2.7 Simulation (PRD §8)
@@ -176,7 +176,7 @@ measurements, limitations, and requirements satisfied.
 | Parallel processing | MISSING | single-threaded mesher | measure then parallelize |
 | Efficient simulation scheduling | PARTIAL | fixed scheduler/queue | Phase 6/8 |
 | Incremental updates | DONE | dirty sections/mesh cache | none |
-| Scalable render distance | PARTIAL | configurable streaming radius/hysteresis + cold parking | frame-loop render-distance controller, budgeted/background generation, ARM64 measurements |
+| Scalable render distance | PARTIAL | player-centered radius/hysteresis streaming + GPU eviction | runtime distance setting, budgeted/background generation, ARM64 measurements |
 | Benchmarks: CPU/GPU/FPS/memory/chunk/mesh/resource/sim | PARTIAL | host release + AVD SwiftShader; mesh/upload | ARM64; chunk gen/resource/sim throughput |
 | No premature optimization | DONE | measured slices, rejected speculative changes | maintain |
 
@@ -206,7 +206,8 @@ Block-state/property + collision/interaction metadata (6a)
 
 Chunk lifecycle + serialization (6b) — DONE
   ├─ deterministic streaming + cold parking (6d) — DONE
-  ├─ scalable render distance — PARTIAL (budgeted frame-loop controller open)
+  ├─ player-centered frame-loop streaming + GPU eviction (6f) — DONE
+  ├─ scalable render distance — PARTIAL (runtime distance control/budget open)
   ├─ save/load and deterministic worlds — DONE
   └─ memory/streaming measurements — host only
 
@@ -284,6 +285,11 @@ spawn/save/restore/integrate. Bedrock entity behavior/AI remains open.
 - Status: DONE (`315bce12`); budgeted/background generation and frame-loop
   render-distance control remain open.
 
+**6f — Player-centered frame-loop streaming**
+- Game-driven streamer updates on chunk crossing, loaded-section marking and
+  GPU chunk eviction in the Android loop.
+- Status: DONE increment (`1faaa33c`); synchronous/unbudgeted, no generation.
+
 ### Phase 7 — Gameplay
 
 **7a — Player controller, collision, physics, touch/camera**
@@ -356,3 +362,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `2154df43` | Phase 8a | official redstone schemas, generic power graph, corpus runner; 306 tests | PRD §8.1 |
 | `74d40a6c` | Phase 8b | fixture torch/wire/lamp circuit, world sync/remesh, redstone golden; 311 tests/30 goldens | PRD §8.1/§8 |
 | `253a3c4a` | Phase 6e | entity persistence in BREADW01 v2, validated restore, fixed-tick integration; 317 tests | PRD §8 |
+| `1faaa33c` | Phase 6f | player-centered streaming, loaded-section marking, GPU chunk eviction; 318 tests | PRD §7.2/§10 |
