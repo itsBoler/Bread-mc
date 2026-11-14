@@ -62,8 +62,9 @@ No Java Edition behavior was assumed.
 - Torch unit test covers off/on at one redstone tick.
 - Component corpus runner passes 5 evidence-tagged cases; graph corpus remains
   green.
-- No renderer/Android code changes; APK hashes remain `ab4b68cc…` /
-  `c09137bc…`.
+- APK rebuilt with the new simulation code: 44-file BREAD-only audit;
+  clean-room reproducible `b07d9116…` (arm64), `10eea66c…` (x86_64);
+  AVD harness 4/4.
 
 ## 4. Limitations
 

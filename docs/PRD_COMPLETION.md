@@ -368,4 +368,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `74d40a6c` | Phase 8b | fixture torch/wire/lamp circuit, world sync/remesh, redstone golden; 311 tests/30 goldens | PRD §8.1/§8 |
 | `253a3c4a` | Phase 6e | entity persistence in BREADW01 v2, validated restore, fixed-tick integration; 317 tests | PRD §8 |
 | `1faaa33c` | Phase 6f | player-centered streaming, loaded-section marking, GPU chunk eviction; 318 tests | PRD §7.2/§10 |
-| `e414a7b4` | Phase 8c | guide-derived repeater/torch state machines + 5 component corpus cases; 326 tests | PRD §8.1 |
+| `e414a7b4` | Phase 8c | guide-derived repeater/torch state machines + 5 component corpus cases; 326 tests; reproducible APKs b07d9116/10eea66c; AVD 4/4 | PRD §8.1 |

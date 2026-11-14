@@ -385,8 +385,8 @@ emulator -list-avds → bread_test
   unchanged; Clippy/fmt clean.
 - Repeater delay/boost/pulse-extension/short-off/P-C-phase tests; torch
   inversion test; 5-case component corpus with evidence metadata.
-- No renderer/APK changes; hashes remain arm64 `ab4b68cc…`, x86_64
-  `c09137bc…`.
+- APK rebuilt: 44-file BREAD-only audit; clean-room reproducible arm64
+  `b07d9116…`, x86_64 `10eea66c…`; AVD harness 4/4.
 - Guide-derived behavior only; no live Bedrock client comparison.
   **ARM64 hardware: NOT VERIFIED.**
 
