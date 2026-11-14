@@ -1,0 +1,41 @@
+# =============================================================================
+# BREAD - Android emulator test harness
+# Generated artefacts must never be committed.
+# =============================================================================
+
+# Python virtualenv / caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Test reports and captured artefacts
+reports/
+!reports/.gitkeep
+
+# Built APKs and build output. The external Minecraft reference APK under
+# tests/testdata/ is licensed Mojang software and must never be committed.
+*.apk
+*.aab
+*.idsig
+tests/testdata/build/
+tests/testdata/*.apk
+tests/testdata/*.keystore
+tests/testdata/*.jks
+
+# Ephemeral harness state (pid files etc.)
+.state/
+
+# Emulator / AVD artefacts (the AVD itself lives in ~/.android/avd, but be safe)
+*.img
+*.qcow2
+*.ini.bak
+snapshots/
+hardware-qemu.ini
+
+# Appium driver cache
+.appium/
+
+# Editor / OS noise
+.DS_Store
+*.swp

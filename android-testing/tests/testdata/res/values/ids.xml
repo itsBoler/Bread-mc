@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Resource IDs for the minimal validation APK.
+  Declaring them explicitly lets the Appium test address elements by
+  resource-id, which is far more stable than text or coordinates.
+-->
+<resources>
+    <item name="title" type="id" />
+    <item name="input_field" type="id" />
+    <item name="submit_button" type="id" />
+    <item name="result_text" type="id" />
+</resources>

@@ -1,0 +1,289 @@
+//! Deterministic world snapshots (persistence).
+//!
+//! Format `BREADW01` v1, little-endian:
+//! magic · version · state-name table · biome-name table · default state id ·
+//! chunks (position, biome id or none, sections in Y order with RLE cells).
+//!
+//! State ids are not portable across registries; the snapshot stores the
+//! canonical state-name list and rebuilds the registry in id order. Biomes are
+//! stored by name table + id. Runtime revision is derived state and resets to 0
+//! after restore. The format is deterministic: chunks and sections are sorted,
+//! strings are length-prefixed, and RLE runs cover exactly 4096 cells.
+
+use std::collections::BTreeMap;
+
+use bread_core::grid::ChunkPos;
+
+use crate::biome::{BiomeId, BiomeRegistry};
+use crate::block::{StateId, StateRegistry};
+use crate::chunk::Chunk;
+use crate::error::WorldError;
+use crate::section::Section;
+use crate::world::World;
+
+const MAGIC: &[u8; 8] = b"BREADW01";
+const VERSION: u16 = 1;
+const NO_BIOME: u16 = u16::MAX;
+
+/// Restored world + the registries needed to interpret its ids.
+pub struct WorldSnapshot {
+    pub states: StateRegistry,
+    pub biomes: BiomeRegistry,
+    pub world: World,
+}
+
+/// Serialize a world deterministically.
+pub fn encode_world(world: &World, states: &StateRegistry, biomes: &BiomeRegistry) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(MAGIC);
+    put_u16(&mut out, VERSION);
+    let state_names: Vec<&str> = states.names().collect();
+    put_u32(&mut out, state_names.len() as u32);
+    for name in state_names {
+        put_str(&mut out, name);
+    }
+    let biome_names: Vec<&str> = biomes.names().collect();
+    put_u32(&mut out, biome_names.len() as u32);
+    for name in biome_names {
+        put_str(&mut out, name);
+    }
+    put_u16(&mut out, world.default_state_id().0);
+
+    let mut chunks: Vec<_> = world.chunk_map().iter().collect();
+    chunks.sort_by_key(|(p, _)| **p);
+    put_u32(&mut out, chunks.len() as u32);
+    for (pos, chunk) in chunks {
+        put_i32(&mut out, pos.x);
+        put_i32(&mut out, pos.z);
+        let biome = world.biome_map().get(pos).map(|b| b.0).unwrap_or(NO_BIOME);
+        put_u16(&mut out, biome);
+        put_u32(&mut out, chunk.section_map().len() as u32);
+        for (y, section) in chunk.section_map() {
+            put_i32(&mut out, *y);
+            let mut runs: Vec<(u16, u32)> = Vec::new();
+            for cell in section.raw_cells() {
+                match runs.last_mut() {
+                    Some((state, count)) if *state == cell.0 => *count += 1,
+                    _ => runs.push((cell.0, 1)),
+                }
+            }
+            put_u32(&mut out, runs.len() as u32);
+            for (state, count) in runs {
+                put_u16(&mut out, state);
+                put_u32(&mut out, count);
+            }
+        }
+    }
+    out
+}
+
+/// Restore a world snapshot, validating every length/id.
+pub fn decode_world(bytes: &[u8]) -> Result<WorldSnapshot, WorldError> {
+    let mut r = Reader { bytes, at: 0 };
+    if r.bytes(8)? != MAGIC {
+        return Err(WorldError::InvalidSnapshot("bad magic".into()));
+    }
+    let version = r.u16()?;
+    if version != VERSION {
+        return Err(WorldError::InvalidSnapshot(format!(
+            "unsupported version {version}"
+        )));
+    }
+    let state_count = r.u32()? as usize;
+    let mut state_names = Vec::with_capacity(state_count);
+    for _ in 0..state_count {
+        state_names.push(r.string()?);
+    }
+    let states = StateRegistry::from_names(&state_names)?;
+    let biome_count = r.u32()? as usize;
+    let mut biome_names = Vec::with_capacity(biome_count);
+    for _ in 0..biome_count {
+        biome_names.push(r.string()?);
+    }
+    let biomes = BiomeRegistry::from_names(&biome_names);
+    let default = StateId(r.u16()?);
+    if default.0 as usize >= states.len() {
+        return Err(WorldError::InvalidSnapshot(
+            "default state out of range".into(),
+        ));
+    }
+    let mut world = World::new(default);
+    let chunk_count = r.u32()? as usize;
+    let mut seen = std::collections::HashSet::new();
+    for _ in 0..chunk_count {
+        let x = r.i32()?;
+        let z = r.i32()?;
+        let pos = ChunkPos::new(x, z);
+        if !seen.insert(pos) {
+            return Err(WorldError::InvalidSnapshot("duplicate chunk".into()));
+        }
+        let biome = r.u16()?;
+        if biome != NO_BIOME && biome as usize >= biomes.len() {
+            return Err(WorldError::InvalidSnapshot("biome id out of range".into()));
+        }
+        let section_count = r.u32()? as usize;
+        let mut sections = BTreeMap::new();
+        for _ in 0..section_count {
+            let y = r.i32()?;
+            let runs = r.u32()? as usize;
+            let mut cells = Vec::with_capacity(4096);
+            for _ in 0..runs {
+                let state = StateId(r.u16()?);
+                if state.0 as usize >= states.len() {
+                    return Err(WorldError::InvalidSnapshot("state id out of range".into()));
+                }
+                let count = r.u32()? as usize;
+                if cells.len() + count > 4096 {
+                    return Err(WorldError::InvalidSnapshot("section RLE overflow".into()));
+                }
+                cells.extend(std::iter::repeat_n(state, count));
+            }
+            if cells.len() != 4096 {
+                return Err(WorldError::InvalidSnapshot("section RLE underflow".into()));
+            }
+            let section = Section::from_raw_cells(cells)
+                .ok_or_else(|| WorldError::InvalidSnapshot("bad section".into()))?;
+            if sections.insert(y, section).is_some() {
+                return Err(WorldError::InvalidSnapshot("duplicate section".into()));
+            }
+        }
+        world.insert_persisted_chunk(Chunk::from_sections(pos, default, sections));
+        if biome != NO_BIOME {
+            world.set_persisted_biome(pos, BiomeId(biome));
+        }
+    }
+    if r.at != bytes.len() {
+        return Err(WorldError::InvalidSnapshot("trailing bytes".into()));
+    }
+    Ok(WorldSnapshot {
+        states,
+        biomes,
+        world,
+    })
+}
+
+fn put_u16(out: &mut Vec<u8>, v: u16) {
+    out.extend_from_slice(&v.to_le_bytes());
+}
+fn put_u32(out: &mut Vec<u8>, v: u32) {
+    out.extend_from_slice(&v.to_le_bytes());
+}
+fn put_i32(out: &mut Vec<u8>, v: i32) {
+    out.extend_from_slice(&v.to_le_bytes());
+}
+fn put_str(out: &mut Vec<u8>, s: &str) {
+    put_u32(out, s.len() as u32);
+    out.extend_from_slice(s.as_bytes());
+}
+
+struct Reader<'a> {
+    bytes: &'a [u8],
+    at: usize,
+}
+impl Reader<'_> {
+    fn bytes(&mut self, n: usize) -> Result<&[u8], WorldError> {
+        let end = self
+            .at
+            .checked_add(n)
+            .filter(|e| *e <= self.bytes.len())
+            .ok_or_else(|| WorldError::InvalidSnapshot("truncated".into()))?;
+        let out = &self.bytes[self.at..end];
+        self.at = end;
+        Ok(out)
+    }
+    fn u16(&mut self) -> Result<u16, WorldError> {
+        Ok(u16::from_le_bytes(self.bytes(2)?.try_into().unwrap()))
+    }
+    fn u32(&mut self) -> Result<u32, WorldError> {
+        Ok(u32::from_le_bytes(self.bytes(4)?.try_into().unwrap()))
+    }
+    fn i32(&mut self) -> Result<i32, WorldError> {
+        Ok(i32::from_le_bytes(self.bytes(4)?.try_into().unwrap()))
+    }
+    fn string(&mut self) -> Result<String, WorldError> {
+        let len = self.u32()? as usize;
+        let raw = self.bytes(len)?;
+        String::from_utf8(raw.to_vec())
+            .map_err(|_| WorldError::InvalidSnapshot("non-UTF-8 name".into()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bread_core::grid::BlockPos;
+
+    #[test]
+    fn roundtrip_preserves_states_sections_biomes_and_negative_coords() {
+        let mut states = StateRegistry::new();
+        let air = states.register("minecraft:air").unwrap();
+        let stone = states.register("minecraft:stone").unwrap();
+        let stairs = states
+            .register("minecraft:oak_stairs[facing=north,half=bottom]")
+            .unwrap();
+        let mut biomes = BiomeRegistry::new();
+        let plains = biomes.register("minecraft:plains");
+        let swamp = biomes.register("minecraft:swampland");
+        let mut world = World::new(air);
+        world.set_block(BlockPos::new(-1, 0, -1), stone).unwrap();
+        world.set_block(BlockPos::new(-20, 17, 33), stairs).unwrap();
+        world.set_block(BlockPos::new(40, -16, 9), stone).unwrap();
+        world.set_biome_column(-1, -1, plains);
+        world.set_biome_column(-20, 33, swamp);
+
+        let bytes = encode_world(&world, &states, &biomes);
+        let restored = decode_world(&bytes).unwrap();
+        assert_eq!(
+            restored.states.names().collect::<Vec<_>>(),
+            states.names().collect::<Vec<_>>()
+        );
+        assert_eq!(restored.world.default_state_id(), air);
+        for (pos, state) in [
+            (BlockPos::new(-1, 0, -1), stone),
+            (BlockPos::new(-20, 17, 33), stairs),
+            (BlockPos::new(40, -16, 9), stone),
+        ] {
+            assert_eq!(restored.world.get_block(pos), state);
+        }
+        assert_eq!(restored.world.biome_at(-1, -1), plains);
+        assert_eq!(restored.world.biome_at(-20, 33), swamp);
+        let again = encode_world(&restored.world, &restored.states, &restored.biomes);
+        assert_eq!(bytes, again, "snapshots must be deterministic");
+    }
+
+    #[test]
+    fn truncated_or_corrupt_snapshots_fail_loudly() {
+        let mut states = StateRegistry::new();
+        let air = states.register("minecraft:air").unwrap();
+        let world = World::new(air);
+        let biomes = BiomeRegistry::new();
+        let bytes = encode_world(&world, &states, &biomes);
+        for cut in [0, 1, 7, 9, bytes.len() - 1] {
+            assert!(decode_world(&bytes[..cut]).is_err(), "cut {cut}");
+        }
+        let mut bad = bytes.clone();
+        bad[0] = b'X';
+        assert!(decode_world(&bad).is_err());
+    }
+
+    #[test]
+    fn chunk_lifecycle_eviction_is_deterministic() {
+        let mut world = World::new(StateId(0));
+        for pos in [
+            ChunkPos::new(0, 0),
+            ChunkPos::new(3, 0),
+            ChunkPos::new(-3, 0),
+            ChunkPos::new(0, 4),
+        ] {
+            world.load_chunk(pos);
+        }
+        assert!(!world.is_chunk_loaded(ChunkPos::new(4, 4)));
+        let evicted = world.retain_chunks_within(ChunkPos::new(0, 0), 3);
+        assert_eq!(evicted, vec![ChunkPos::new(0, 4)]);
+        assert!(!world.is_chunk_loaded(ChunkPos::new(0, 4)));
+        world.load_chunk(ChunkPos::new(0, 4));
+        assert_eq!(world.get_block(BlockPos::new(0, 0, 64)), StateId(0));
+        assert!(world.unload_chunk(ChunkPos::new(3, 0)));
+        assert!(!world.unload_chunk(ChunkPos::new(3, 0)));
+    }
+}
