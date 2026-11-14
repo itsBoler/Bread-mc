@@ -1,0 +1,205 @@
+//! Material system: pipeline registry keyed by name.
+//!
+//! Two material paths ship now (both consume the same vertex layout, camera
+//! uniform and atlas — only fragment behavior and pipeline state differ):
+//!
+//! - [`MATERIAL_OPAQUE`] — opaque geometry (blocks). Depth-tested,
+//!   depth-writing, backface-culled.
+//! - [`MATERIAL_CUTOUT`] — alpha-cutout geometry (foliage, glass-ish
+//!   geometry with binary coverage). Same depth behavior; fragments below the
+//!   coverage threshold are discarded, never blended.
+//!
+//! Translucent/blended materials are deliberately absent until the
+//! transparency phase, so nothing "mostly works" by accident.
+//!
+//! Pipeline creation is all-or-nothing at startup: every registered material
+//! is built up front, so a broken shader or layout fails fast at init, not
+//! mid-frame.
+
+use std::collections::HashMap;
+
+use bytemuck::{Pod, Zeroable};
+
+use crate::error::RenderError;
+use crate::shader::TEXTURED_WGSL;
+use crate::vertex::vertex_buffer_layout;
+
+pub const MATERIAL_OPAQUE: &str = "opaque-textured";
+pub const MATERIAL_CUTOUT: &str = "alpha-cutout";
+
+/// Camera uniform block (view·projection). Written once per scene upload.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct CameraUniform {
+    pub view_proj: [[f32; 4]; 4],
+}
+
+/// Registry of material pipelines + the shared bind group layouts.
+pub struct MaterialSystem {
+    pub camera_layout: wgpu::BindGroupLayout,
+    pub atlas_layout: wgpu::BindGroupLayout,
+    pipelines: HashMap<&'static str, wgpu::RenderPipeline>,
+}
+
+impl MaterialSystem {
+    /// Build all pipelines for the given color target format.
+    pub fn new(
+        device: &wgpu::Device,
+        color_format: wgpu::TextureFormat,
+    ) -> Result<Self, RenderError> {
+        let camera_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("bread-camera-layout"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: wgpu::BufferSize::new(size_of::<CameraUniform>() as u64),
+                },
+                count: None,
+            }],
+        });
+
+        let atlas_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("bread-atlas-layout"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("bread-textured-pipeline-layout"),
+            bind_group_layouts: &[Some(&atlas_layout), Some(&camera_layout)],
+            immediate_size: 0,
+        });
+
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("bread-textured-shader"),
+            source: wgpu::ShaderSource::Wgsl(TEXTURED_WGSL.into()),
+        });
+
+        let make = |label: &'static str,
+                    fragment_entry: &str|
+         -> Result<wgpu::RenderPipeline, RenderError> {
+            Ok(
+                device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some(label),
+                    layout: Some(&pipeline_layout),
+                    vertex: wgpu::VertexState {
+                        module: &shader,
+                        entry_point: Some("vs_main"),
+                        compilation_options: Default::default(),
+                        buffers: &[Some(vertex_buffer_layout())],
+                    },
+                    fragment: Some(wgpu::FragmentState {
+                        module: &shader,
+                        entry_point: Some(fragment_entry),
+                        compilation_options: Default::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format: color_format,
+                            blend: Some(wgpu::BlendState::REPLACE),
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    primitive: wgpu::PrimitiveState {
+                        topology: wgpu::PrimitiveTopology::TriangleList,
+                        cull_mode: Some(wgpu::Face::Back),
+                        ..Default::default()
+                    },
+                    depth_stencil: Some(wgpu::DepthStencilState {
+                        format: wgpu::TextureFormat::Depth24Plus,
+                        depth_write_enabled: Some(true),
+                        depth_compare: Some(wgpu::CompareFunction::Less),
+                        stencil: wgpu::StencilState::default(),
+                        bias: wgpu::DepthBiasState::default(),
+                    }),
+                    multisample: wgpu::MultisampleState::default(),
+                    multiview_mask: None,
+                    cache: None,
+                }),
+            )
+        };
+
+        let mut pipelines = HashMap::new();
+        pipelines.insert(MATERIAL_OPAQUE, make("bread-material-opaque", "fs_opaque")?);
+        pipelines.insert(MATERIAL_CUTOUT, make("bread-material-cutout", "fs_cutout")?);
+
+        Ok(Self {
+            camera_layout,
+            atlas_layout,
+            pipelines,
+        })
+    }
+
+    /// Bind group for the camera uniform (created once per scene upload).
+    pub fn camera_bind_group(
+        &self,
+        device: &wgpu::Device,
+        uniform: &wgpu::Buffer,
+    ) -> wgpu::BindGroup {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("bread-camera-bg"),
+            layout: &self.camera_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: uniform.as_entire_binding(),
+            }],
+        })
+    }
+
+    /// Bind group for an atlas texture + sampler (shared across draws).
+    pub fn atlas_bind_group(
+        &self,
+        device: &wgpu::Device,
+        atlas: &crate::texture::Texture2D,
+    ) -> wgpu::BindGroup {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("bread-atlas-bg"),
+            layout: &self.atlas_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&atlas.view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&atlas.sampler),
+                },
+            ],
+        })
+    }
+
+    /// The pipeline for a material name, if registered.
+    pub fn pipeline(&self, name: &str) -> Option<&wgpu::RenderPipeline> {
+        self.pipelines.get(name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Pipeline creation requires a device; see integration test
+    // `golden_cube.rs` for the end-to-end check with lavapipe.
+    use super::*;
+
+    #[test]
+    fn material_names_are_stable() {
+        assert_eq!(MATERIAL_OPAQUE, "opaque-textured");
+        assert_eq!(MATERIAL_CUTOUT, "alpha-cutout");
+    }
+}

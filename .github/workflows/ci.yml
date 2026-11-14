@@ -29,6 +29,9 @@ jobs:
             target
           key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
 
+      - name: Install Vulkan driver for golden tests (lavapipe)
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers vulkan-tools
+
       - name: fmt
         run: cargo fmt --all --check
 

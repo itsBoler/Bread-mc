@@ -18,6 +18,7 @@
 | cmake | 3.28.3 |
 | ninja | **absent** |
 | gcc/g++/make | present (`/usr/bin`) |
+| Vulkan (host) | ✅ Lavapipe/llvmpipe via `mesa-vulkan-drivers` (installed 2026-11-14), `vulkaninfo --summary` reports `llvmpipe (LLVM 20.1.2, 256 bits)`, Vulkan 1.4.318 — headless golden rendering works on the host |
 
 ## 2. Android toolchain
 

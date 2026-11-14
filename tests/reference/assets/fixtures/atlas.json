@@ -1,0 +1,12 @@
+{
+    "resource_pack_name": "bread-fixtures",
+    "texture_name": "atlas.fixtures",
+    "padding": 2,
+    "num_mip_levels": 4,
+    "texture_data": {
+        "face_top": { "textures": "face_top" },
+        "face_side": { "textures": "face_side" },
+        "face_bottom": { "textures": "face_bottom" },
+        "missing": { "textures": "missing_texture" }
+    }
+}

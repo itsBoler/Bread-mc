@@ -69,7 +69,19 @@ Phase 1 DoD: `cargo test` green in this environment; `cargo check --target aarch
 
 Phase 2 DoD: installable arm64 APK built reproducibly (script), x86_64 leg tested green on AVD via existing harness, diagnostics observable, docs + ADR committed. ARM64 on-device: attempted by user/device; otherwise explicitly reported as NOT VERIFIED.
 
-## 5. First implementation milestone (the concrete gate you approve)
+## 5. Phase 3 — Rendering Foundation (deliverable: functioning renderer with deterministic visual tests)
+
+**STATUS: DONE 2026-11-14.** Results:
+- Camera (perspective + `look_at` constructor, derived yaw/pitch, pitch-clamped poles), wgpu/Vulkan clip space, validated by tests (project/unproject round-trip; look-at forward≈direction).
+- Vertex/index buffers + `Mesh`/`MeshBuffers` split (CPU-build vs GPU-owned); cube primitive with numeric outward-winding resolution (all 6 faces asserted by test); UV rect preservation tested.
+- Material system: pipeline registry keyed by name; `opaque-textured` (depth-write, Less, backface cull) and `alpha-cutout` (discard @0.5). No blended/translucent material exists yet **by design** (ADR-0003 §4).
+- Texture loading + atlas: `.png`/`.tga` resolution, vertical **and horizontal** flipbook strips sliced to frames, partial-frame trailing rows/cols dropped with warnings, alias dedup (297 sample aliases shared), missing tiles substituted with the pack's `missing` tile (+ warning), box-filter mips, shelf packing in declaration order (deterministic). Samples: **1,367 entries → 2,128 slots** (see `samples_atlas.rs`, gated on `BREAD_SAMPLES_DIR`).
+- Depth testing live; fixture scene renders (cube at origin; screenshots in `docs/audit` reports; on AVD ≈ 15–17 fps under SwiftShader — **not a device measurement**; arm64 remains NOT VERIFIED).
+- Golden regression: `tests/reference/golden/cube_320x180.png` (Lavapipe/llvmpipe), pixel tolerance ±8 ≥ 99.5 %; `BREAD_UPDATE_GOLDEN=1` regenerates. Headless render path shares the on-screen draw code.
+- `cargo test --workspace`: **90/90 pass** (includes golden on Lavapipe). clippy `-D warnings` clean host + arm64. Reproducible APKs re-verified after Phase 3 (`rm -rf` rebuilds → byte-identical).
+- ADR: `decisions/rendering-foundation.md` (0003).
+
+## 6. Milestone M1 — the gate you approved for Phase 1 (kept for the record)
 
 > **Milestone M1:** `git checkout <branch> && scripts/bootstrap-dev.sh && cargo test && scripts/build-android.sh --debug && android-testing/scripts/run-all.sh out/bread-x86_64-debug.apk` — and the resulting report shows the BREAD app launched, presented frames, and produced no crash signatures; all Rust tests pass; ARM64 `cargo check` (and cross-`build` if linker works here) green.
 
@@ -79,9 +91,9 @@ Exact tests required to verify M1:
 3. Harness: `android-testing/scripts/run-all.sh out/bread-x86_64-debug.apk` → exit 0; `reports/test-report.txt` PASS; logcat free of `FATAL EXCEPTION|Fatal signal` for package `com.bread.engine`.
 4. Manual review artifact: screenshot of the presented frame + adapter info log line (`BREAD-render: adapter backend=Gl?/Vulkan device=… driver=…`) attached to the milestone report.
 
-## 6. Beyond Phase 2 (roadmap pointers, not commitments)
+## 6. Beyond Phase 3 (roadmap pointers, not commitments)
 
-- Phase 3 (rendering foundation): atlas pipeline built + uploaded; textured cube scene; deterministic golden test in SwiftShader (environment-labeled); camera BEDROCK-like FOV investigation recorded (T-2.1 doc).
+- Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.
 - Phase 4 (world rendering): chunk meshing w/ neighbor culling; frustum culling property tests; samples-derived block set rendering under BREAD_SAMPLES_DIR.
 - Phase 5 (advanced rendering): fog/sky/water/AO — each with evidence record; lighting model INFERRED until sources found.
 - Phase 6–7: world + simulation; behavioral corpus seeded from Tier-1 block docs; redstone spec pulled from wiki.bedrock.dev + Cloudburst Data cross-check.

@@ -16,6 +16,8 @@ crate-type = ["rlib", "cdylib"]
 # under cfg(target_os = "android").
 [target.'cfg(target_os = "android")'.dependencies]
 bread-core = { path = "../bread-core" }
+bread-resources = { path = "../bread-resources" }
+bread-render = { path = "../bread-render" }
 thiserror.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
@@ -30,5 +32,3 @@ wgpu = { version = "30", default-features = false, features = [
 # android-activity depends on ndk with default-features = false; we need the
 # rwh_06 (raw-window-handle 0.6) implementation for the surface path.
 ndk = { version = "0.9", features = ["rwh_06"] }
-bytemuck = { version = "1", features = ["derive"] }
-pollster = "1"

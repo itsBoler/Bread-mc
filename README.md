@@ -13,7 +13,11 @@ fidelity against the Bedrock reference; not a voxel demo.
   `scripts/build-android.sh` produces reproducible APKs (`out/`), the app
   boots, Vulkan (SwiftShader) initializes, frames present, harness tests 4/4.
   **ARM64 device validation remains NOT VERIFIED.**
-- **Phase 3 — Rendering foundation:** not started (requires Phase 2 report sign-off).
+- **Phase 3 — Rendering foundation:** done — textured cube renders on the AVD,
+  golden-image regression on Lavapipe, atlas pipeline + material system live,
+  samples atlas builds end-to-end (1,367 → 2,128 slots).
+  **ARM64 device validation remains NOT VERIFIED.**
+- **Phase 4 — World rendering (chunks):** not started.
 
 ## Documentation map
 

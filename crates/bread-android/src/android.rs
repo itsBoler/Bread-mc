@@ -35,7 +35,8 @@ pub extern "Rust" fn android_main(app: AndroidApp) {
                 match app.native_window() {
                     Some(window) => {
                         let (w, h) = (window.width(), window.height());
-                        match AndroidRenderer::new(window) {
+                        let assets = app.asset_manager();
+                        match AndroidRenderer::new(window, &assets) {
                             Ok(r) => {
                                 tracing::info!(width = w, height = h, "renderer online");
                                 renderer = Some(r);

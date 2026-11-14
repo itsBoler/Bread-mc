@@ -78,8 +78,10 @@ build_abi() {
 
   local STAGE="out/staging-$ABI"
   rm -rf "$STAGE"
-  mkdir -p "$STAGE/lib/$JNI_DIR"
+  mkdir -p "$STAGE/lib/$JNI_DIR" "$STAGE/assets/fixtures"
   cp "$SO" "$STAGE/lib/$JNI_DIR/libbread_android.so"
+  # BREAD's own synthetic fixtures (no Mojang content in any BREAD APK).
+  cp "$REPO_ROOT"/tests/reference/assets/fixtures/*.png "$REPO_ROOT"/tests/reference/assets/fixtures/atlas.json "$STAGE/assets/fixtures/"
 
   cat > "$STAGE/AndroidManifest.xml" <<'MANIFEST'
 <?xml version="1.0" encoding="utf-8"?>
@@ -119,9 +121,10 @@ MANIFEST
   local FINAL="out/bread-$ABI-debug.apk"
   rm -f "$UNSIGNED" "$ALIGNED" "$FINAL"
 
-  echo "=== [$ABI] aapt2 link (manifest -> binary XML) ==="
+  echo "=== [$ABI] aapt2 link (manifest -> binary XML + assets) ==="
   "$AAPT2" link -I "$ANDROID_JAR" \
     --manifest "$STAGE/AndroidManifest.xml" \
+    -A "$STAGE/assets" \
     -o "$UNSIGNED" \
     --min-sdk-version 26 --target-sdk-version 34
 

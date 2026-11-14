@@ -66,6 +66,26 @@ impl PerspectiveCamera {
         })
     }
 
+    /// Position the camera at `eye` looking at `target` (yaw/pitch derived).
+    pub fn look_at(
+        eye: Vec3,
+        target: Vec3,
+        fov_y_radians: f32,
+        aspect: f32,
+        near: f32,
+        far: f32,
+    ) -> Result<Self, RenderError> {
+        let dir = target - eye;
+        let len = dir.length();
+        if len < 1e-6 {
+            return Err(RenderError::DegenerateViewDirection);
+        }
+        let d = dir / len;
+        let pitch = d.y.clamp(-1.0, 1.0).asin();
+        let yaw = (-d.x).atan2(-d.z);
+        Self::new(eye, yaw, pitch, fov_y_radians, aspect, near, far)
+    }
+
     /// Unit forward direction (view direction).
     pub fn forward(&self) -> Vec3 {
         let (sy, cy) = self.yaw.sin_cos();
@@ -153,6 +173,16 @@ mod tests {
         let c = cam();
         let origin = c.view_matrix().transform_point3(c.eye);
         assert!(origin.abs_diff_eq(Vec3::ZERO, 1e-4));
+    }
+
+    #[test]
+    fn look_at_aims_forward_at_target() {
+        let eye = Vec3::new(2.6, 2.0, 2.6);
+        let target = Vec3::new(0.0, 0.3, 0.0);
+        let c = PerspectiveCamera::look_at(eye, target, 1.0, 1.6, 0.1, 100.0).unwrap();
+        let forward = c.forward();
+        let want = (target - eye).normalize();
+        assert!(forward.abs_diff_eq(want, 1e-5));
     }
 
     #[test]
