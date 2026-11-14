@@ -1,7 +1,7 @@
 # ADR-0010 — Sky/fog performance hardening (Phase 5, slice 5)
 
 **Date:** 2026-11-14
-**Status:** ACCEPTED (measurement investigation + exact-only optimizations + gates; ARM64 hardware NOT VERIFIED)
+**Status:** ACCEPTED. Further sky/fog optimization is **BLOCKED ON PHYSICAL ARM64 HARDWARE VALIDATION** — not an unfinished implementation. The accepted production baseline remains `ac9dc50a`.
 **Scope:** Performance and correctness hardening for the slice-4 sky/fog renderer. No new visual features, no water/translucency, no atmospheric scattering.
 
 ---

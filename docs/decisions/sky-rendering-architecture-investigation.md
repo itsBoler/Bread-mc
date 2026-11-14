@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-14
 **Baseline:** commit `ac9dc50a` (production rendering unchanged)
-**Status:** PROPOSAL ONLY — no production code or goldens were changed for this investigation.
+**Status:** PROPOSAL ACCEPTED — **sky/fog optimization is BLOCKED ON PHYSICAL ARM64 HARDWARE VALIDATION.** No production code or goldens were changed. Cubemap (D) is the primary candidate, gradient LUT (B) the fallback; neither may be implemented until the documented hardware benchmark is run.
 **Scope:** Reduce fullscreen sky fragment cost without changing the intended output.
 No new atmospheric features, clouds, stars, water, or translucency.
 
