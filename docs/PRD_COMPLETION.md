@@ -318,4 +318,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `c7b5d111` | Phase 5 S6 | mesh-time AO; 225 tests; goldens 22 | PRD §5 lighting/AO |
 | `309a2888` | corrective | west-face geometry; 225 tests | PRD §5 block geometry |
 | `55f470b3` | Phase 5 S7 | animated textures; 235 tests; 25 goldens | PRD §5.2/§6/Phase 5 |
-| `_P6_` | Phase 6 foundation | canonical states, collision metadata, block update queue; 241 tests | PRD §7.1, §8 |
+| `46ebcfff` | Phase 6 foundation | canonical states, collision metadata, block update queue; 241 tests | PRD §7.1, §8 |
