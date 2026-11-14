@@ -447,6 +447,24 @@ impl AndroidRenderer {
             self.sim_tick += 1;
         }
 
+        // Player-centered streaming: load around the player and evict GPU
+        // meshes for columns outside the hysteresis band.
+        match self.game.update_streaming() {
+            Ok(delta) => {
+                if !delta.unloaded.is_empty() {
+                    let removed = self
+                        .render_world
+                        .remove_chunks(delta.unloaded.iter().copied());
+                    tracing::debug!(
+                        chunks = delta.unloaded.len(),
+                        meshes = removed,
+                        "streamed chunk meshes evicted"
+                    );
+                }
+            }
+            Err(e) => tracing::warn!("chunk streaming failed: {e}"),
+        }
+
         // Re-mesh dirty sections; usually zero work after the first frame.
         let updates = self.game.frame_update();
         if !updates.is_empty() {

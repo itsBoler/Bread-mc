@@ -11,9 +11,10 @@
 //! Frame flow: clear depth+color → for each visible section (frustum-culled
 //! AABB): opaque pipelines first, then cutout → submit → present (FIFO).
 
+use std::collections::BTreeSet;
 use std::time::Instant;
 
-use bread_core::grid::SectionPos;
+use bread_core::grid::{ChunkPos, SectionPos};
 use bread_resources::AtlasImage;
 use glam::Mat4;
 
@@ -313,6 +314,15 @@ impl MeshStore {
         removed
     }
 
+    /// Drop every section whose column is in `chunks` (streaming unload).
+    pub fn remove_chunks(&mut self, chunks: impl IntoIterator<Item = ChunkPos>) -> usize {
+        let columns: BTreeSet<(i32, i32)> = chunks.into_iter().map(|c| (c.x, c.z)).collect();
+        let before = self.entries.len();
+        self.entries
+            .retain(|key, _| !columns.contains(&(key.x, key.z)));
+        before - self.entries.len()
+    }
+
     pub fn len(&self) -> usize {
         self.entries.len()
     }
@@ -590,6 +600,11 @@ impl RenderWorld {
     /// Drop GPU meshes for sections whose chunks were unloaded.
     pub fn remove_meshes(&mut self, positions: impl IntoIterator<Item = SectionPos>) -> usize {
         self.store.remove_batch(positions)
+    }
+
+    /// Drop every GPU section in the unloaded chunk columns.
+    pub fn remove_chunks(&mut self, chunks: impl IntoIterator<Item = ChunkPos>) -> usize {
+        self.store.remove_chunks(chunks)
     }
 
     /// Replace the 2D HUD overlay. Unchanged overlays are not re-uploaded.
@@ -1047,6 +1062,29 @@ mod tests {
             index_count: 0,
             vertex_count: 0,
         }
+    }
+
+    #[test]
+    fn remove_chunks_drops_all_sections_in_those_columns() {
+        let mut store = MeshStore::new();
+        for key in [
+            SectionPos::new(0, 0, 0),
+            SectionPos::new(0, 1, 0),
+            SectionPos::new(1, 0, 0),
+            SectionPos::new(1, 5, 2),
+        ] {
+            store.entries.insert(key, dummy_section(key));
+        }
+        assert_eq!(
+            store.remove_chunks([bread_core::grid::ChunkPos::new(0, 0)]),
+            2
+        );
+        assert_eq!(store.len(), 2);
+        assert_eq!(
+            store.remove_chunks([bread_core::grid::ChunkPos::new(9, 9)]),
+            0
+        );
+        assert_eq!(store.len(), 2);
     }
 
     #[test]

@@ -8,7 +8,7 @@
 //! Wiring: APK assets → `AtlasImage` + `BlockTable` (bread-android) →
 //! `Game` → `SectionMesher` → meshes → `RenderWorld` (bread-render).
 
-use bread_core::grid::{BlockPos, SectionPos};
+use bread_core::grid::{BlockPos, ChunkPos, SectionPos};
 use bread_render::{
     AnimationCatalog, BlockArt, PerspectiveCamera, SectionMesher, SectionMeshes, TintResolver,
     UiOverlay, WorldLighting,
@@ -18,8 +18,8 @@ use bread_resources::{
     LoadedTextureSet, WorldLightingSettings, build_data_atlas,
 };
 use bread_world::{
-    BiomeRegistry, StateId, StateRegistry, World, build_fixture_world, fixture_registry,
-    fixture_state,
+    BiomeRegistry, ChunkStreamer, StateId, StateRegistry, StreamConfig, StreamDelta, World,
+    build_fixture_world, fixture_registry, fixture_state,
 };
 use glam::{Mat4, Vec3};
 
@@ -37,6 +37,10 @@ const TOUCH_LOOK_SENSITIVITY: f32 = 0.0035;
 
 /// Spawn on the fixture island facing the shape showcase.
 const PLAYER_SPAWN: [f64; 3] = [18.5, 5.0, 24.5];
+
+/// Player-centered streaming distances (chunks). BREAD-defined.
+const STREAM_RADIUS: u32 = 4;
+const STREAM_KEEP_RADIUS: u32 = 6;
 
 /// Everything the engine needs to build a frame: the block table, the packed
 /// atlas, the biome definition and its colour maps.
@@ -86,6 +90,9 @@ pub struct Game {
     inventory: Inventory,
     /// Generic redstone bindings for fixture components.
     redstone: RedstoneSystem,
+    /// Player-centered chunk streaming.
+    streamer: ChunkStreamer,
+    last_stream_center: Option<ChunkPos>,
     /// BREAD-defined interaction reach (blocks).
     reach: f64,
     fov_y_radians: f32,
@@ -242,7 +249,7 @@ impl Game {
         let mut mesher = SectionMesher::new();
         mesher.mark_all_dirty(sections);
 
-        Ok(Self {
+        let mut game = Self {
             world,
             registry,
             biomes,
@@ -261,10 +268,20 @@ impl Game {
             ),
             inventory,
             redstone,
+            streamer: ChunkStreamer::new(
+                StreamConfig::new(STREAM_RADIUS, STREAM_KEEP_RADIUS),
+                ChunkPos::new(
+                    (PLAYER_SPAWN[0].floor() as i32).div_euclid(16),
+                    (PLAYER_SPAWN[2].floor() as i32).div_euclid(16),
+                ),
+            ),
+            last_stream_center: None,
             reach: DEFAULT_REACH,
             fov_y_radians: 55.0_f32.to_radians(),
             clear_color: [0.055, 0.075, 0.14, 1.0],
-        })
+        };
+        game.update_streaming()?;
+        Ok(game)
     }
 
     /// First-person camera at the player's eyes, following yaw/pitch.
@@ -290,6 +307,36 @@ impl Game {
     /// Advance the player one fixed simulation tick.
     pub fn tick_player(&mut self, input: PlayerInput) {
         self.player.tick(&self.world, input);
+    }
+
+    /// Apply player-centered streaming; returns the chunk delta for GPU
+    /// eviction. No work when the player has not crossed a chunk boundary.
+    pub fn update_streaming(&mut self) -> Result<StreamDelta, RuntimeError> {
+        let p = self.player.player().position;
+        let center = BlockPos::new(p[0].floor() as i32, 0, p[2].floor() as i32).chunk();
+        if self.last_stream_center == Some(center) {
+            return Ok(StreamDelta::default());
+        }
+        self.last_stream_center = Some(center);
+        let delta = self.streamer.update(&mut self.world, center)?;
+        if !delta.loaded.is_empty() {
+            let mut sections = Vec::new();
+            for chunk_pos in &delta.loaded {
+                if let Some(chunk) = self.world.chunk(*chunk_pos) {
+                    for sy in chunk.section_ys() {
+                        sections.push(SectionPos::new(chunk_pos.x, sy, chunk_pos.z));
+                    }
+                }
+            }
+            if !sections.is_empty() {
+                self.mesher.mark_all_dirty(sections);
+            }
+        }
+        if !delta.unloaded.is_empty() {
+            // Consumers must drop GPU meshes for these columns.
+            tracing::debug!(?delta.unloaded, "streamed chunks out");
+        }
+        Ok(delta)
     }
 
     pub fn player(&self) -> &crate::player::Player {
