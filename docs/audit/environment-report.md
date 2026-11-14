@@ -306,6 +306,20 @@ emulator -list-avds → bread_test
 - Budgeted/background generation, player-centered streaming, and ARM64 memory
   measurements remain open. **ARM64 hardware: NOT VERIFIED.**
 
+## 10m. Phase 7a — player controller/physics/touch (2026-11-14)
+
+- **282/282** workspace tests; **10/10** samples-gated; **28/28** goldens
+  unchanged; Clippy/fmt clean.
+- Controller/collision/touch unit coverage: gravity landing, wall stop, jump,
+  ceiling, slab landing, deterministic inputs, look clamp, joystick/look/jump
+  multi-touch, collision-table construction.
+- AVD x86_64: harness 4/4; direct input moved `z 24.50 → 20.98` and look
+  `yaw 0° → 27.8°`, `pitch 0° → 18.5°`; no crash/fatal logs.
+- Clean-room APKs: arm64 `d3a1da8b…`, x86_64 `40f0c1d2…`; 40-file asset audit.
+- Harness fallback to `adb screencap` when Appium returns a black native-surface
+  frame; luma assertion still fails if both are black.
+- Bedrock movement constants are INFERRED. **ARM64 hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

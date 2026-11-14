@@ -80,6 +80,11 @@ fidelity against the Bedrock reference; not a voxel demo.
   save/restore, engine `StreamDelta`, renderer mesh eviction. 266 tests; 28 goldens.
   Budgeted/background generation and the player-centered frame-loop controller remain.
   **ARM64 device validation remains NOT VERIFIED.**
+- **Phase 7a — player controller, physics, touch:** done increment — deterministic fixed-tick
+  AABB player controller (gravity, jump, look, substepped collision), state-derived collision
+  boxes (slabs/stairs/walls/fences), first-person camera, and Android joystick/look/jump touch.
+  282 tests; 28 goldens; AVD movement/look verified; reproducible APKs. Block interaction,
+  inventory/HUD and Bedrock physics parity remain open. **ARM64 device validation remains NOT VERIFIED.**
 - **Phase 5 slice 8 — specialized blocks:** done increment — state-driven doors, trapdoors,
   panes (INFERRED geometry), composters/cake (official sample boxes), collision consistency,
   family/state tests and showcase golden. 252 tests; 28 goldens. Remaining specialized

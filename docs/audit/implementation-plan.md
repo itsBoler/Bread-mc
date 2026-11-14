@@ -318,6 +318,20 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - Budgeted/background generation and the player-centered frame-loop controller
   remain open.
 
+## 8m. Phase 7a — player controller, collision, physics, touch (DONE increment, 2026-11-14)
+
+**STATUS: DONE increment** (ADR-0018).
+- Deterministic fixed-tick player: walk, gravity, jump, look, terminal
+  velocity, Y→X→Z substepped AABB collision.
+- Collision table per canonical state; slab/stair/wall/fence collision derives
+  from geometry; stair definitions shared with rendering.
+- First-person camera; Android joystick/look/jump touch routing; 20 Hz player
+  ticks independent of frame rate.
+- 282 workspace tests; 10/10 samples; 28/28 goldens; AVD 4/4 plus on-device
+  movement/look verification; reproducible APKs.
+- Block interaction, inventory/HUD, advanced movement states and Bedrock
+  parity remain open.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

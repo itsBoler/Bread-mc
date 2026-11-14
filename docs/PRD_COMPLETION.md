@@ -2,7 +2,7 @@
 
 **Created:** 2026-11-14
 **Source of truth:** `docs/PRD.md` (664 lines) and `docs/MASTER_ENGINEERING_DIRECTIVE`
-**Latest accepted baseline:** `315bce12` (Phase 6d streaming)
+**Latest accepted baseline:** `7dd96bfe` (Phase 7a player controller)
 **Status legend:** DONE = implemented + validated · PARTIAL = subset implemented ·
 MISSING = absent · BLOCKED = external dependency · UNVERIFIED = implemented but lacks
 required reference/hardware validation.
@@ -23,7 +23,7 @@ measurements, limitations, and requirements satisfied.
 | 4 World rendering | DONE | chunk meshing/culling, fixture + samples, goldens |
 | 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures + five specialized families done; remaining specialized families and water/transparency open |
 | 6 World & simulation foundations | PARTIAL | block states/collision, lifecycle + deterministic streaming/cold parking, BREADW01 persistence, entity store/event queue, update queue; entity behavior/updates and budgeted/background streaming missing |
-| 7 Gameplay integration | MISSING | no player, collision, interaction, inventory, touch UI |
+| 7 Gameplay integration | PARTIAL | first-person player controller, AABB collision, gravity/jump, touch look/move/jump, player camera; interaction/inventory/HUD missing |
 | 8 Redstone engine | MISSING | no components, propagation, behavioral corpus |
 
 ---
@@ -38,8 +38,8 @@ measurements, limitations, and requirements satisfied.
 | 2 | Accurate block geometry/materials | PARTIAL | cubes/slabs/stairs/walls/fences/plants; PBR texture sets | doors/trapdoors/panes/beds/etc. (S8); block-state properties |
 | 3 | Resource pack loading | PARTIAL | JSONC, atlas, blocks.json textures, texture sets, biomes, lighting/fog/atmos parsers | generic block models/geometry, animation metadata, dependency resolution/caching |
 | 4 | World/chunk management | PARTIAL | sparse world/chunks, revision, deterministic streaming/cold parking, persistence | budgeted/background generation, hardware memory validation |
-| 5 | Player movement/physics | MISSING | — | Phase 7 |
-| 6 | Block interaction/inventory | MISSING | — | Phase 7 |
+| 5 | Player movement/physics | PARTIAL | fixed-tick AABB controller, gravity/jump, collision table from state geometry, touch look/move/jump, first-person camera | Bedrock constants/parity, auto-step/sprint/swim/fly, hardware validation |
+| 6 | Block interaction/inventory | MISSING | — | Phase 7b |
 | 7 | Entity simulation | MISSING | — | Phase 6 entity infrastructure |
 | 8 | Lighting/environmental rendering | PARTIAL | PBR, AO, sky, fog, goldens | water/translucency blocked; shadows/advanced lighting unspecified |
 | 9 | Accurate Bedrock redstone | MISSING | — | Phase 8 |
@@ -61,7 +61,7 @@ measurements, limitations, and requirements satisfied.
 
 | Module | Status | Evidence | Remaining |
 |---|---|---|---|
-| Runtime lifecycle/frame/input | PARTIAL | `bread-runtime`, Android loop; input events drained unhandled | touch/key input, gameplay dispatch |
+| Runtime lifecycle/frame/input | PARTIAL | `bread-runtime`, Android loop; touch routed to player controller | key/gamepad bindings, interaction dispatch |
 | Rendering engine | PARTIAL | backend, pipelines, camera, materials, meshes, chunk renderer, lighting/fog/sky/AO | water/transparency; animated/specialized |
 | World engine | PARTIAL | storage, chunks, registry, ids, geometry/culling, neighbor queries | block properties/collision/interaction, serialization, lifecycle |
 | Resource engine | PARTIAL | pack/JSONC/atlas/textures/material mapping/PBR/lighting/fog/atmos | models, animations, dependency resolution/caching |
@@ -95,7 +95,7 @@ measurements, limitations, and requirements satisfied.
 | Ambient occlusion | DONE | mesh-time AO, goldens | partial-geometry AO deferred |
 | Transparency sorting | BLOCKED | — | with water/translucency |
 | Visual fidelity vs Bedrock | UNVERIFIED | BREAD goldens + samples host only | no licensed Bedrock reference screenshots/device comparison |
-| First-person rendering | MISSING | — | Phase 7 |
+| First-person rendering | PARTIAL | player-eye perspective camera with yaw/pitch | hand/held-item view, block interaction feedback |
 
 ### 2.5 Resource engine (PRD §6)
 
@@ -120,7 +120,7 @@ measurements, limitations, and requirements satisfied.
 | Block states | DONE | canonical `block[k=v]` states, sorted properties, stable ids, error handling | generic Bedrock property schemas still future |
 | Block properties | PARTIAL | collision boxes, hardness/replaceable metadata | generic property/interaction schemas |
 | Geometry references | DONE | BlockTable/BlockArt | generic models |
-| Collision definitions | PARTIAL | `BlockCollision` auto/none/explicit boxes, validated | physics integration Phase 7 |
+| Collision definitions | PARTIAL | auto/none/explicit boxes + slab/stair/wall/fence geometry; player physics consumes per-state table | neighbor-derived fence/wall arms, exact Bedrock boxes |
 | Neighbor queries | DONE | culling/AO/connection | none |
 | Interaction metadata | PARTIAL | hardness/replaceable parsed (BREAD metadata) | interaction/gameplay wiring |
 | Chunk storage | DONE | sparse sections | palette compaction optional |
@@ -155,7 +155,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | ARM64 support | PARTIAL | builds, never run | hardware blocked |
 | Native lifecycle | DONE | android-activity events | none |
-| Touch input | MISSING | events drained | Phase 7 |
+| Touch input | DONE (basic) | motion events → joystick/look/jump layout, multi-touch roles | UI scaling/options, key/gamepad bindings |
 | GPU integration | DONE | wgpu Vulkan | none |
 | Asset access | DONE | AssetManager fixtures | none |
 | Storage management | MISSING | — | Phase 6 persistence |
@@ -215,9 +215,9 @@ Block update/neighbor/event system (6c) — PARTIAL
   ├─ observer/piston interactions
   └─ entity updates/behavior
 
-Player controller/touch/collision (7a)
-  ├─ first-person camera/rendering
-  └─ block interaction/inventory/HUD (7b)
+Player controller/touch/collision (7a) — DONE increment
+  ├─ first-person camera — DONE increment
+  └─ block interaction/inventory/HUD (7b) — NEXT
 
 Redstone engine (8)
   ├─ dust/torch/repeater/comparator/observer/piston/block
@@ -283,6 +283,8 @@ Water/translucency (5-remaining)
 
 **7a — Player controller, collision, physics, touch/camera**
 - First-person camera, touch look/move, gravity/collision/AABB sweeps.
+- Status: DONE increment (`7dd96bfe`); Bedrock constants/parity and advanced
+  movement states remain open.
 - **7b — Block interaction, inventory, HUD**
 - Raycast break/place, hotbar/inventory model, minimal native HUD, persistence of
   selected slot.
@@ -332,3 +334,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `9c2407a1` | Phase 6b/6c | snapshots, lifecycle, entities, events; 247 tests | PRD §7.2/§8 |
 | `ba851d0b` | Phase 5 S8 | doors, trapdoors, panes, composters, cake; 252 tests/28 goldens | PRD §5.2/§12 Phase 5 |
 | `315bce12` | Phase 6d | deterministic streaming radius/hysteresis, cold parking, snapshot preservation, mesh eviction; 266 tests/28 goldens | PRD §7.2/§10 |
+| `7dd96bfe` | Phase 7a | player AABB physics/collision, first-person camera, touch joystick/look/jump, shape-derived collision; 282 tests/28 goldens | PRD §7/§9 |
