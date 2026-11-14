@@ -265,3 +265,88 @@ fn host_render_cost_breakdown() {
     let ms = start.elapsed().as_secs_f64() * 1000.0 / FRAMES as f64;
     eprintln!("{:38} {:7.2} ms/frame", "sky-only (sky disabled)", ms);
 }
+
+/// AO is baked at mesh time: measure the CPU cost and prove the vertex/index
+/// workload (and therefore draw calls and vertex size) is unchanged.
+#[test]
+fn ao_mesh_cost_and_vertex_bytes_unchanged() {
+    let registry = fixture_registry();
+    let atlas = fixture_atlas();
+
+    let build_world = |floor_block: &str| {
+        let mut world = World::new(StateId(0));
+        for x in 0..8 {
+            for z in 0..8 {
+                world
+                    .set_block(
+                        BlockPos::new(x, 0, z),
+                        registry.find("bread:stone").unwrap(),
+                    )
+                    .unwrap();
+                world
+                    .set_block(BlockPos::new(x, 1, z), registry.find(floor_block).unwrap())
+                    .unwrap();
+            }
+        }
+        // Wall line creating occluded corners on the top faces.
+        for x in 0..8 {
+            world
+                .set_block(
+                    BlockPos::new(x, 2, 0),
+                    registry.find("bread:stone").unwrap(),
+                )
+                .unwrap();
+        }
+        world
+    };
+    let on_world = build_world("bread:ao_stone");
+    let off_world = build_world("bread:ao_control");
+    let art_on = fixture_art(&registry, &atlas);
+    let art_off = fixture_art(&registry, &atlas);
+
+    let mesh = |world: &World, art: &BlockArt| {
+        let mut mesher = SectionMesher::new();
+        mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
+        mesher.mesh_dirty(world, art, None)
+    };
+    // Warm caches, then time 10 meshes.
+    let _ = mesh(&on_world, &art_on);
+    let _ = mesh(&off_world, &art_off);
+    let time = |world: &World, art: &BlockArt| {
+        let start = Instant::now();
+        for _ in 0..10 {
+            let _ = mesh(world, art);
+        }
+        start.elapsed().as_secs_f64() * 100.0
+    };
+    let on_ms = time(&on_world, &art_on);
+    let off_ms = time(&off_world, &art_off);
+    let on_result = mesh(&on_world, &art_on);
+    let off_result = mesh(&off_world, &art_off);
+    let on_meshes = &on_result[0].1;
+    let off_meshes = &off_result[0].1;
+    assert_eq!(
+        (
+            on_meshes.opaque.vertices.len(),
+            on_meshes.opaque.index_count()
+        ),
+        (
+            off_meshes.opaque.vertices.len(),
+            off_meshes.opaque.index_count()
+        ),
+        "AO must not change vertex/index counts"
+    );
+    assert_eq!(
+        on_meshes.opaque.vertices.len(),
+        off_meshes.opaque.vertices.len()
+    );
+    eprintln!(
+        "AO mesh CPU: on {on_ms:.2} ms, off {off_ms:.2} ms (10 meshes each);          vertices {} -> {}, indices {} -> {}, vertex size {} bytes",
+        off_meshes.opaque.vertices.len(),
+        on_meshes.opaque.vertices.len(),
+        off_meshes.opaque.index_count(),
+        on_meshes.opaque.index_count(),
+        std::mem::size_of::<bread_render::Vertex>(),
+    );
+    assert_eq!(std::mem::size_of::<bread_render::Vertex>(), 24);
+}

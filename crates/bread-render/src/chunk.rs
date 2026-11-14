@@ -17,13 +17,15 @@ use std::time::{Duration, Instant};
 
 use crate::Mesh;
 use crate::mesh::{
-    FaceUv, VoxelBox, emit_boxes, emit_double_sided_quad, face_on_cell_boundary,
-    neighbor_hides_face,
+    FaceUv, VoxelBox, emit_boxes, emit_double_sided_quad, face_axes, face_corners,
+    face_on_cell_boundary, neighbor_hides_face,
 };
 use crate::shape::{self, FenceConnections, ShapeBox, WallConnections};
 use bread_core::grid::{BlockPos, SECTION_SIZE, SectionPos};
 use bread_resources::BlockMaterial;
-use bread_resources::{AtlasImage, BlockTable, GeometrySpec, Occlusion, Rgb, TintSlot};
+use bread_resources::{
+    AmbientOcclusion, AtlasImage, BlockTable, GeometrySpec, Occlusion, Rgb, TintSlot,
+};
 use bread_world::{BiomeId, BiomeRegistry, StateId, StateRegistry, World};
 
 /// Resolves the biome colour of a face tint slot.
@@ -67,6 +69,8 @@ pub struct BlockVisual {
     pub tint: bread_resources::FaceTint,
     /// Render through the PBR shader path (MER + normal sampling).
     pub pbr: bool,
+    /// Mesh-time ambient occlusion mode/exponent.
+    pub ambient_occlusion: AmbientOcclusion,
 }
 
 /// Registry × block table × atlas → per-state visuals.
@@ -159,6 +163,7 @@ fn resolve_one(
         face_tiles,
         tint: def.tint,
         pbr: def.pbr,
+        ambient_occlusion: def.ambient_occlusion,
     })
 }
 
@@ -303,8 +308,113 @@ fn shape_to_world(r#box: ShapeBox, cell_origin: [f32; 3], face_uvs: [FaceUv; 6])
         ],
         face_uvs,
         face_tints: [crate::mesh::NO_TINT; 6],
+        face_ao: [[255; 4]; 6],
         cull: [false; 6],
     }
+}
+
+/// A full opaque cube occludes AO. Partial geometry, glass, leaves and
+/// cutouts do not (their `occlusion` is not Full).
+fn ao_occluder(art: &BlockArt, world: &World, pos: BlockPos) -> bool {
+    art.visual(world.get_block(pos))
+        .is_some_and(|v| v.occlusion == Occlusion::Full && matches!(v.geometry, GeometrySpec::Cube))
+}
+
+/// Classic voxel AO level from three samples: if both sides are occluded the
+/// corner is fully occluded (3), otherwise the three cells are summed.
+fn ao_level(side1: bool, side2: bool, corner: bool) -> u8 {
+    if side1 && side2 {
+        3
+    } else {
+        u8::from(side1) + u8::from(side2) + u8::from(corner)
+    }
+}
+
+/// Base AO curve + the official material exponent, quantized to 8-bit.
+fn ao_value(level: u8, exponent: f32) -> u8 {
+    let base = (3 - level.min(3)) as f32 / 3.0;
+    (base.powf(exponent) * 255.0).round().clamp(0.0, 255.0) as u8
+}
+
+/// AO applies only to full-cell tangent faces on the cell boundary; partial
+/// geometry (slabs/stairs sub-faces) stays unoccluded in this slice.
+fn face_spans_cell(r#box: &VoxelBox, face: usize, cell_origin: [f32; 3]) -> bool {
+    if !face_on_cell_boundary(r#box, face, cell_origin) {
+        return false;
+    }
+    let (_, _, t0, t1) = face_axes(face);
+    for t in [t0, t1] {
+        if (r#box.min[t] - cell_origin[t]).abs() > 1e-6
+            || (r#box.max[t] - (cell_origin[t] + 1.0)).abs() > 1e-6
+        {
+            return false;
+        }
+    }
+    true
+}
+
+/// Compute per-corner AO for one full-cell face of the block at `pos`.
+fn face_ao(
+    world: &World,
+    art: &BlockArt,
+    pos: BlockPos,
+    r#box: &VoxelBox,
+    face: usize,
+    exponent: f32,
+) -> [u8; 4] {
+    let cell_origin = [pos.x as f32, pos.y as f32, pos.z as f32];
+    if !face_spans_cell(r#box, face, cell_origin) {
+        return [255; 4];
+    }
+    let (axis, sign, t0, t1) = face_axes(face);
+    let mut front = pos;
+    match axis {
+        0 => front.x += sign,
+        1 => front.y += sign,
+        _ => front.z += sign,
+    }
+    let corner_offset = |s: i32, axis: usize| -> (i32, i32, i32) {
+        match axis {
+            0 => (s, 0, 0),
+            1 => (0, s, 0),
+            _ => (0, 0, s),
+        }
+    };
+    let sample = |corner: [f32; 3], i: usize| -> i32 {
+        if corner[i] - cell_origin[i] > 0.5 {
+            1
+        } else {
+            -1
+        }
+    };
+    let mut out = [255u8; 4];
+    for (i, c) in face_corners(r#box, face).iter().enumerate() {
+        let s0 = sample(*c, t0);
+        let s1 = sample(*c, t1);
+        let d0 = corner_offset(s0, t0);
+        let d1 = corner_offset(s1, t1);
+        let side1 = ao_occluder(
+            art,
+            world,
+            BlockPos::new(front.x + d0.0, front.y + d0.1, front.z + d0.2),
+        );
+        let side2 = ao_occluder(
+            art,
+            world,
+            BlockPos::new(front.x + d1.0, front.y + d1.1, front.z + d1.2),
+        );
+        let corner = ao_occluder(
+            art,
+            world,
+            BlockPos::new(
+                front.x + d0.0 + d1.0,
+                front.y + d0.1 + d1.1,
+                front.z + d0.2 + d1.2,
+            ),
+        );
+        out[i] = ao_value(ao_level(side1, side2, corner), exponent);
+    }
+    out
 }
 
 /// Does a neighbour block connect to walls/fences?
@@ -436,6 +546,15 @@ fn cell_geometry(
         let mut vb = shape_to_world(b, cell_origin, visual.face_tiles);
         vb.face_tints = face_tints;
         boxes.push(vb);
+    }
+
+    // Baked AO per box face/corner (no per-frame GPU work).
+    if let AmbientOcclusion::On { exponent } = visual.ambient_occlusion {
+        for vb in boxes.iter_mut() {
+            for face in 0..6 {
+                vb.face_ao[face] = face_ao(world, art, pos, vb, face, exponent);
+            }
+        }
     }
 
     // Face culling: a face on the cell boundary is hidden when a neighbour
@@ -669,7 +788,9 @@ mod tests {
             "bread:fence_gate_north": { "geometry": "fence_gate_north", "occlusion": "none", "material": "opaque", "textures": "face_side" },
             "bread:plant": { "geometry": "cross", "occlusion": "none", "material": "cutout", "textures": "face_top" },
             "bread:grass": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": { "up": "face_top", "side": "face_side", "down": "face_bottom" }, "tint": { "up": "grass" } },
-            "bread:dry": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "face_top", "tint": "dry_foliage" }
+            "bread:dry": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "face_top", "tint": "dry_foliage" },
+            "bread:ao": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "face_top", "ambient_occlusion": true },
+            "bread:ao_off": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "face_top", "ambient_occlusion": false }
         }
     }"#;
 
@@ -740,6 +861,8 @@ mod tests {
             "bread:plant",
             "bread:grass",
             "bread:dry",
+            "bread:ao",
+            "bread:ao_off",
         ] {
             registry.register(name).unwrap();
         }
@@ -984,6 +1107,150 @@ mod tests {
             24,
             "dry_foliage applies to every face of the declared block"
         );
+    }
+
+    #[test]
+    fn ao_corner_levels_and_exponent_curve() {
+        assert_eq!(ao_level(false, false, false), 0);
+        assert_eq!(ao_level(true, false, false), 1);
+        assert_eq!(ao_level(false, true, false), 1);
+        assert_eq!(ao_level(false, false, true), 1);
+        assert_eq!(ao_level(true, true, false), 3, "two sides fully occlude");
+        assert_eq!(ao_level(true, true, true), 3);
+        assert_eq!(ao_level(true, false, true), 2);
+        assert_eq!(ao_level(false, true, true), 2);
+        assert_eq!(ao_value(0, 1.0), 255);
+        assert_eq!(ao_value(3, 1.0), 0);
+        assert_eq!(ao_value(1, 1.0), 170);
+        assert_eq!(ao_value(1, 2.0), 113);
+        assert_eq!(ao_value(1, 0.5), 208);
+    }
+
+    fn up_face_alpha(meshes: &SectionMeshes, x: i32, z: i32) -> Option<u8> {
+        meshes
+            .opaque
+            .vertices
+            .iter()
+            .find(|v| {
+                (v.position[1] - 1.0).abs() < 1e-6
+                    && (v.position[0] - x as f32).abs() < 1e-6
+                    && (v.position[2] - z as f32).abs() < 1e-6
+            })
+            .map(|v| v.tint[3])
+    }
+
+    #[test]
+    fn ao_darkens_only_corners_adjacent_to_full_opaque_cubes() {
+        let registry = test_registry();
+        let atlas = fixture_atlas();
+        let art = fixture_art(&atlas, &registry);
+        let mut world = world_with(&registry, &[(0, 0, 0, "bread:ao")]);
+        // Around the +Y face, at the (x=1,z=1) corner.
+        world
+            .set_block(
+                BlockPos::new(1, 1, 0),
+                registry.find("bread:stone").unwrap(),
+            )
+            .unwrap();
+        world
+            .set_block(
+                BlockPos::new(0, 1, 1),
+                registry.find("bread:stone").unwrap(),
+            )
+            .unwrap();
+        world
+            .set_block(
+                BlockPos::new(1, 1, 1),
+                registry.find("bread:stone").unwrap(),
+            )
+            .unwrap();
+        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        // Up-face vertex order: (0,0), (1,0), (1,1), (0,1).
+        assert_eq!(up_face_alpha(&meshes, 0, 0), Some(255));
+        assert_eq!(up_face_alpha(&meshes, 1, 0), Some(170));
+        assert_eq!(up_face_alpha(&meshes, 1, 1), Some(0));
+        assert_eq!(up_face_alpha(&meshes, 0, 1), Some(170));
+
+        // Same geometry with AO disabled stays neutral.
+        let mut control = world_with(&registry, &[(0, 0, 0, "bread:ao_off")]);
+        for (x, z) in [(1, 1), (0, 1), (1, 1)] {
+            control
+                .set_block(
+                    BlockPos::new(x, 1, z),
+                    registry.find("bread:stone").unwrap(),
+                )
+                .unwrap();
+        }
+        let (control_meshes, _) = mesh_section(&control, SectionPos::new(0, 0, 0), &art, None);
+        for (x, z) in [(0, 0), (1, 0), (1, 1), (0, 1)] {
+            assert_eq!(up_face_alpha(&control_meshes, x, z), Some(255));
+        }
+    }
+
+    #[test]
+    fn ao_ignores_non_occluding_neighbours() {
+        let registry = test_registry();
+        let atlas = fixture_atlas();
+        let art = fixture_art(&atlas, &registry);
+        let mut world = world_with(&registry, &[(0, 0, 0, "bread:ao")]);
+        for (x, z) in [(1, 0), (0, 1), (1, 1)] {
+            world
+                .set_block(
+                    BlockPos::new(x, 1, z),
+                    registry.find("bread:glass").unwrap(),
+                )
+                .unwrap();
+        }
+        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        for (x, z) in [(0, 0), (1, 0), (1, 1), (0, 1)] {
+            assert_eq!(
+                up_face_alpha(&meshes, x, z),
+                Some(255),
+                "glass must not occlude ({x},{z})"
+            );
+        }
+    }
+
+    #[test]
+    fn ao_reads_occluders_across_section_boundaries() {
+        let registry = test_registry();
+        let atlas = fixture_atlas();
+        let art = fixture_art(&atlas, &registry);
+        // Block at the section edge; its +X/+Z occluders live in section (1,0,1).
+        let mut world = world_with(&registry, &[(15, 0, 15, "bread:ao")]);
+        for (x, z) in [(16, 15), (15, 16), (16, 16)] {
+            world
+                .set_block(
+                    BlockPos::new(x, 1, z),
+                    registry.find("bread:stone").unwrap(),
+                )
+                .unwrap();
+        }
+        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        assert_eq!(up_face_alpha(&meshes, 16, 16), Some(0));
+        assert_eq!(up_face_alpha(&meshes, 15, 15), Some(255));
+        assert_eq!(up_face_alpha(&meshes, 16, 15), Some(170));
+        assert_eq!(up_face_alpha(&meshes, 15, 16), Some(170));
+    }
+
+    #[test]
+    fn ao_is_deterministic_across_mesh_runs() {
+        let registry = test_registry();
+        let atlas = fixture_atlas();
+        let art = fixture_art(&atlas, &registry);
+        let mut world = world_with(&registry, &[(0, 0, 0, "bread:ao")]);
+        for (x, z) in [(1, 0), (0, 1), (1, 1)] {
+            world
+                .set_block(
+                    BlockPos::new(x, 1, z),
+                    registry.find("bread:stone").unwrap(),
+                )
+                .unwrap();
+        }
+        let first = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        let second = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        assert_eq!(first.0.opaque.vertices, second.0.opaque.vertices);
+        assert_eq!(first.0.opaque.indices, second.0.opaque.indices);
     }
 
     #[test]

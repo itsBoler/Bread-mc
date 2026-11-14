@@ -232,6 +232,25 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - 208 workspace tests; goldens 17/17; harness 4/4; reproducible APKs
   (arm64 `681deb21…`, x86_64 `f5a40957…`); **ARM64 hardware performance NOT VERIFIED**.
 
+## 8f. Phase 5 slice 6 — ambient occlusion (DONE 2026-11-14)
+
+**STATUS: DONE 2026-11-14** (ADR-0011).
+- Official material `ambient_occlusion` flag/exponent evidence; 36 block entries
+  with exponents measured.
+- Mesh-time 3-neighbour corner AO baked into tint alpha; vertex stays 24 bytes;
+  no pipelines/attributes/per-frame GPU work. Only full-cell boundary faces.
+- Opt-in fixture blocks; all **17 prior goldens pixel-identical**.
+- New AO goldens (on/off + classic/cutout/PBR), all corner levels and exponent
+  tested; cross-section and non-occluder tests.
+- AO vs control: mean diff 3.79, luma 125.55 vs 129.34, 2,689 darker pixels;
+  cutout/PBR diff 3.55 with identical silhouette (28,351 px).
+- Release mesh cost 0.41 ms/mesh AO vs 0.15 off (64-block scene); identical
+  vertex/index counts.
+- 221 workspace tests; 9 samples-gated; golden suite 22/22.
+  **ARM64 hardware validation remains NOT VERIFIED.**
+- Pre-existing west-face quad defect found and documented; not fixed to preserve
+  goldens.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

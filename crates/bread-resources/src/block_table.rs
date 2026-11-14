@@ -147,6 +147,20 @@ pub enum TintFamily {
     Foliage,
 }
 
+/// Per-block ambient-occlusion setting.
+///
+/// Official bedrock material instances expose `ambient_occlusion` (default
+/// true) and an optional exponent. BREAD defaults to `Off` in its authored
+/// block table so existing visual references remain stable; fixtures opt in.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub enum AmbientOcclusion {
+    /// No AO (BREAD default for existing fixtures).
+    #[default]
+    Off,
+    /// Baked AO with the configured exponent (applied to the base AO value).
+    On { exponent: f32 },
+}
+
 /// Per-face tint slots. Face order: up, down, north, south, east, west.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct FaceTint {
@@ -207,6 +221,8 @@ pub struct BlockDef {
     /// Only meaningful when the block's texture set supplies data; without
     /// it the neutral fallback produces a matte rough dielectric.
     pub pbr: bool,
+    /// Mesh-time ambient occlusion (BREAD default off; fixtures opt in).
+    pub ambient_occlusion: AmbientOcclusion,
 }
 
 /// Parsed block table.
@@ -317,6 +333,7 @@ fn parse_block_def(name: &str, v: &Value, path_hint: &str) -> Result<BlockDef, R
 
     let tint = parse_tint(obj.get("tint"), name, path_hint)?;
     let pbr = obj.get("pbr").and_then(Value::as_bool).unwrap_or(false);
+    let ambient_occlusion = parse_ambient_occlusion(obj.get("ambient_occlusion"), name, path_hint)?;
 
     Ok(BlockDef {
         name: name.to_owned(),
@@ -327,7 +344,40 @@ fn parse_block_def(name: &str, v: &Value, path_hint: &str) -> Result<BlockDef, R
         textures,
         tint,
         pbr,
+        ambient_occlusion,
     })
+}
+
+/// Parse `ambient_occlusion`: false / true / exponent number / `{exponent}`.
+fn parse_ambient_occlusion(
+    v: Option<&Value>,
+    name: &str,
+    path_hint: &str,
+) -> Result<AmbientOcclusion, ResourceError> {
+    let Some(v) = v else {
+        return Ok(AmbientOcclusion::Off);
+    };
+    let exponent = match v {
+        Value::Bool(false) => return Ok(AmbientOcclusion::Off),
+        Value::Bool(true) => 1.0,
+        Value::Number(n) => n.as_f64().unwrap_or(f64::NAN) as f32,
+        Value::Object(o) => o.get("exponent").and_then(Value::as_f64).unwrap_or(1.0) as f32,
+        other => {
+            return Err(ResourceError::InvalidValue {
+                path: path_hint.into(),
+                field: format!("{name}.ambient_occlusion"),
+                value: other.to_string(),
+            });
+        }
+    };
+    if !exponent.is_finite() || !(0.01..=32.0).contains(&exponent) {
+        return Err(ResourceError::InvalidValue {
+            path: path_hint.into(),
+            field: format!("{name}.ambient_occlusion.exponent"),
+            value: exponent.to_string(),
+        });
+    }
+    Ok(AmbientOcclusion::On { exponent })
 }
 
 /// Parse the optional `tint` field: `"grass"` (all faces) or a face map
@@ -657,6 +707,46 @@ mod tests {
         let bad = TABLE.replace("\"min\": [0, 0, 0]", "\"min\": [0, 9, 0]");
         let err = BlockTable::from_str(&bad, "t.json").unwrap_err();
         assert!(matches!(err, ResourceError::InvalidValue { .. }));
+    }
+
+    #[test]
+    fn ambient_occlusion_forms_parse_and_validate() {
+        let json = r##"{
+            "format_version": "1.0.0",
+            "blocks": {
+                "a:off":      { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "t", "ambient_occlusion": false },
+                "a:on":       { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "t", "ambient_occlusion": true },
+                "a:number":   { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "t", "ambient_occlusion": 0.8 },
+                "a:object":   { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "t", "ambient_occlusion": { "exponent": 2.0 } },
+                "a:default":  { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "t" }
+            }
+        }"##;
+        let t = BlockTable::from_str(json, "ao.json").unwrap();
+        assert_eq!(
+            t.get("a:off").unwrap().ambient_occlusion,
+            AmbientOcclusion::Off
+        );
+        assert_eq!(
+            t.get("a:on").unwrap().ambient_occlusion,
+            AmbientOcclusion::On { exponent: 1.0 }
+        );
+        assert_eq!(
+            t.get("a:number").unwrap().ambient_occlusion,
+            AmbientOcclusion::On { exponent: 0.8 }
+        );
+        assert_eq!(
+            t.get("a:object").unwrap().ambient_occlusion,
+            AmbientOcclusion::On { exponent: 2.0 }
+        );
+        assert_eq!(
+            t.get("a:default").unwrap().ambient_occlusion,
+            AmbientOcclusion::Off
+        );
+
+        let bad = json.replace("0.8", "0.0");
+        assert!(BlockTable::from_str(&bad, "ao.json").is_err());
+        let bad = json.replace("0.8", "\"high\"");
+        assert!(BlockTable::from_str(&bad, "ao.json").is_err());
     }
 
     #[test]

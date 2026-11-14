@@ -22,7 +22,7 @@ use crate::world::World;
 /// Registration order of fixture states (append-only): air is always id 0.
 /// Matches the alphabetical order in
 /// `tests/reference/assets/fixtures/block_table.json`.
-pub const FIXTURE_BLOCK_NAMES: [&str; 22] = [
+pub const FIXTURE_BLOCK_NAMES: [&str; 26] = [
     "minecraft:air",
     "bread:dirt",
     "bread:fence",
@@ -48,6 +48,12 @@ pub const FIXTURE_BLOCK_NAMES: [&str; 22] = [
     "bread:pbr_emissive",
     "bread:pbr_normal",
     "bread:pbr_foliage",
+    // AO showcase blocks (not placed in the shared fixture world, so the
+    // existing world golden remains pixel-identical).
+    "bread:ao_stone",
+    "bread:ao_control",
+    "bread:ao_leaves",
+    "bread:ao_pbr",
 ];
 
 /// Build the fixture registry: air + the fixture blocks.

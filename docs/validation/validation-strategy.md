@@ -93,6 +93,10 @@ Every claim lives in a reference record (`docs/references/<domain>-reference.md`
   sky/fog benchmark variants, a physical-device harness (`scripts/bench-arm64-device.sh`),
   CPU-vs-GPU metric separation, and pre-registered decision gates. **No ARM64 hardware
   results exist yet; performance remains NOT VERIFIED.**
-- Phase 5 later: water/translucency scenes; each decision carries an evidence class.
+- Phase 5 slice 6: AO corner-level/exponent tests, internal/external corners, cross-section
+  seams, non-occluder and determinism tests; AO-on/off and classic/cutout/PBR goldens;
+  prior goldens unchanged; mesh CPU cost and vertex-size/draw-count checks.
+- Phase 5 later: water/translucency/animated/specialized scenes; each decision carries an
+  evidence class.
 - Phase 6+: behavioral corpus seeded from Tier-1 block docs; world-engine golden saves.
 - Phase 9: redstone corpus with per-case evidence records.

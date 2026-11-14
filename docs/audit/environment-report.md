@@ -204,6 +204,27 @@ emulator -list-avds → bread_test
 - Reproducibility and AVD harness verified in the final gate run below.
 - **ARM64 hardware performance: NOT VERIFIED.**
 
+## 10f. Phase 5 slice 6 — ambient occlusion (2026-11-14)
+
+- AO golden comparison: mean diff **3.79**, content luma **125.55 vs 129.34**,
+  **2,689** darker pixels. Cutout/PBR AO: mean diff **3.55**, silhouette
+  **28,351 → 28,351**, proving alpha-discard preservation.
+- All 17 prior goldens pixel-identical; golden suite **22/22**.
+- Release host mesh cost (64-block floor + walls): **0.41 ms/mesh AO on vs
+  0.15 ms/mesh off**; vertex/index counts identical; vertex size **24 bytes**;
+  no additional draw calls or per-frame GPU work.
+- Workspace tests **221/221**; samples-gated **9/9**; Clippy `-D warnings` clean.
+- APK: both ABIs build; **36-file** BREAD-only asset audit; reproducibility
+  hashes recorded below after the clean build.
+- AVD (x86_64 SwiftShader): **4/4 harness PASS (15 s)**; **5.8–6.8 fps**
+  (software; not hardware performance), 8 draw calls, 11,436 verts, 5,718 tris —
+  unchanged from slice 5 because AO is not placed in the AVD fixture world and
+  adds no per-frame GPU work. Screenshot `docs/validation/phase5-slice6-avd.png`.
+- Reproducibility: clean-room rebuild byte-identical — arm64 `a89c93a8…`,
+  x86_64 `6a1a7959…`; **36-file** BREAD-only asset audit.
+- A pre-existing west-face quad corner duplicate was discovered; it changes
+  goldens if fixed and is deferred to a separate corrective slice.
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

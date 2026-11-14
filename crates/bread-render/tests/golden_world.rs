@@ -1128,3 +1128,253 @@ fn fog_cutout_matches_golden() {
     assert_scene_content(&pixels, "cutout fog");
     compare_or_update_golden("fog_cutout_320x180.png", &pixels);
 }
+
+// --- Ambient occlusion showcase ------------------------------------------
+
+fn ao_scene_pixels(core: &RendererCore, floor_block: &str) -> Vec<u8> {
+    let registry = fixture_registry();
+    let mut world = World::new(StateId(0));
+    // Floor: 5 x 4 AO-enabled (or control) blocks.
+    for x in 0..5 {
+        for z in 0..4 {
+            world
+                .set_block(BlockPos::new(x, 1, z), registry.find(floor_block).unwrap())
+                .unwrap();
+        }
+    }
+    // L-shaped wall at y=2 creates inside/outside floor corners.
+    for x in 0..3 {
+        world
+            .set_block(
+                BlockPos::new(x, 2, 0),
+                registry.find("bread:stone").unwrap(),
+            )
+            .unwrap();
+    }
+    for z in 0..3 {
+        world
+            .set_block(
+                BlockPos::new(0, 2, z),
+                registry.find("bread:stone").unwrap(),
+            )
+            .unwrap();
+    }
+    let atlas_image = load_fixture_atlas();
+    let art = fixture_block_art(&registry, &atlas_image);
+    let (mer_atlas, normal_atlas) = fixture_pbr_atlases(&atlas_image);
+    let mut mesher = SectionMesher::new();
+    mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
+    let updates = mesher.mesh_dirty(&world, &art, None);
+    let mut render_world = RenderWorld::new_with_pbr(
+        core,
+        &atlas_image,
+        Some(&mer_atlas),
+        Some(&normal_atlas),
+        wgpu::Color::BLACK,
+    )
+    .unwrap();
+    let mut lighting = material_lighting();
+    lighting.sky.enabled = false;
+    render_world.set_lighting(core, lighting);
+    render_world.replace_meshes(core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
+    let camera = PerspectiveCamera::look_at(
+        Vec3::new(4.8, 4.8, 8.0),
+        Vec3::new(2.0, 1.6, 1.4),
+        45.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        100.0,
+    )
+    .unwrap();
+    let vp = camera.view_projection();
+    render_world.set_camera(core, vp);
+    render_world
+        .render_to_texture(core, vp, WIDTH, HEIGHT)
+        .unwrap()
+}
+
+#[test]
+fn ao_enabled_matches_golden() {
+    let core = headless_core();
+    let pixels = ao_scene_pixels(&core, "bread:ao_stone");
+    assert_scene_content(&pixels, "AO showcase");
+    compare_or_update_golden("ao_on_320x180.png", &pixels);
+}
+
+#[test]
+fn ao_disabled_matches_golden() {
+    let core = headless_core();
+    let pixels = ao_scene_pixels(&core, "bread:ao_control");
+    assert_scene_content(&pixels, "AO control");
+    compare_or_update_golden("ao_off_320x180.png", &pixels);
+}
+
+#[test]
+fn ao_darkens_occluded_corners_without_changing_geometry() {
+    let core = headless_core();
+    let on = ao_scene_pixels(&core, "bread:ao_stone");
+    let off = ao_scene_pixels(&core, "bread:ao_control");
+    let luma = |p: &[u8]| 0.2126 * p[0] as f64 + 0.7152 * p[1] as f64 + 0.0722 * p[2] as f64;
+    let mean = |px: &[u8]| {
+        px.chunks_exact(4)
+            .filter(|p| luma(p) > 10.0)
+            .map(luma)
+            .sum::<f64>()
+            / px.chunks_exact(4).filter(|p| luma(p) > 10.0).count().max(1) as f64
+    };
+    let mut diff = 0u64;
+    let mut count = 0u64;
+    let mut darker = 0u64;
+    for (a, b) in on.chunks_exact(4).zip(off.chunks_exact(4)) {
+        if luma(a) <= 10.0 && luma(b) <= 10.0 {
+            continue;
+        }
+        let d: u64 = (0..3)
+            .map(|c| (a[c] as i32 - b[c] as i32).unsigned_abs() as u64)
+            .sum();
+        diff += d;
+        count += 3;
+        if luma(a) < luma(b) {
+            darker += 1;
+        }
+    }
+    let mean_diff = diff as f64 / count.max(1) as f64;
+    assert!(
+        mean_diff > 2.0,
+        "AO must change occluded pixels ({mean_diff:.2})"
+    );
+    assert!(mean(&on) < mean(&off), "AO must darken, not brighten");
+    assert!(darker > 200, "AO must darken many corner pixels ({darker})");
+    eprintln!(
+        "AO: mean diff {mean_diff:.2}, luma {:.2} vs {:.2}, darker pixels {darker}",
+        mean(&on),
+        mean(&off)
+    );
+}
+
+// --- AO across classic, cutout and PBR material paths --------------------
+
+fn fixture_block_art_with_ao(
+    registry: &StateRegistry,
+    atlas: &bread_resources::AtlasImage,
+    on: bool,
+) -> BlockArt {
+    let path = format!("{FIXTURES}/block_table.json");
+    let mut src = std::fs::read_to_string(&path).expect("fixture block table");
+    if !on {
+        src = src.replace("\"ambient_occlusion\": 2.0", "\"ambient_occlusion\": false");
+    }
+    let table = BlockTable::from_str(&src, &path).expect("block table");
+    let mut warnings = Vec::new();
+    let art = BlockArt::resolve(registry, &table, atlas, &mut warnings);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    art
+}
+
+fn ao_materials_pixels(core: &RendererCore, ao_on: bool) -> Vec<u8> {
+    let registry = fixture_registry();
+    let mut world = World::new(StateId(0));
+    for x in 0..13 {
+        for z in 0..5 {
+            world
+                .set_block(
+                    BlockPos::new(x, 0, z),
+                    registry.find("bread:stone").unwrap(),
+                )
+                .unwrap();
+        }
+    }
+    // Three material strips with a wall above their north edge. The floor's
+    // visible top faces adjacent to the wall receive AO on their north corners.
+    for (x0, x1, name) in [
+        (1, 3, "bread:ao_leaves"),
+        (5, 7, "bread:ao_pbr"),
+        (9, 11, "bread:ao_control"),
+    ] {
+        for x in x0..=x1 {
+            for z in 1..=3 {
+                world
+                    .set_block(BlockPos::new(x, 1, z), registry.find(name).unwrap())
+                    .unwrap();
+            }
+            world
+                .set_block(
+                    BlockPos::new(x, 2, 1),
+                    registry.find("bread:stone").unwrap(),
+                )
+                .unwrap();
+        }
+    }
+    let atlas_image = load_fixture_atlas();
+    let art = fixture_block_art_with_ao(&registry, &atlas_image, ao_on);
+    let (mer_atlas, normal_atlas) = fixture_pbr_atlases(&atlas_image);
+    let mut mesher = SectionMesher::new();
+    mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
+    let updates = mesher.mesh_dirty(&world, &art, None);
+    let mut render_world = RenderWorld::new_with_pbr(
+        core,
+        &atlas_image,
+        Some(&mer_atlas),
+        Some(&normal_atlas),
+        wgpu::Color::BLACK,
+    )
+    .unwrap();
+    let mut lighting = material_lighting();
+    lighting.sky.enabled = false;
+    render_world.set_lighting(core, lighting);
+    render_world.replace_meshes(core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
+    let camera = PerspectiveCamera::look_at(
+        Vec3::new(7.4, 6.2, 10.2),
+        Vec3::new(6.0, 1.4, 2.1),
+        50.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        100.0,
+    )
+    .unwrap();
+    let vp = camera.view_projection();
+    render_world.set_camera(core, vp);
+    render_world
+        .render_to_texture(core, vp, WIDTH, HEIGHT)
+        .unwrap()
+}
+
+#[test]
+fn ao_materials_matches_golden() {
+    let core = headless_core();
+    let pixels = ao_materials_pixels(&core, true);
+    assert_scene_content(&pixels, "AO material paths");
+    compare_or_update_golden("ao_materials_320x180.png", &pixels);
+}
+
+#[test]
+fn ao_applies_to_cutout_and_pbr_without_alpha_change() {
+    let core = headless_core();
+    let on = ao_materials_pixels(&core, true);
+    let off = ao_materials_pixels(&core, false);
+    let luma = |p: &[u8]| 0.2126 * p[0] as f64 + 0.7152 * p[1] as f64 + 0.0722 * p[2] as f64;
+    let mut sum = 0u64;
+    let mut count = 0u64;
+    for (a, b) in on.chunks_exact(4).zip(off.chunks_exact(4)) {
+        if luma(a) <= 8.0 && luma(b) <= 8.0 {
+            continue;
+        }
+        sum += (0..3)
+            .map(|c| (a[c] as i32 - b[c] as i32).unsigned_abs() as u64)
+            .sum::<u64>();
+        count += 3;
+    }
+    let diff = sum as f64 / count.max(1) as f64;
+    assert!(diff > 1.5, "AO must change cutout/PBR geometry ({diff:.2})");
+    // AO only changes colour, so the geometry silhouette is unchanged.
+    let silhouette = |px: &[u8]| px.chunks_exact(4).filter(|p| luma(p) > 8.0).count();
+    assert_eq!(
+        silhouette(&on),
+        silhouette(&off),
+        "AO must not alter coverage"
+    );
+    eprintln!(
+        "AO material paths: mean diff {diff:.2}, silhouette {}",
+        silhouette(&on)
+    );
+}

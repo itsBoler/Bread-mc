@@ -148,19 +148,21 @@ fn apply_fog(color: vec3<f32>, world_pos: vec3<f32>) -> vec3<f32> {
 @fragment
 fn fs_opaque(in: VertexOutput) -> @location(0) vec4<f32> {
     let base = textureSample(t_atlas, s_atlas, in.uv);
-    let color = base.rgb * in.tint.rgb;
+    // tint.rgb = biome tint; tint.a = baked ambient occlusion.
+    let color = base.rgb * in.tint.rgb * in.tint.a;
     return vec4<f32>(apply_fog(color, in.world_pos), base.a);
 }
 
 @fragment
 fn fs_cutout(in: VertexOutput) -> @location(0) vec4<f32> {
-    let sample = textureSample(t_atlas, s_atlas, in.uv) * in.tint;
-    // Cutout threshold for alpha-tested foliage/leaves (Bedrock-like behavior):
-    // fragments below the threshold are discarded entirely (no blending).
-    if (sample.a < 0.5) {
+    let tex = textureSample(t_atlas, s_atlas, in.uv);
+    // Cutout coverage comes from the texture alpha. tint.a is AO, never
+    // transparency, so it must not participate in the discard test.
+    if (tex.a < 0.5) {
         discard;
     }
-    return vec4<f32>(apply_fog(sample.rgb, in.world_pos), sample.a);
+    let color = tex.rgb * in.tint.rgb * in.tint.a;
+    return vec4<f32>(apply_fog(color, in.world_pos), tex.a);
 }
 
 // --- PBR path -------------------------------------------------------------
@@ -255,7 +257,8 @@ fn fs_opaque_pbr(in: VertexOutput) -> @location(0) vec4<f32> {
     let mer = textureSample(t_mer, s_atlas, in.uv);
     let v = normalize(camera.camera_pos.xyz - in.world_pos);
     let n = shading_normal(in, v);
-    return vec4<f32>(apply_fog(shade_pbr(albedo, mer, n, v), in.world_pos), albedo_sample.a);
+    let shaded = shade_pbr(albedo, mer, n, v) * in.tint.a;
+    return vec4<f32>(apply_fog(shaded, in.world_pos), albedo_sample.a);
 }
 
 @fragment
@@ -268,7 +271,8 @@ fn fs_cutout_pbr(in: VertexOutput) -> @location(0) vec4<f32> {
     let mer = textureSample(t_mer, s_atlas, in.uv);
     let v = normalize(camera.camera_pos.xyz - in.world_pos);
     let n = shading_normal(in, v);
-    return vec4<f32>(apply_fog(shade_pbr(albedo, mer, n, v), in.world_pos), 1.0);
+    let shaded = shade_pbr(albedo, mer, n, v) * in.tint.a;
+    return vec4<f32>(apply_fog(shaded, in.world_pos), 1.0);
 }
 "#;
 
@@ -328,6 +332,32 @@ mod tests {
         assert!(source.contains("mer.r"), "metalness comes from R");
         assert!(source.contains("mer.g"), "emissive comes from G");
         assert!(source.contains("mer.b"), "roughness comes from B");
+    }
+
+    #[test]
+    fn tint_alpha_is_ambient_occlusion_not_cutout_alpha() {
+        let source = TEXTURED_WGSL;
+        let opaque = source.find("fn fs_opaque(").unwrap();
+        let cutout = source.find("fn fs_cutout(").unwrap();
+        let pbr_o = source.find("fn fs_opaque_pbr(").unwrap();
+        let pbr_c = source.find("fn fs_cutout_pbr(").unwrap();
+        for (name, start, end) in [
+            ("fs_opaque", opaque, cutout),
+            ("fs_cutout", cutout, pbr_o),
+            ("fs_opaque_pbr", pbr_o, pbr_c),
+        ] {
+            let body = &source[start..end];
+            assert!(body.contains("in.tint.a"), "{name} applies AO");
+        }
+        let cutout_body = &source[cutout..pbr_o];
+        assert!(
+            cutout_body.contains("if (tex.a < 0.5)"),
+            "texture alpha discards"
+        );
+        assert!(
+            !cutout_body.contains("* in.tint;"),
+            "cutout must not multiply coverage by tint alpha"
+        );
     }
 
     #[test]

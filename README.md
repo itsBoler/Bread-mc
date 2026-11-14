@@ -50,7 +50,15 @@ fidelity against the Bedrock reference; not a voxel demo.
   unchanged); documented rejected visual-changing optimizations. 208 workspace tests;
   AVD harness 4/4. **Sky/fog architecture optimization is BLOCKED ON PHYSICAL ARM64
   HARDWARE VALIDATION; ARM64 hardware performance remains NOT VERIFIED.**
-- **Phase 5 — later slices (water, translucent rendering):** not started.
+- **Phase 5 slice 6 — ambient occlusion:** done — official material AO flag/exponent,
+  mesh-time corner AO baked into the existing tint alpha (vertex stays 24 bytes), no new
+  pipelines or per-frame GPU work; opt-in fixture blocks keep all 17 prior goldens
+  pixel-identical; new AO/classic/cutout/PBR goldens and quantitative corner tests.
+  221 workspace tests; AVD harness 4/4. **BREAD AO kernel is INFERRED, not Bedrock
+  parity.**
+  **ARM64 device validation remains NOT VERIFIED.**
+- **Phase 5 — later slices (water, translucency, animated textures, specialized blocks):**
+  not started.
 
 ## Documentation map
 
