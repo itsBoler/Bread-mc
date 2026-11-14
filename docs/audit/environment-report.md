@@ -92,7 +92,15 @@ emulator -list-avds → bread_test
 - Samples-world host render passes all assertions (0/57600 foreign atlas pixels)
 - **arm64 APK: NEVER EXECUTED; device validation NOT VERIFIED**
 
-## 10. Phase 2 verification results (2026-11-14)
+## 10. Phase 4 corrective milestone — block geometry (2026-11-14)
+
+- Full 4-section island rebuild: **2.4 ms release** / 35.5 ms debug; 2,814 faces emitted, 28,060 culled per rebuild
+- APK on AVD (SwiftShader): 14–17 fps, 5 draw calls, 11,256 verts, 5,628 tris; slabs/stairs/wall/fence/plant visible on screen
+- Workspace tests: **128/128** (was 108); clippy `-D warnings` clean (host + arm64); goldens: `world_320x180.png` + `shapes_320x180.png`
+- APK reproducible after the change (arm64 `509beac0…` → rebuilt identical; x86_64 `98ad4ac4…`)
+- **arm64 APK: NEVER EXECUTED; device validation NOT VERIFIED**
+
+## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.
 - Rust 1.100.0 stable. `bread-android` compiles for `aarch64-linux-android` and `x86_64-linux-android`; clippy `-D warnings` clean on both (check-only for arm64, no NDK link needed).
@@ -102,6 +110,6 @@ emulator -list-avds → bread_test
 - **arm64 APK: builds, packages and signature-verifies; it has never been executed.** It cannot install on the x86_64 AVD (`INSTALL_FAILED_NO_MATCHING_ABIS`). Physical ARM64 device validation remains **NOT VERIFIED**.
 - Emulator is RAM-fragile on this host: it died once under build load. Stop builds before launching the emulator, or expect to reboot it.
 
-## 11. Measured emulator facts worth reusing
+## 12. Measured emulator facts worth reusing
 
 From `android-testing/README.md` (measured 2026-11-14): cold boot ≈ 60–70 s; guest RAM ≈ 2475 MB; emulator RSS ≈ 2.6 GB; `run-all.sh` ≈ 2 min end-to-end; 5-test suite ≈ 15–17 s. AVD is recreated on each `setup.sh` (in-guest data wiped). Do not raise AVD RAM above 2560 MB.

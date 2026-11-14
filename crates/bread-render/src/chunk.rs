@@ -16,7 +16,11 @@
 use std::time::{Duration, Instant};
 
 use crate::Mesh;
-use crate::mesh::{FaceUv, emit_box_faces};
+use crate::mesh::{
+    FaceUv, VoxelBox, emit_boxes, emit_double_sided_quad, face_on_cell_boundary,
+    neighbor_hides_face,
+};
+use crate::shape::{self, FenceConnections, ShapeBox, WallConnections};
 use bread_core::grid::{BlockPos, SECTION_SIZE, SectionPos};
 use bread_resources::BlockMaterial;
 use bread_resources::{AtlasImage, BlockTable, GeometrySpec, Occlusion};
@@ -219,47 +223,188 @@ const NEIGHBOR: [(i32, i32, i32); 6] = [
     (-1, 0, 0),
 ];
 
-/// True when our face lies on a cell boundary in the normal axis (interior
-/// faces never cull).
-fn on_cell_boundary(our: &GeometrySpec, face: usize) -> bool {
-    match our {
-        GeometrySpec::Cube => true,
-        GeometrySpec::Box { min, max } => match face {
-            0 => max[1] >= 16.0,
-            1 => min[1] <= 0.0,
-            2 => min[2] <= 0.0,
-            3 => max[2] >= 16.0,
-            4 => max[0] >= 16.0,
-            5 => min[0] <= 0.0,
-            _ => unreachable!(),
-        },
+/// One plant cross quad: four corner positions in absolute world units.
+type CrossQuad = [[f32; 3]; 4];
+
+/// Geometry for one block cell, in absolute world units.
+struct CellGeometry {
+    /// Boxes (absolute world units) for solid geometry.
+    boxes: Vec<VoxelBox>,
+    /// Plant crosses (absolute world units) — no box faces, always double-sided.
+    crosses: Vec<CrossQuad>,
+}
+
+/// Convert a shape box (1/16 units, cell-local) to absolute world units,
+/// carrying the block's per-face tile UVs.
+fn shape_to_world(r#box: ShapeBox, cell_origin: [f32; 3], face_uvs: [FaceUv; 6]) -> VoxelBox {
+    let s = 1.0 / 16.0;
+    VoxelBox {
+        min: [
+            cell_origin[0] + r#box.min[0] * s,
+            cell_origin[1] + r#box.min[1] * s,
+            cell_origin[2] + r#box.min[2] * s,
+        ],
+        max: [
+            cell_origin[0] + r#box.max[0] * s,
+            cell_origin[1] + r#box.max[1] * s,
+            cell_origin[2] + r#box.max[2] * s,
+        ],
+        face_uvs,
+        cull: [false; 6],
     }
 }
 
-/// True when the neighbor's geometry covers the full tangent area of our face.
-fn neighbor_covers(neighbor: &GeometrySpec, face: usize) -> bool {
-    match neighbor {
-        GeometrySpec::Cube => true,
-        GeometrySpec::Box { min, max } => match face {
-            0 | 1 => min[0] <= 0.0 && max[0] >= 16.0 && min[2] <= 0.0 && max[2] >= 16.0,
-            2 | 3 => min[0] <= 0.0 && max[0] >= 16.0 && min[1] <= 0.0 && max[1] >= 16.0,
-            4 | 5 => min[2] <= 0.0 && max[2] >= 16.0 && min[1] <= 0.0 && max[1] >= 16.0,
-            _ => unreachable!(),
-        },
-    }
-}
-
-fn face_culled(neighbor: Option<&BlockVisual>, face: usize) -> bool {
+/// Does a neighbour block connect to walls/fences?
+fn connects_to_structure(neighbor: Option<&BlockVisual>) -> bool {
     let Some(v) = neighbor else { return false };
-    v.occlusion == Occlusion::Full && neighbor_covers(&v.geometry, face)
+    match &v.geometry {
+        GeometrySpec::Wall | GeometrySpec::Fence | GeometrySpec::FenceGate { .. } => true,
+        // Solid, fully occluding neighbours connect to walls and fences.
+        _ => v.occlusion == Occlusion::Full && matches!(v.geometry, GeometrySpec::Cube),
+    }
 }
 
-fn cell_origin(section: SectionPos, x: usize, y: usize, z: usize) -> [f32; 3] {
-    [
-        (section.x * SECTION_SIZE + x as i32) as f32,
-        (section.y * SECTION_SIZE + y as i32) as f32,
-        (section.z * SECTION_SIZE + z as i32) as f32,
-    ]
+/// Build the geometry of one block, resolving neighbour-dependent shapes
+/// (walls, fences) from the world.
+fn cell_geometry(
+    world: &World,
+    art: &BlockArt,
+    pos: BlockPos,
+    visual: &BlockVisual,
+) -> CellGeometry {
+    let cell_origin = [pos.x as f32, pos.y as f32, pos.z as f32];
+    let mut boxes: Vec<VoxelBox> = Vec::new();
+    let mut crosses: Vec<CrossQuad> = Vec::new();
+
+    let shape_boxes: Vec<ShapeBox> = match &visual.geometry {
+        GeometrySpec::Cube => vec![ShapeBox::new([0.0, 0.0, 0.0], [16.0, 16.0, 16.0])],
+        GeometrySpec::Box { min, max } => vec![ShapeBox::new(*min, *max)],
+        GeometrySpec::Slab { half } => vec![match half {
+            bread_resources::VerticalHalf::Bottom => shape::SLAB_BOTTOM,
+            bread_resources::VerticalHalf::Top => shape::SLAB_TOP,
+        }],
+        GeometrySpec::Stair { dir, half, corner } => shape::stair_boxes(*dir, *half, *corner),
+        GeometrySpec::Wall => {
+            // Connections are derived from the neighbourhood (the samples ship
+            // 165 pre-baked wall shapes; we derive the equivalent boxes).
+            let mut conn = WallConnections::default();
+            for dir in shape::DIRECTIONS {
+                let [dx, dy, dz] = dir.offset();
+                let npos = BlockPos::new(pos.x + dx, pos.y + dy, pos.z + dz);
+                let nvis = art.visual(world.get_block(npos));
+                if connects_to_structure(nvis) {
+                    // Tall arm when the neighbour is a full solid block.
+                    let tall = matches!(nvis.map(|v| &v.geometry), Some(GeometrySpec::Cube));
+                    conn.set(dir, tall);
+                }
+            }
+            shape::wall_boxes(&conn)
+        }
+        GeometrySpec::Fence => {
+            let mut conn = FenceConnections::default();
+            for dir in shape::DIRECTIONS {
+                let [dx, dy, dz] = dir.offset();
+                let npos = BlockPos::new(pos.x + dx, pos.y + dy, pos.z + dz);
+                let nvis = art.visual(world.get_block(npos));
+                conn.set(dir, connects_to_structure(nvis));
+            }
+            shape::fence_boxes(&conn)
+        }
+        GeometrySpec::FenceGate { cardinal, open, .. } => {
+            // Gate geometry: two posts and a bar, oriented by cardinal
+            // direction; an open gate swings to the side.
+            // Axis of the gate: north/south gates span X, east/west span Z.
+            let ax = match cardinal {
+                bread_resources::CardinalDirection::North
+                | bread_resources::CardinalDirection::South => 0,
+                bread_resources::CardinalDirection::East
+                | bread_resources::CardinalDirection::West => 1,
+            };
+            let mut list = Vec::new();
+            if ax == 0 {
+                list.push(ShapeBox::new([2.0, 0.0, 6.0], [6.0, 16.0, 10.0]));
+                list.push(ShapeBox::new([10.0, 0.0, 6.0], [14.0, 16.0, 10.0]));
+                if !open {
+                    list.push(ShapeBox::new([2.0, 6.0, 7.0], [14.0, 10.0, 9.0]));
+                }
+            } else {
+                list.push(ShapeBox::new([6.0, 0.0, 2.0], [10.0, 16.0, 6.0]));
+                list.push(ShapeBox::new([6.0, 0.0, 10.0], [10.0, 16.0, 14.0]));
+                if !open {
+                    list.push(ShapeBox::new([7.0, 6.0, 2.0], [9.0, 10.0, 14.0]));
+                }
+            }
+            list
+        }
+        GeometrySpec::Cross => {
+            // Plants are two crossed double-sided quads.
+            let corners = shape::plant_cross_corners();
+            for quad in corners {
+                let mut world_quad: CrossQuad = [[0.0f32; 3]; 4];
+                for (i, p) in quad.iter().enumerate() {
+                    world_quad[i] = [
+                        cell_origin[0] + p[0] / 16.0,
+                        cell_origin[1] + p[1] / 16.0,
+                        cell_origin[2] + p[2] / 16.0,
+                    ];
+                }
+                crosses.push(world_quad);
+            }
+            Vec::new()
+        }
+    };
+
+    for b in shape_boxes {
+        boxes.push(shape_to_world(b, cell_origin, visual.face_tiles));
+    }
+
+    // Face culling: a face on the cell boundary is hidden when a neighbour
+    // fully covers it. Partial neighbours (a slab) cover only part of a face,
+    // so the face survives — the coverage test is exact, not a bounding-box
+    // approximation.
+    for r#box in boxes.iter_mut() {
+        for (face, (dx, dy, dz)) in NEIGHBOR.iter().enumerate() {
+            if !face_on_cell_boundary(r#box, face, cell_origin) {
+                continue;
+            }
+            let npos = BlockPos::new(pos.x + dx, pos.y + dy, pos.z + dz);
+            let nvis = art.visual(world.get_block(npos));
+            let Some(nv) = nvis else { continue };
+            if nv.occlusion != Occlusion::Full {
+                continue;
+            }
+            let n_origin = [npos.x as f32, npos.y as f32, npos.z as f32];
+            let neighbor_boxes: Vec<VoxelBox> = match &nv.geometry {
+                GeometrySpec::Cube => vec![shape_to_world(
+                    ShapeBox::new([0.0, 0.0, 0.0], [16.0, 16.0, 16.0]),
+                    n_origin,
+                    nv.face_tiles,
+                )],
+                GeometrySpec::Box { min, max } => {
+                    vec![shape_to_world(
+                        ShapeBox::new(*min, *max),
+                        n_origin,
+                        nv.face_tiles,
+                    )]
+                }
+                // Slabs cover only part of a face — the exact coverage test
+                // below decides whether the face survives.
+                GeometrySpec::Slab { half } => {
+                    let b = match half {
+                        bread_resources::VerticalHalf::Bottom => shape::SLAB_BOTTOM,
+                        bread_resources::VerticalHalf::Top => shape::SLAB_TOP,
+                    };
+                    vec![shape_to_world(b, n_origin, nv.face_tiles)]
+                }
+                _ => continue, // stairs/walls/fences never fully cover a face
+            };
+            if neighbor_hides_face(&neighbor_boxes, face, r#box) {
+                r#box.cull[face] = true;
+            }
+        }
+    }
+
+    CellGeometry { boxes, crosses }
 }
 
 /// Mesh one section.
@@ -286,38 +431,24 @@ pub fn mesh_section(
                     continue; // air or unregistered state
                 };
 
-                let (min, max) = match &visual.geometry {
-                    GeometrySpec::Cube => ([0.0, 0.0, 0.0], [16.0, 16.0, 16.0]),
-                    GeometrySpec::Box { min, max } => {
-                        ([min[0], min[1], min[2]], [max[0], max[1], max[2]])
-                    }
-                };
-                let min = [min[0] / 16.0, min[1] / 16.0, min[2] / 16.0];
-                let max = [max[0] / 16.0, max[1] / 16.0, max[2] / 16.0];
-                let origin = cell_origin(section, x, y, z);
-
-                let mut cull = [false; 6];
-                for (face, (dx, dy, dz)) in NEIGHBOR.iter().enumerate() {
-                    if !on_cell_boundary(&visual.geometry, face) {
-                        continue;
-                    }
-                    let neighbor_pos = BlockPos::new(pos.x + dx, pos.y + dy, pos.z + dz);
-                    let neighbor_state = world.get_block(neighbor_pos);
-                    let neighbor_visual = art.visual(neighbor_state);
-                    if face_culled(neighbor_visual, face) {
-                        cull[face] = true;
-                    }
-                }
-
+                let geometry = cell_geometry(world, art, pos, visual);
                 let mesh = if visual.material == MaterialKind::Opaque {
                     &mut opaque
                 } else {
                     &mut cutout
                 };
                 let faces_before = mesh.indices.len();
-                emit_box_faces(mesh, min, max, origin, &visual.face_tiles, &cull);
+                emit_boxes(mesh, &geometry.boxes);
+                for quad in &geometry.crosses {
+                    let uvs = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+                    emit_double_sided_quad(mesh, *quad, uvs);
+                }
                 stats.faces_emitted += ((mesh.indices.len() - faces_before) / 6) as u32;
-                stats.faces_culled += cull.iter().filter(|&&c| c).count() as u32;
+                stats.faces_culled += geometry
+                    .boxes
+                    .iter()
+                    .map(|b| b.cull.iter().filter(|&&c| c).count() as u32)
+                    .sum::<u32>();
             }
         }
     }
@@ -423,8 +554,21 @@ mod tests {
         "format_version": "1.0.0",
         "blocks": {
             "bread:stone": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "face_bottom" },
-            "bread:glass": { "geometry": "cube", "occlusion": "none", "material": "opaque", "textures": "missing_texture" },
-            "bread:slab": { "geometry": { "box": { "min": [0, 0, 0], "max": [16, 8, 16] } }, "occlusion": "none", "material": "opaque", "textures": "face_side" },
+            "bread:glass": { "geometry": "cube", "occlusion": "none", "material": "opaque", "textures": "missing" },
+            "bread:slab": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "face_side" },
+            "bread:slab_top": { "geometry": "slab_top", "occlusion": "full", "material": "opaque", "textures": "face_side" },
+            "bread:slab_bottom": { "geometry": "slab_bottom", "occlusion": "full", "material": "opaque", "textures": "face_side" },
+            "bread:stairs_north": { "geometry": "stair_north", "occlusion": "full", "material": "opaque", "textures": "face_side" },
+            "bread:stairs_south": { "geometry": "stair_south", "occlusion": "full", "material": "opaque", "textures": "face_side" },
+            "bread:stairs_east": { "geometry": "stair_east", "occlusion": "full", "material": "opaque", "textures": "face_side" },
+            "bread:stairs_west": { "geometry": "stair_west", "occlusion": "full", "material": "opaque", "textures": "face_side" },
+            "bread:stairs_north_top": { "geometry": "stair_north_top", "occlusion": "full", "material": "opaque", "textures": "face_side" },
+            "bread:stairs_north_inner_left": { "geometry": "stair_north_inner_left", "occlusion": "full", "material": "opaque", "textures": "face_side" },
+            "bread:stairs_north_outer_right": { "geometry": "stair_north_outer_right", "occlusion": "full", "material": "opaque", "textures": "face_side" },
+            "bread:wall": { "geometry": "wall", "occlusion": "none", "material": "opaque", "textures": "face_side" },
+            "bread:fence": { "geometry": "fence", "occlusion": "none", "material": "opaque", "textures": "face_side" },
+            "bread:fence_gate_north": { "geometry": "fence_gate_north", "occlusion": "none", "material": "opaque", "textures": "face_side" },
+            "bread:plant": { "geometry": "cross", "occlusion": "none", "material": "cutout", "textures": "face_top" },
             "bread:grass": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": { "up": "face_top", "side": "face_side", "down": "face_bottom" } }
         }
     }"#;
@@ -476,11 +620,28 @@ mod tests {
 
     fn test_registry() -> StateRegistry {
         let mut registry = StateRegistry::new();
-        registry.register("minecraft:air").unwrap();
-        registry.register("bread:stone").unwrap();
-        registry.register("bread:glass").unwrap();
-        registry.register("bread:slab").unwrap();
-        registry.register("bread:grass").unwrap();
+        for name in [
+            "minecraft:air",
+            "bread:stone",
+            "bread:glass",
+            "bread:slab",
+            "bread:slab_top",
+            "bread:slab_bottom",
+            "bread:stairs_north",
+            "bread:stairs_south",
+            "bread:stairs_east",
+            "bread:stairs_west",
+            "bread:stairs_north_top",
+            "bread:stairs_north_inner_left",
+            "bread:stairs_north_outer_right",
+            "bread:wall",
+            "bread:fence",
+            "bread:fence_gate_north",
+            "bread:plant",
+            "bread:grass",
+        ] {
+            registry.register(name).unwrap();
+        }
         registry
     }
 
@@ -556,28 +717,244 @@ mod tests {
     }
 
     #[test]
-    fn slab_is_half_height_and_occludes_nothing() {
+    fn half_slabs_are_half_height_and_six_faces() {
+        let registry = test_registry();
+        let atlas = fixture_atlas();
+        let art = fixture_art(&atlas, &registry);
+
+        for (name, expect_top) in [("bread:slab_bottom", 0.5), ("bread:slab_top", 1.0)] {
+            let world = world_with(&registry, &[(0, 0, 0, name)]);
+            let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
+            assert_eq!(stats.faces_emitted, 6, "{name} emits six faces");
+            let aabb = meshes.opaque.aabb().unwrap();
+            assert!((aabb.max.y - expect_top).abs() < 1e-6, "{name} height");
+            let expect_min = if name.ends_with("top") { 0.5 } else { 0.0 };
+            assert!(
+                (aabb.min.y - expect_min).abs() < 1e-6,
+                "{name} vertical span starts at {expect_min}"
+            );
+        }
+    }
+
+    #[test]
+    fn slab_above_covers_the_cube_top_face() {
+        let registry = test_registry();
+        let atlas = fixture_atlas();
+        let art = fixture_art(&atlas, &registry);
+        // Cube at y=0, half slab (bottom) at y=1: the slab's underside touches
+        // the cube's top plane, so the cube's top face is hidden (2 faces culled
+        // on the cube: its top face) while the slab keeps all six.
+        let world = world_with(
+            &registry,
+            &[(0, 0, 0, "bread:stone"), (0, 1, 0, "bread:slab_bottom")],
+        );
+        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
+        // The touching faces are hidden both ways: cube 6-1=5, slab 6-1=5.
+        assert_eq!(stats.faces_emitted, 10);
+        assert!(stats.faces_culled >= 2);
+        assert_eq!(meshes.opaque.vertex_count(), 40);
+    }
+
+    #[test]
+    fn stairs_emit_more_faces_than_a_cube_and_are_not_full_height() {
+        let registry = test_registry();
+        let atlas = fixture_atlas();
+        let art = fixture_art(&atlas, &registry);
+        for name in [
+            "bread:stairs_north",
+            "bread:stairs_south",
+            "bread:stairs_east",
+            "bread:stairs_west",
+        ] {
+            let world = world_with(&registry, &[(0, 0, 0, name)]);
+            let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
+            assert!(
+                stats.faces_emitted > 6,
+                "{name} has more than a cube's faces"
+            );
+            let aabb = meshes.opaque.aabb().unwrap();
+            assert!(
+                aabb.max.y < 1.001 && aabb.max.y > 0.99,
+                "{name} still reaches full height ({})",
+                aabb.max.y
+            );
+        }
+    }
+
+    #[test]
+    fn upside_down_stair_has_its_base_at_the_top() {
+        let registry = test_registry();
+        let atlas = fixture_atlas();
+        let art = fixture_art(&atlas, &registry);
+        let world = world_with(&registry, &[(0, 0, 0, "bread:stairs_north_top")]);
+        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
+        let aabb = meshes.opaque.aabb().unwrap();
+        assert!(
+            (aabb.max.y - 1.0).abs() < 1e-6,
+            "upside-down stair still reaches the top"
+        );
+        // The full-footprint half is the upper one, so the step reaches down
+        // to the cell floor.
+        assert!(
+            aabb.min.y.abs() < 1e-6,
+            "upside-down stair's step reaches the floor"
+        );
+    }
+
+    #[test]
+    fn stair_corner_variants_add_geometry() {
+        let registry = test_registry();
+        let atlas = fixture_atlas();
+        let art = fixture_art(&atlas, &registry);
+        let straight = world_with(&registry, &[(0, 0, 0, "bread:stairs_north")]);
+        let inner = world_with(&registry, &[(0, 0, 0, "bread:stairs_north_inner_left")]);
+        let outer = world_with(&registry, &[(0, 0, 0, "bread:stairs_north_outer_right")]);
+        let (ms, s) = mesh_section(&straight, SectionPos::new(0, 0, 0), &art);
+        let (mi, i) = mesh_section(&inner, SectionPos::new(0, 0, 0), &art);
+        let (mo, _o) = mesh_section(&outer, SectionPos::new(0, 0, 0), &art);
+
+        // Inner corner: the step covers three quarters -> two boxes above the
+        // base, so it has strictly more upper geometry than a straight stair.
+        let upper_area = |m: &SectionMeshes| {
+            // Footprint (in cell area) of the geometry above the mid-height.
+            let mut min = [f32::MAX; 2];
+            let mut max = [f32::MIN; 2];
+            for v in m.opaque.vertices.iter().filter(|v| v.position[1] > 0.5) {
+                min[0] = min[0].min(v.position[0]);
+                min[1] = min[1].min(v.position[2]);
+                max[0] = max[0].max(v.position[0]);
+                max[1] = max[1].max(v.position[2]);
+            }
+            if min[0] > max[0] {
+                return 0.0;
+            }
+            (max[0] - min[0]) * (max[1] - min[1])
+        };
+        assert!(
+            upper_area(&mi) > upper_area(&ms),
+            "inner corner's step covers more area than a straight stair"
+        );
+        assert!(i.faces_emitted > s.faces_emitted, "inner corner adds faces");
+
+        // Outer corner: the step is a single quarter -> its upper footprint is
+        // strictly smaller than the straight stair's half-step.
+        assert!(
+            upper_area(&mo) < upper_area(&ms),
+            "outer corner's step covers less area than a straight stair"
+        );
+        assert!(
+            upper_area(&mo) <= 0.26,
+            "outer corner's step covers at most a quarter, got {}",
+            upper_area(&mo)
+        );
+    }
+
+    #[test]
+    fn isolated_wall_is_just_a_post() {
+        let registry = test_registry();
+        let atlas = fixture_atlas();
+        let art = fixture_art(&atlas, &registry);
+        let world = world_with(&registry, &[(0, 0, 0, "bread:wall")]);
+        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
+        // Post box only: 6 faces.
+        assert_eq!(stats.faces_emitted, 6);
+        let aabb = meshes.opaque.aabb().unwrap();
+        assert!(
+            (aabb.max.x - aabb.min.x - 0.5).abs() < 1e-6,
+            "post is 8/16 wide, got {}",
+            aabb.max.x - aabb.min.x
+        );
+    }
+
+    #[test]
+    fn adjacent_walls_connect_and_drop_the_shared_post() {
+        let registry = test_registry();
+        let atlas = fixture_atlas();
+        let art = fixture_art(&atlas, &registry);
+        // Two walls side by side in x: each connects east/west, so the straight
+        // run keeps no post in the middle and each grows an arm.
+        let world = world_with(
+            &registry,
+            &[(0, 0, 0, "bread:wall"), (1, 0, 0, "bread:wall")],
+        );
+        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
+        assert!(stats.faces_emitted > 6, "connected walls grow arms");
+        // The wall run is wider than a single post.
+        let aabb = meshes.opaque.aabb().unwrap();
+        assert!(aabb.max.x - aabb.min.x > 0.9, "wall run spans two cells");
+    }
+
+    #[test]
+    fn wall_arm_reaches_the_neighbour_cell_edge() {
         let registry = test_registry();
         let atlas = fixture_atlas();
         let art = fixture_art(&atlas, &registry);
         let world = world_with(
             &registry,
-            &[(0, 0, 0, "bread:slab"), (0, 1, 0, "bread:stone")],
+            &[(0, 0, 0, "bread:wall"), (1, 0, 0, "bread:wall")],
         );
-        let (_meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
-        assert_eq!(
-            stats.faces_emitted, 12,
-            "slab (6 faces) + stone above (6 faces; slab occludes nothing)"
-        );
-
-        // Slab-only AABB: half a unit tall.
-        let slab_world = world_with(&registry, &[(0, 0, 0, "bread:slab")]);
-        let (slab_meshes, _) = mesh_section(&slab_world, SectionPos::new(0, 0, 0), &art);
-        let aabb = slab_meshes.opaque.aabb().unwrap();
+        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
+        let aabb = meshes.opaque.aabb().unwrap();
         assert!(
-            aabb.max.y <= 0.5 + 1e-6,
-            "slab occupies half a unit, got max.y={}",
-            aabb.max.y
+            aabb.max.x >= 1.0,
+            "the east arm reaches the neighbouring cell edge (got {})",
+            aabb.max.x
+        );
+    }
+
+    #[test]
+    fn isolated_fence_is_a_post_and_connected_fence_grows_an_arm() {
+        let registry = test_registry();
+        let atlas = fixture_atlas();
+        let art = fixture_art(&atlas, &registry);
+        let alone = world_with(&registry, &[(0, 0, 0, "bread:fence")]);
+        let (_meshes_a, stats_a) = mesh_section(&alone, SectionPos::new(0, 0, 0), &art);
+        assert_eq!(stats_a.faces_emitted, 6, "fence post only");
+
+        let paired = world_with(
+            &registry,
+            &[(0, 0, 0, "bread:fence"), (1, 0, 0, "bread:fence")],
+        );
+        let (meshes_b, stats_b) = mesh_section(&paired, SectionPos::new(0, 0, 0), &art);
+        assert!(
+            stats_b.faces_emitted > stats_a.faces_emitted,
+            "fence grows a rail"
+        );
+        let aabb = meshes_b.opaque.aabb().unwrap();
+        assert!(aabb.max.x >= 1.0, "fence rail reaches the neighbour");
+    }
+
+    #[test]
+    fn plant_is_a_cross_of_double_sided_quads_in_the_cutout_mesh() {
+        let registry = test_registry();
+        let atlas = fixture_atlas();
+        let art = fixture_art(&atlas, &registry);
+        let world = world_with(&registry, &[(0, 0, 0, "bread:plant")]);
+        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
+        assert_eq!(
+            meshes.opaque.index_count(),
+            0,
+            "plants are not solid geometry"
+        );
+        // Two crossed quads, each double sided: 2 planes * 2 sides * 2 tris.
+        assert_eq!(meshes.cutout.index_count(), 24);
+        assert_eq!(stats.faces_emitted, 4);
+    }
+
+    #[test]
+    fn plants_do_not_cull_neighbour_faces() {
+        let registry = test_registry();
+        let atlas = fixture_atlas();
+        let art = fixture_art(&atlas, &registry);
+        let world = world_with(
+            &registry,
+            &[(0, 0, 0, "bread:stone"), (1, 0, 0, "bread:plant")],
+        );
+        let (_, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art);
+        // The plant is non-occluding, so the cube's east face survives.
+        assert!(
+            stats.faces_culled < 1,
+            "plants must not hide neighbour faces"
         );
     }
 

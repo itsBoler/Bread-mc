@@ -101,7 +101,41 @@ Exact tests required to verify M1:
 - TGA decode bug fixed (`image::load_from_memory` cannot sniff TGA magic; fallback to explicit TGA decoder). ~200 color textures incl. grass_side had been silently substituted with `missing`.
 - ADR-0004 committed (`docs/decisions/world-rendering.md`). Golden comparison: 1.0000. APK reproducible from scratch. arm64: NOT VERIFIED.
 
-## 8. Beyond Phase 4 (roadmap pointers, not commitments)
+## 8. Phase 4 corrective milestone — block geometry (DONE 2026-11-14)
+
+**STATUS: DONE 2026-11-14.** Scope: the 218 Bedrock voxel shapes are no longer
+ignored; non-full-cube blocks now render as real geometry.
+- **Inspected the format**: `minecraft:voxel_shape` = axis-aligned boxes in 1/16
+  voxel units (218 files: 165 wall variants, 11 generic boxes, plus per-block
+  shapes). Canonical vanilla *state schemas* live in
+  `metadata/vanilladata_modules/mojang-blocks.json`.
+- **Implemented archetypes**: slabs (top/bottom), stairs (4 directions, upright and
+  upside-down, inner/outer corners), walls (post + 4 arms, connections derived
+  from the neighbourhood), fences (post + rails), fence gates (closed/open),
+  plants (cross, alpha-cutout). Wall post/arm/slab/fence-post coordinates are
+  taken from the sample shape files (VERIFIED_OFFICIAL); stairs, fence rails,
+  gates and plants are INFERRED (no sample geometry exists) — labelled in code
+  and in ADR-0005.
+- **Culling correctness**: face hiding now requires *exact* coverage, so half
+  slabs, walls, fences and plants never remove visible neighbour faces.
+- **Geometry vocabulary** in the block table (`"slab_top"`, `"stair_north"`,
+  `"wall"`, `"fence"`, `"cross"`, …); unknown strings are errors, never
+  silent fallbacks.
+- **Fixture world** now contains a slab staircase, a stair run, a 3-block wall
+  run, a 2-block fence run and a plant; new golden
+  `tests/reference/golden/shapes_320x180.png` shows one of every archetype.
+- **Tests**: 128 workspace tests green (was 108): +9 shape/geometry unit tests,
+  +6 archetype meshing tests, +5 culling/coverage tests, +2 fixture-world and
+  golden tests.
+- **Measured**: full 4-section island rebuild 2.4 ms (release) / 35.5 ms (debug);
+  2,814 faces emitted, 28,060 culled per rebuild; APK on AVD 14–17 fps
+  (SwiftShader), 5 draw calls, 11,256 verts.
+- **Known gaps** (ADR-0005 §6): doors, trapdoors, panes, lanterns, beds,
+  bookshelves, candles, chains, coral/kelp and all other vanilla families still
+  render as full cubes; PBR/MER materials, animated frames and biome tinting are
+  Phase 5+.
+
+## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.
 - Phase 4 (world rendering): chunk meshing w/ neighbor culling; frustum culling property tests; samples-derived block set rendering under BREAD_SAMPLES_DIR.
@@ -109,8 +143,7 @@ Exact tests required to verify M1:
 - Phase 6–7: world + simulation; behavioral corpus seeded from Tier-1 block docs; redstone spec pulled from wiki.bedrock.dev + Cloudburst Data cross-check.
 - Phase 8–9: gameplay, then redstone (evidence-bound).
 
-## 9. Explicitly out of scope now
-
+## 10. Explicitly out of scope now
 - Menus/UI/title screens, inventory, gameplay mechanics.
 - Any shipping of Mojang assets in APKs.
 - ARM64 device CI (no device available; documented limitation).

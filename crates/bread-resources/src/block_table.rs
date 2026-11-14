@@ -17,9 +17,12 @@
 //! ```
 //!
 //! Semantics:
-//! - `geometry`: `"cube"`, or `{ "box": { "min": [x,y,z], "max": [x,y,z] } }`
-//!   in 1/16 voxel units (Bedrock's own unit system). Boxes outside [0,16]
-//!   clamp with a diagnostic warning per block.
+//! - `geometry`: `"cube"`, `{ "box": { "min": [x,y,z], "max": [x,y,z] } }`,
+//!   `"slab_bottom"` / `"slab_top"`,
+//!   `"stair_<east|west|south|north>[_inner_left|_inner_right|_outer_left|_outer_right][_top]"`,
+//!   `"wall"`, `"fence"`,
+//!   `"fence_gate_<south|west|north|east>[_open][_in_wall]"`,
+//!   `"cross"` — all in 1/16 voxel units (Bedrock's own unit system).
 //! - `occlusion`: `"full"` = opaque for face culling; `"none"` = never culls.
 //! - `material`: `"opaque"` | `"cutout"` (alpha-discard) | `"translucent"`
 //!   (accepted and validated; rendering it is Phase 5 — using it logs a
@@ -36,12 +39,77 @@ use crate::error::ResourceError;
 use crate::pack::TextureMapping;
 
 /// Geometry descriptor for a block.
+///
+/// Non-cube archetypes marked `BedrockShape` encode shapes derived from the
+/// official vanilla block property schemas in the samples (see
+/// docs/decisions/world-rendering.md §box-coverage). Stair box coordinates
+/// are INFERRED (samples ship no stair geometry) and are marked accordingly.
 #[derive(Clone, Debug, PartialEq)]
 pub enum GeometrySpec {
     /// A full 1×1×1 cube.
     Cube,
     /// An axis-aligned box in 1/16 voxel units (Bedrock's unit system).
     Box { min: [f32; 3], max: [f32; 3] },
+    /// Half slab (`vertical_half` state: bottom or top).
+    Slab { half: VerticalHalf },
+    /// Stair (`weirdo_direction` + `corner` + `upside_down_bit` state).
+    Stair {
+        dir: StairDir,
+        half: VerticalHalf,
+        corner: StairCorner,
+    },
+    /// Wall — arms derive from neighbors at mesh time.
+    Wall,
+    /// Fence — arms derive from neighbors at mesh time.
+    Fence,
+    /// Fence gate — orientation is fixed at placement.
+    FenceGate {
+        cardinal: CardinalDirection,
+        open: bool,
+        in_wall: bool,
+    },
+    /// Plant cross (two diagonal alpha-cutout planes).
+    Cross,
+}
+
+/// Bedrock `vertical_half` state (evidenced in the samples, property type).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VerticalHalf {
+    Bottom,
+    Top,
+}
+
+/// Bedrock `weirdo_direction` mapping (0..3). Evidence class: INFERRED — the
+/// samples do not document the integer↔direction mapping; values here follow
+/// the conventional vanilla mapping (east=0, west=1, south=2, north=3) and
+/// must be validated against a live reference before any parity claim.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StairDir {
+    East = 0,
+    West = 1,
+    South = 2,
+    North = 3,
+}
+
+/// Bedrock `corner` state: `none`, `inner_left`, `inner_right`,
+/// `outer_left`, `outer_right`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StairCorner {
+    None,
+    InnerLeft,
+    InnerRight,
+    OuterLeft,
+    OuterRight,
+}
+
+/// Bedrock `cardinal_direction` ordering as given in the samples
+/// (`south`, `west`, `north`, `east`); used by fence gates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CardinalDirection {
+    South,
+    West,
+    North,
+    East,
 }
 
 /// Face-culling opacity class.
@@ -135,43 +203,7 @@ fn parse_block_def(name: &str, v: &Value, path_hint: &str) -> Result<BlockDef, R
         value: v.to_string(),
     })?;
 
-    let geometry = match obj.get("geometry") {
-        Some(Value::String(s)) if s == "cube" => GeometrySpec::Cube,
-        Some(Value::Object(o)) => {
-            let b = o
-                .get("box")
-                .and_then(Value::as_object)
-                .ok_or(ResourceError::MissingField {
-                    path: path_hint.into(),
-                    field: "geometry.box",
-                })?;
-            let min = read_vec3(b.get("min"), path_hint, name)?;
-            let max = read_vec3(b.get("max"), path_hint, name)?;
-            for i in 0..3 {
-                if min[i] > max[i] {
-                    return Err(ResourceError::InvalidValue {
-                        path: path_hint.into(),
-                        field: format!("{name}.geometry.box"),
-                        value: format!("min {min:?} > max {max:?}"),
-                    });
-                }
-            }
-            GeometrySpec::Box { min, max }
-        }
-        Some(other) => {
-            return Err(ResourceError::InvalidValue {
-                path: path_hint.into(),
-                field: format!("{name}.geometry"),
-                value: other.to_string(),
-            });
-        }
-        None => {
-            return Err(ResourceError::MissingField {
-                path: path_hint.into(),
-                field: "geometry",
-            });
-        }
-    };
+    let geometry = parse_geometry(obj.get("geometry"), name, path_hint)?;
 
     let occlusion = match obj.get("occlusion").and_then(Value::as_str) {
         Some("full") => Occlusion::Full,
@@ -223,6 +255,162 @@ fn parse_block_def(name: &str, v: &Value, path_hint: &str) -> Result<BlockDef, R
         material,
         sound,
         textures,
+    })
+}
+
+fn parse_geometry(
+    v: Option<&Value>,
+    name: &str,
+    path_hint: &str,
+) -> Result<GeometrySpec, ResourceError> {
+    let v = match v {
+        Some(v) => v,
+        None => {
+            return Err(ResourceError::MissingField {
+                path: path_hint.into(),
+                field: "geometry",
+            });
+        }
+    };
+    match v {
+        Value::Object(o) => {
+            let b = o
+                .get("box")
+                .and_then(Value::as_object)
+                .ok_or(ResourceError::MissingField {
+                    path: path_hint.into(),
+                    field: "geometry.box",
+                })?;
+            let min = read_vec3(b.get("min"), path_hint, name)?;
+            let max = read_vec3(b.get("max"), path_hint, name)?;
+            for i in 0..3 {
+                if min[i] > max[i] {
+                    return Err(ResourceError::InvalidValue {
+                        path: path_hint.into(),
+                        field: format!("{name}.geometry.box"),
+                        value: format!("min {min:?} > max {max:?}"),
+                    });
+                }
+            }
+            Ok(GeometrySpec::Box { min, max })
+        }
+        Value::String(s) => parse_geometry_str(s, name, path_hint),
+        other => Err(ResourceError::InvalidValue {
+            path: path_hint.into(),
+            field: format!("{name}.geometry"),
+            value: other.to_string(),
+        }),
+    }
+}
+
+fn parse_geometry_str(s: &str, name: &str, path_hint: &str) -> Result<GeometrySpec, ResourceError> {
+    let invalid = |value: &str| ResourceError::InvalidValue {
+        path: path_hint.into(),
+        field: format!("{name}.geometry"),
+        value: value.to_owned(),
+    };
+    match s {
+        "cube" => return Ok(GeometrySpec::Cube),
+        "slab_bottom" => {
+            return Ok(GeometrySpec::Slab {
+                half: VerticalHalf::Bottom,
+            });
+        }
+        "slab_top" => {
+            return Ok(GeometrySpec::Slab {
+                half: VerticalHalf::Top,
+            });
+        }
+        "wall" => return Ok(GeometrySpec::Wall),
+        "fence" => return Ok(GeometrySpec::Fence),
+        "cross" => return Ok(GeometrySpec::Cross),
+        _ => {}
+    }
+    if let Some(rest) = s.strip_prefix("stair_") {
+        return parse_stair(rest, name, path_hint).map_err(|_| invalid(s));
+    }
+    if let Some(rest) = s.strip_prefix("fence_gate_") {
+        return parse_fence_gate(rest, name, path_hint).map_err(|_| invalid(s));
+    }
+    Err(invalid(s))
+}
+
+fn parse_stair(mut rest: &str, name: &str, path_hint: &str) -> Result<GeometrySpec, ResourceError> {
+    let _ = path_hint;
+    let _ = name;
+    let mut half = VerticalHalf::Bottom;
+    if let Some(r) = rest.strip_suffix("_top") {
+        half = VerticalHalf::Top;
+        rest = r;
+    }
+    let mut corner = StairCorner::None;
+    for (suffix, c) in [
+        ("_inner_left", StairCorner::InnerLeft),
+        ("_inner_right", StairCorner::InnerRight),
+        ("_outer_left", StairCorner::OuterLeft),
+        ("_outer_right", StairCorner::OuterRight),
+    ] {
+        if let Some(r) = rest.strip_suffix(suffix) {
+            corner = c;
+            rest = r;
+            break;
+        }
+    }
+    let dir = match rest {
+        "east" => StairDir::East,
+        "west" => StairDir::West,
+        "south" => StairDir::South,
+        "north" => StairDir::North,
+        _ => {
+            return Err(ResourceError::InvalidValue {
+                path: "stair".into(),
+                field: "stair direction".into(),
+                value: rest.to_owned(),
+            });
+        }
+    };
+    Ok(GeometrySpec::Stair { dir, half, corner })
+}
+
+fn parse_fence_gate(
+    mut rest: &str,
+    name: &str,
+    path_hint: &str,
+) -> Result<GeometrySpec, ResourceError> {
+    let _ = name;
+    let _ = path_hint;
+    let mut open = false;
+    let mut in_wall = false;
+    loop {
+        if let Some(r) = rest.strip_suffix("_in_wall") {
+            in_wall = true;
+            rest = r;
+            continue;
+        }
+        if let Some(r) = rest.strip_suffix("_open") {
+            open = true;
+            rest = r;
+            continue;
+        }
+        break;
+    }
+    let cardinal = match rest {
+        "south" => CardinalDirection::South,
+        "west" => CardinalDirection::West,
+        "north" => CardinalDirection::North,
+        "east" => CardinalDirection::East,
+        _ => {
+            return Err(ResourceError::InvalidValue {
+                path: "fence_gate".into(),
+                field: "fence gate cardinal direction".into(),
+                value: rest.to_owned(),
+            });
+        }
+    };
+    Ok(GeometrySpec::FenceGate {
+        cardinal,
+        open,
+        in_wall,
     })
 }
 

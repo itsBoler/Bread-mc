@@ -19,7 +19,10 @@ pub use atlas::{
     AtlasError, AtlasImage, AtlasOptions, TileLoader, TileRect, build_atlas, build_atlas_with,
     image_bytes_to_rgba8,
 };
-pub use block_table::{BlockDef, BlockMaterial, BlockTable, GeometrySpec, Occlusion};
+pub use block_table::{
+    BlockDef, BlockMaterial, BlockTable, CardinalDirection, GeometrySpec, Occlusion, StairCorner,
+    StairDir, VerticalHalf,
+};
 pub use error::ResourceError;
 pub use pack::{BlockTextureEntry, BlockTextureMap, PackManifest, ResourcePack, TextureMapping};
 pub use texture_atlas::{AtlasEntry, AtlasFrame, TextureAtlas};

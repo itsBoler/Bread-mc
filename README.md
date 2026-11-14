@@ -15,7 +15,11 @@ fidelity against the Bedrock reference; not a voxel demo.
   **ARM64 device validation remains NOT VERIFIED.**
 - **Phase 4 — World rendering:** done — authoritative world → chunk mesher →
   GPU mesh store → frustum-culled draws on the AVD; fixture island renders;
-  samples-world host render passes. **ARM64 device validation remains NOT VERIFIED.**
+  samples-world host render passes.
+- **Phase 4 corrective milestone — block geometry:** done — slabs, stairs, walls,
+  fences, fence gates and plants render as real geometry with correct partial-geometry
+  culling; 128 workspace tests; goldens for the island and a shape showcase.
+  **ARM64 device validation remains NOT VERIFIED.**
 - **Phase 5 — Advanced rendering (lighting, fog, sky, tints):** not started.
 
 ## Documentation map

@@ -65,8 +65,8 @@ impl Game {
             registry,
             art,
             mesher,
-            camera_eye: Vec3::new(26.0, 17.0, 26.5),
-            camera_target: Vec3::new(12.0, 2.6, 12.0),
+            camera_eye: Vec3::new(20.5, 8.5, 18.5),
+            camera_target: Vec3::new(12.0, 5.0, 11.0),
             fov_y_radians: 55.0_f32.to_radians(),
             clear_color: [0.055, 0.075, 0.14, 1.0],
         })

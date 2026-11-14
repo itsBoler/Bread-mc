@@ -63,7 +63,29 @@ Whole-tree extensions: 9,022 JSON · 5,126 PNG · 4,761 FSB · 3,328 TGA · 29 `
 - `metadata/json_schemas/` 1,029 schemas (client/server/packaging) — validator for pack formats.
 - `documentation/*.html` generated fragments: `Lighting`, `Atmospherics`, `Water`, `Color Grading`, `Fogs`, `Texture Sets` are the rendering-critical ones; `Blocks.html`/`Entities.html` for world/entity phases.
 
-## 6. Loader-critical observations (design inputs)
+## 6. Voxel shape formats present in the samples (inspected 2026-11-14)
+
+`behavior_pack/shapes/` — **218** `minecraft:voxel_shape` files:
+`shape.boxes[] = {min:[x,y,z], max:[x,y,z]}` in **1/16 voxel units**, multiple
+boxes per shape allowed (wall files overlap the post and arm boxes on purpose —
+the engine culls the internal faces itself).
+
+| Family | Files | Status in BREAD |
+|---|---|---|
+| `wall_*` (post + 4 arms, low/tall) | 165 | **implemented** — post/arm boxes taken from these files; the 165-variant *state table* is not reproduced (connections are derived from the neighbourhood, ADR-0005 §3) |
+| `box_16xNx16` | 11 | generic box primitive available (`"box"` geometry) |
+| `slab_type_top` | 1 | **implemented** (bottom mirrored) |
+| `fence`, `fence_gate*` | 3 | post **implemented** (from the file); rails/gate bar are INFERRED |
+| `composter_level_*`, `cake_bites_*`, `shelf_*`, `piglin_wall_head_*`, `bell_attachment_*`, `big_dripleaf_*`, `anvil`, `cactus`, `chest_type_single`, `grindstone`, `heavy_core`, `lectern`, `wall_head_facing_*` | 40 | **not implemented** — these blocks render as full cubes (documented gap, ADR-0005 §6) |
+| stairs | **0** | the samples ship no stair geometry; BREAD's stair model is INFERRED |
+
+Canonical vanilla block-state schemas are available in
+`metadata/vanilladata_modules/mojang-blocks.json` (`data_items[].properties`):
+slabs `vertical_half`, stairs `corner`/`upside_down_bit`/`weirdo_direction`,
+walls `wall_connection_type_*`/`wall_post_bit`, fences `connection_*`, fence
+gates `cardinal_direction`/`open_bit`/`in_wall_bit`.
+
+## 7. Loader-critical observations (design inputs)
 
 1. **JSONC is mandatory**: 254 files (UI 169, entities 51, items 11, animations 4, loot_tables 4, render_controllers 3+2, textures/flipbook/terrain/item 3, spawn_rules 4, trading 2, particles 1, animation_controllers 1, `biomes_client.json` 1) require comment stripping before `serde_json`.
 1a. **Tile storage is mostly uniform, but not everywhere** (verified by full scan 2026-11-14): 1,262× 16×16, 33× 32×32, 1× 64×64; **56 non-square entries — all are frame strips**: vertical 16-wide strips of 32×16/48×16/64×16/…/1024×16 (e.g. `fire_0` 16×512 = 32 frames) and **one horizontal strip** (`conduit` 24×12 = 2 frames of 12×12). Two tiles are 16×17 (`end_gateway`, `end_portal`) with a stray row — cropped with warnings. **15 entries are genuinely missing** (the `cake` variants + `hanging_pale_moss`) and are substituted with the pack's `missing` tile + warning. 32-wide strips exist (e.g. `water_flow` 32×1024 = 32 frames of 32×32).
@@ -80,7 +102,7 @@ Whole-tree extensions: 9,022 JSON · 5,126 PNG · 4,761 FSB · 3,328 TGA · 29 `
 9. **Fonts/lang**: not required for engine phases; keep out of loader scope initially.
 10. **FSB/FMOD**: out of scope; record as known-absent audio pipeline.
 
-## 7. Coverage verdict (honest)
+## 8. Coverage verdict (honest)
 
 - **Formats**: RP/BP formats are thoroughly represented for Phases 1–6 needs (blocks, textures, atlases, geometry, fogs, lighting, water, color grading, biomes).
 - **Completeness vs vanilla**: not guaranteed — samples are illustrative. Whether all vanilla blocks/models are here (e.g. specialized geometry for all 1,352 blocks) is **unknown**; expect gaps; loader must diagnose them, and BREAD's vanilla coverage claims must be measured against this inventory, not assumed.

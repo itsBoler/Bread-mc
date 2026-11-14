@@ -22,19 +22,75 @@
             "sound": "grass",
             "textures": { "up": "face_top", "side": "face_side", "down": "face_bottom" }
         },
-        "bread:slab": {
-            "geometry": { "box": { "min": [0, 0, 0], "max": [16, 8, 16] } },
+        "bread:glass": {
+            "geometry": "cube",
+            "occlusion": "none",
+            "material": "opaque",
+            "sound": "glass",
+            "textures": "missing"
+        },
+        "bread:slab_bottom": {
+            "geometry": "slab_bottom",
+            "occlusion": "full",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": "face_side"
+        },
+        "bread:slab_top": {
+            "geometry": "slab_top",
+            "occlusion": "full",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": "face_side"
+        },
+        "bread:stairs_north": {
+            "geometry": "stair_north",
+            "occlusion": "full",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": "face_side"
+        },
+        "bread:stairs_north_inner_left": {
+            "geometry": "stair_north_inner_left",
+            "occlusion": "full",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": "face_side"
+        },
+        "bread:stairs_south": {
+            "geometry": "stair_south",
+            "occlusion": "full",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": "face_side"
+        },
+        "bread:stairs_west": {
+            "geometry": "stair_west",
+            "occlusion": "full",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": "face_side"
+        },
+        "bread:wall": {
+            "geometry": "wall",
             "occlusion": "none",
             "material": "opaque",
             "sound": "stone",
             "textures": "face_side"
         },
-        "bread:glass": {
-            "geometry": "cube",
+        "bread:fence": {
+            "geometry": "fence",
+            "occlusion": "none",
+            "material": "opaque",
+            "sound": "wood",
+            "textures": "face_side"
+        },
+        "bread:plant": {
+            "geometry": "cross",
             "occlusion": "none",
             "material": "cutout",
-            "sound": "glass",
-            "textures": "missing"
+            "sound": "grass",
+            "textures": "face_top"
         }
     }
 }

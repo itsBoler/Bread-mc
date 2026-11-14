@@ -3,6 +3,12 @@
 //! `Mesh` owns no GPU resources; `MeshBuffers` is the explicit ownership unit
 //! created from it with `Mesh::to_gpu`. The two are deliberately distinct so
 //! mutation/generation stays host-side and upload cost is predictable.
+//!
+//! Geometry model: a block is a set of axis-aligned boxes
+//! ([`VoxelBox`]) in **absolute world units** (1 unit = 1 block). Face culling
+//! therefore compares boxes that live in different cells without any
+//! frame-of-reference confusion — a neighbour slab covers only half of a face,
+//! so the face correctly survives.
 
 use crate::frustum::Aabb;
 
@@ -61,6 +67,14 @@ impl Mesh {
             index_count: self.indices.len() as u32,
         }
     }
+
+    /// Reserve capacity for a known-size mesh.
+    pub fn with_capacity(vertices: usize, indices: usize) -> Self {
+        Self {
+            vertices: Vec::with_capacity(vertices),
+            indices: Vec::with_capacity(indices),
+        }
+    }
 }
 
 /// GPU-side mesh buffers. Dropped when the owning scene/renderer is dropped —
@@ -81,7 +95,7 @@ pub struct FaceUv {
 }
 
 impl FaceUv {
-    /// Full-tile UV (0,0,1,1) — used until atlas sampling lands per-face.
+    /// Full-tile UV (0,0,1,1).
     pub const FULL: FaceUv = FaceUv {
         u0: 0.0,
         v0: 0.0,
@@ -90,22 +104,81 @@ impl FaceUv {
     };
 }
 
-/// Per-face tile assignment for a cube: Bedrock-style face groups
-/// (top / sides / bottom) rather than one texture for everything.
-#[derive(Clone, Copy, Debug)]
-pub struct FaceSet {
-    pub top: FaceUv,
-    pub side: FaceUv,
-    pub bottom: FaceUv,
+/// One axis-aligned box of a block's geometry, in absolute world units.
+/// `face_uvs` follows the face order used everywhere here: 0=up, 1=down,
+/// 2=north(-Z), 3=south(+Z), 4=east(+X), 5=west(-X).
+/// `cull[i] == true` skips that face entirely (hidden by a neighbour);
+/// same-block containment culling is always applied during emission.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VoxelBox {
+    pub min: [f32; 3],
+    pub max: [f32; 3],
+    pub face_uvs: [FaceUv; 6],
+    pub cull: [bool; 6],
 }
 
-impl FaceSet {
-    /// Same tile on every face.
-    pub const UNIFORM: FaceSet = FaceSet {
-        top: FaceUv::FULL,
-        side: FaceUv::FULL,
-        bottom: FaceUv::FULL,
-    };
+impl VoxelBox {
+    /// A box spanning the whole cell at `origin` (world units).
+    pub fn full_cell(origin: [f32; 3], face_uvs: [FaceUv; 6]) -> Self {
+        Self {
+            min: origin,
+            max: [origin[0] + 1.0, origin[1] + 1.0, origin[2] + 1.0],
+            face_uvs,
+            cull: [false; 6],
+        }
+    }
+}
+
+/// Face axis / sign / tangent tables.
+const FACE_NORMAL_AXIS: [usize; 6] = [1, 1, 2, 2, 0, 0];
+const FACE_NORMAL_SIGN: [i32; 6] = [1, -1, -1, 1, 1, -1];
+const FACE_TANGENT_AXES: [(usize, usize); 6] = [(0, 2), (0, 2), (0, 1), (0, 1), (2, 1), (2, 1)];
+
+fn face_plane(axis: usize, sign: i32, r#box: &VoxelBox) -> f32 {
+    if sign > 0 {
+        r#box.max[axis]
+    } else {
+        r#box.min[axis]
+    }
+}
+
+/// True when `outer` fully contains face `face` of `inner`: the face plane
+/// lies within `outer`'s span on the face's normal axis and the face's
+/// tangent span lies within `outer`'s tangent span.
+///
+/// Both boxes must be in the same coordinate frame (absolute world units).
+fn box_contains_face(outer: &VoxelBox, face: usize, inner: &VoxelBox) -> bool {
+    let axis = FACE_NORMAL_AXIS[face];
+    let sign = FACE_NORMAL_SIGN[face];
+    let plane = face_plane(axis, sign, inner);
+    if plane < outer.min[axis] - 1e-6 || plane > outer.max[axis] + 1e-6 {
+        return false;
+    }
+    let (t0, t1) = FACE_TANGENT_AXES[face];
+    let (lo0, lo1) = (inner.min[t0], inner.min[t1]);
+    let (hi0, hi1) = (inner.max[t0], inner.max[t1]);
+    outer.min[t0] <= lo0 + 1e-6
+        && outer.min[t1] <= lo1 + 1e-6
+        && outer.max[t0] >= hi0 - 1e-6
+        && outer.max[t1] >= hi1 - 1e-6
+}
+
+/// True when face `face` of `r#box` lies on the block cell's outer boundary
+/// plane in the face's normal direction (only then can a neighbour hide it).
+pub(crate) fn face_on_cell_boundary(r#box: &VoxelBox, face: usize, cell_origin: [f32; 3]) -> bool {
+    let axis = FACE_NORMAL_AXIS[face];
+    let sign = FACE_NORMAL_SIGN[face];
+    if sign > 0 {
+        (r#box.max[axis] - (cell_origin[axis] + 1.0)).abs() < 1e-6
+    } else {
+        (r#box.min[axis] - cell_origin[axis]).abs() < 1e-6
+    }
+}
+
+/// True when any of the neighbour's boxes fully hides face `face` of `me`.
+/// Both must be absolute world coordinates.
+pub(crate) fn neighbor_hides_face(neighbor: &[VoxelBox], face: usize, me: &VoxelBox) -> bool {
+    neighbor.iter().any(|nb| box_contains_face(nb, face, me))
 }
 
 fn quad(mesh: &mut Mesh, corners: [Vertex; 4], normal_hint: [f32; 3]) {
@@ -130,62 +203,86 @@ fn quad(mesh: &mut Mesh, corners: [Vertex; 4], normal_hint: [f32; 3]) {
     }
 }
 
-/// Axis-aligned cube centered on the origin.
-///
-/// Face orientation convention (viewed from OUTSIDE each face):
-/// - texture v=0 (top row) maps to world +Y on side faces; on the top face it
-///   maps to world -Z; on the bottom face it maps to world +Z.
-/// - texture u=0 maps to the viewer's left for that face.
-///
-/// Triangle winding is chosen so the geometric face normal points outward
-/// (matches culling); it is derived numerically, not by hand-waving.
-pub fn cube(size: f32, faces: &FaceSet) -> Mesh {
-    let h = size * 0.5;
-
-    let face_uvs: [FaceUv; 6] = [
-        faces.top,    // up
-        faces.bottom, // down
-        faces.side,   // north
-        faces.side,   // south
-        faces.side,   // east
-        faces.side,   // west
-    ];
-
-    let mut mesh = Mesh::with_capacity(24, 36);
-    emit_box_faces(
-        &mut mesh,
-        [-h, -h, -h],
-        [h, h, h],
-        [0.0, 0.0, 0.0],
-        &face_uvs,
-        &[false; 6],
-    );
-    mesh
+/// Emit all boxes of one block (absolute world units), applying:
+/// - per-face culling flags (set by the mesher from neighbour queries),
+/// - same-block containment culling (a face fully inside another box of the
+///   same block is never visible).
+pub(crate) fn emit_boxes(mesh: &mut Mesh, boxes: &[VoxelBox]) {
+    for (index, r#box) in boxes.iter().enumerate() {
+        for (face, (normal, corners)) in faces_def(r#box).into_iter().enumerate() {
+            if r#box.cull[face] {
+                continue;
+            }
+            if boxes
+                .iter()
+                .enumerate()
+                .any(|(i, other)| i != index && box_contains_face(other, face, r#box))
+            {
+                continue;
+            }
+            let face_uv = r#box.face_uvs[face];
+            let uvs = [
+                [face_uv.u0, face_uv.v0],
+                [face_uv.u1, face_uv.v0],
+                [face_uv.u1, face_uv.v1],
+                [face_uv.u0, face_uv.v1],
+            ];
+            let verts = [
+                Vertex {
+                    position: corners[0],
+                    uv: uvs[0],
+                },
+                Vertex {
+                    position: corners[1],
+                    uv: uvs[1],
+                },
+                Vertex {
+                    position: corners[2],
+                    uv: uvs[2],
+                },
+                Vertex {
+                    position: corners[3],
+                    uv: uvs[3],
+                },
+            ];
+            quad(mesh, verts, normal);
+        }
+    }
 }
 
-/// Emit the six faces of an axis-aligned box into `mesh`, skipping faces
-/// marked in `cull`. `origin` is added to every vertex (world/section origin).
-///
-/// Face order: 0=up(+Y), 1=down(-Y), 2=north(-Z), 3=south(+Z), 4=east(+X), 5=west(-X).
-/// Face UVs `[up, down, north, south, east, west]`.
-/// Winding is resolved numerically per face (outward = normal).
-pub(crate) fn emit_box_faces(
-    mesh: &mut Mesh,
-    min: [f32; 3],
-    max: [f32; 3],
-    origin: [f32; 3],
-    face_uvs: &[FaceUv; 6],
-    cull: &[bool; 6],
-) {
-    let (mn0, mn1, mn2) = (min[0] + origin[0], min[1] + origin[1], min[2] + origin[2]);
-    let (mx0, mx1, mx2) = (max[0] + origin[0], max[1] + origin[1], max[2] + origin[2]);
+/// Emit a double-sided quad (two opposing triangles sets) — used for plant
+/// crosses which are visible from both sides.
+pub(crate) fn emit_double_sided_quad(mesh: &mut Mesh, corners: [[f32; 3]; 4], uvs: [[f32; 2]; 4]) {
+    let verts = [
+        Vertex {
+            position: corners[0],
+            uv: uvs[0],
+        },
+        Vertex {
+            position: corners[1],
+            uv: uvs[1],
+        },
+        Vertex {
+            position: corners[2],
+            uv: uvs[2],
+        },
+        Vertex {
+            position: corners[3],
+            uv: uvs[3],
+        },
+    ];
+    quad(mesh, verts, [0.0, 1.0, 0.0]);
+    // Reverse winding for the back side.
+    let rev = [verts[0], verts[3], verts[2], verts[1]];
+    quad(mesh, rev, [0.0, -1.0, 0.0]);
+}
 
-    // Corner order per face follows the existing cube() convention exactly:
-    // viewed from OUTSIDE, u runs left→right and v runs top→bottom with v=0 up.
-    let faces_def: [(usize, [f32; 3], [[f32; 3]; 4]); 6] = [
+fn faces_def(r#box: &VoxelBox) -> [([f32; 3], [[f32; 3]; 4]); 6] {
+    let (mn0, mn1, mn2) = (r#box.min[0], r#box.min[1], r#box.min[2]);
+    let (mx0, mx1, mx2) = (r#box.max[0], r#box.max[1], r#box.max[2]);
+    [
         // up (+Y): v=0 edge toward -Z, u toward +X
         (
-            0,
             [0.0, 1.0, 0.0],
             [
                 [mn0, mx1, mn2],
@@ -196,7 +293,6 @@ pub(crate) fn emit_box_faces(
         ),
         // down (-Y): v=0 edge toward +Z, u toward +X
         (
-            1,
             [0.0, -1.0, 0.0],
             [
                 [mn0, mn1, mx2],
@@ -207,7 +303,6 @@ pub(crate) fn emit_box_faces(
         ),
         // north (-Z): v=0 up, u=0 at +X edge (viewer faces +Z)
         (
-            2,
             [0.0, 0.0, -1.0],
             [
                 [mx0, mx1, mn2],
@@ -218,7 +313,6 @@ pub(crate) fn emit_box_faces(
         ),
         // south (+Z): v=0 up, u=0 at -X edge (viewer faces -Z)
         (
-            3,
             [0.0, 0.0, 1.0],
             [
                 [mn0, mx1, mx2],
@@ -229,7 +323,6 @@ pub(crate) fn emit_box_faces(
         ),
         // east (+X): v=0 up, u=0 at +Z edge (viewer faces -X)
         (
-            4,
             [1.0, 0.0, 0.0],
             [
                 [mx0, mx1, mx2],
@@ -240,146 +333,139 @@ pub(crate) fn emit_box_faces(
         ),
         // west (-X): v=0 up, u=0 at -Z edge (viewer faces +X)
         (
-            5,
             [-1.0, 0.0, 0.0],
             [
                 [mn0, mx1, mn2],
                 [mn0, mx1, mx2],
-                [mn0, mn1, mx2],
+                [mn0, mn1, mn2],
                 [mn0, mn1, mn2],
             ],
         ),
-    ];
-
-    for (idx, normal, corners) in faces_def {
-        if cull[idx] {
-            continue;
-        }
-        let face_uv = face_uvs[idx];
-        let uvs = [
-            [face_uv.u0, face_uv.v0],
-            [face_uv.u1, face_uv.v0],
-            [face_uv.u1, face_uv.v1],
-            [face_uv.u0, face_uv.v1],
-        ];
-        let verts = [
-            Vertex {
-                position: corners[0],
-                uv: uvs[0],
-            },
-            Vertex {
-                position: corners[1],
-                uv: uvs[1],
-            },
-            Vertex {
-                position: corners[2],
-                uv: uvs[2],
-            },
-            Vertex {
-                position: corners[3],
-                uv: uvs[3],
-            },
-        ];
-        quad(mesh, verts, normal);
-    }
-}
-
-impl Mesh {
-    /// Reserve capacity for a known-size mesh (cube: 24 verts, 36 indices).
-    pub fn with_capacity(vertices: usize, indices: usize) -> Self {
-        Self {
-            vertices: Vec::with_capacity(vertices),
-            indices: Vec::with_capacity(indices),
-        }
-    }
+    ]
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::frustum::Aabb;
     use glam::Vec3;
 
-    const fn rect(r: (f32, f32, f32, f32)) -> FaceUv {
+    fn red_uv() -> FaceUv {
         FaceUv {
-            u0: r.0,
-            v0: r.1,
-            u1: r.2,
-            v1: r.3,
+            u0: 0.0,
+            v0: 0.0,
+            u1: 0.5,
+            v1: 0.5,
         }
     }
 
-    fn test_faces() -> FaceSet {
-        FaceSet {
-            top: rect((0.0, 0.0, 0.25, 0.25)),
-            side: rect((0.25, 0.0, 0.5, 0.25)),
-            bottom: rect((0.5, 0.0, 0.75, 0.25)),
-        }
+    fn unit_box(origin: [f32; 3]) -> VoxelBox {
+        VoxelBox::full_cell(origin, [red_uv(); 6])
     }
 
     #[test]
-    fn cube_has_24_vertices_and_36_indices() {
-        let cube = cube(1.0, &test_faces());
-        assert_eq!(cube.vertex_count(), 24);
-        assert_eq!(cube.index_count(), 36);
-        assert!(cube.indices.iter().all(|&i| (i as usize) < 24));
-    }
-
-    #[test]
-    fn winding_produces_outward_normals() {
-        let cube = cube(1.0, &test_faces());
-        // 6 faces, 2 triangles each; first tri per face at indices 6*f, 6*f+1.
-        // New face order: up, down, north(-Z), south(+Z), east(+X), west(-X).
-        let expected = [
-            [0.0, 1.0, 0.0],
-            [0.0, -1.0, 0.0],
-            [0.0, 0.0, -1.0],
-            [0.0, 0.0, 1.0],
-            [1.0, 0.0, 0.0],
-            [-1.0, 0.0, 0.0],
-        ];
-        for (f, want) in expected.iter().enumerate() {
-            let a = cube.indices[f * 6] as usize;
-            let b = cube.indices[f * 6 + 1] as usize;
-            let c = cube.indices[f * 6 + 2] as usize;
-            let v0 = Vec3::from(cube.vertices[a].position);
-            let v1 = Vec3::from(cube.vertices[b].position);
-            let v2 = Vec3::from(cube.vertices[c].position);
+    fn cube_emits_outward_normals() {
+        let mut mesh = Mesh::new();
+        emit_boxes(&mut mesh, &[unit_box([0.0, 0.0, 0.0])]);
+        assert_eq!(mesh.index_count(), 36);
+        for face in 0..6 {
+            let a = mesh.indices[face * 6] as usize;
+            let b = mesh.indices[face * 6 + 1] as usize;
+            let c = mesh.indices[face * 6 + 2] as usize;
+            let v0 = Vec3::from(mesh.vertices[a].position);
+            let v1 = Vec3::from(mesh.vertices[b].position);
+            let v2 = Vec3::from(mesh.vertices[c].position);
             let n = (v1 - v0).cross(v2 - v0);
+            let want = match face {
+                0 => Vec3::Y,
+                1 => Vec3::NEG_Y,
+                2 => Vec3::NEG_Z,
+                3 => Vec3::Z,
+                4 => Vec3::X,
+                _ => Vec3::NEG_X,
+            };
             assert!(
-                n.dot(Vec3::from(*want)) > 0.0,
-                "face {f}: normal {n:?} not outward"
+                n.dot(want) > 0.0,
+                "face {face}: normal {n:?} not outward toward {want:?}"
             );
         }
     }
 
     #[test]
-    fn uvs_stay_inside_the_tile_rect() {
-        let faces = test_faces();
-        let cube = cube(1.0, &faces);
-        for v in &cube.vertices {
-            let in_bounds = [faces.top, faces.side, faces.bottom]
-                .iter()
-                .any(|r| v.uv[0] >= r.u0 && v.uv[0] <= r.u1 && v.uv[1] >= r.v0 && v.uv[1] <= r.v1);
-            assert!(in_bounds, "uv {:?} escapes all tile rects", v.uv);
-        }
+    fn a_face_covered_by_another_box_of_the_same_block_is_culled() {
+        // A slab-like pair: lower half and upper half sharing the y=0.5 plane.
+        let lower = VoxelBox {
+            min: [0.0, 0.0, 0.0],
+            max: [1.0, 0.5, 1.0],
+            face_uvs: [red_uv(); 6],
+            cull: [false; 6],
+        };
+        let upper = VoxelBox {
+            min: [0.0, 0.5, 0.0],
+            max: [1.0, 1.0, 1.0],
+            face_uvs: [red_uv(); 6],
+            cull: [false; 6],
+        };
+        let mut mesh = Mesh::new();
+        emit_boxes(&mut mesh, &[lower, upper]);
+        // 12 faces minus the 2 faces that are internal to the pair.
+        assert_eq!(mesh.index_count(), 60);
     }
 
     #[test]
-    fn top_face_uses_top_tile() {
-        let faces = test_faces();
-        let cube = cube(1.0, &faces);
-        // Top face is the first 4 vertices (construction order).
-        for v in &cube.vertices[..4] {
-            assert!((v.uv[0] - faces.top.u0).abs() < 1e-6 || (v.uv[0] - faces.top.u1).abs() < 1e-6);
-        }
+    fn neighbour_only_hides_the_face_it_actually_covers() {
+        // Our block at (0,0,0); a slab directly above (touching our top plane)
+        // does hide our top face.
+        let ours = unit_box([0.0, 0.0, 0.0]);
+        let slab_above = VoxelBox {
+            min: [0.0, 1.0, 0.0],
+            max: [1.0, 1.5, 1.0],
+            face_uvs: [red_uv(); 6],
+            cull: [false; 6],
+        };
+        assert!(neighbor_hides_face(&[slab_above], 0, &ours));
+
+        // A neighbour that does not reach our plane (it starts above it) does
+        // not hide the face.
+        let floating = VoxelBox {
+            min: [0.0, 1.5, 0.0],
+            max: [1.0, 2.0, 1.0],
+            face_uvs: [red_uv(); 6],
+            cull: [false; 6],
+        };
+        assert!(!neighbor_hides_face(&[floating], 0, &ours));
+
+        // A neighbour covering only half the face area (in x) does not hide
+        // the whole face either.
+        let half = VoxelBox {
+            min: [0.0, 1.0, 0.0],
+            max: [0.5, 2.0, 1.0],
+            face_uvs: [red_uv(); 6],
+            cull: [false; 6],
+        };
+        assert!(!neighbor_hides_face(&[half], 0, &ours));
     }
 
     #[test]
-    fn cube_aabb_is_symmetric() {
-        let cube = cube(2.0, &FaceSet::UNIFORM);
-        let aabb: Aabb = cube.aabb().unwrap();
-        assert_eq!(aabb.min, Vec3::new(-1.0, -1.0, -1.0));
-        assert_eq!(aabb.max, Vec3::new(1.0, 1.0, 1.0));
+    fn neighbour_below_hides_only_the_facing_face() {
+        let ours = unit_box([0.0, 0.0, 0.0]);
+        let below = unit_box([0.0, -1.0, 0.0]);
+        assert!(neighbor_hides_face(&[below], 1, &ours)); // down face hidden
+        assert!(!neighbor_hides_face(&[below], 0, &ours)); // up face visible
+    }
+
+    #[test]
+    fn cell_boundary_detection_uses_absolute_coordinates() {
+        let b = unit_box([4.0, 8.0, -2.0]);
+        assert!(face_on_cell_boundary(&b, 0, [4.0, 8.0, -2.0])); // up
+        assert!(face_on_cell_boundary(&b, 1, [4.0, 8.0, -2.0])); // down
+        assert!(face_on_cell_boundary(&b, 2, [4.0, 8.0, -2.0])); // north
+        assert!(face_on_cell_boundary(&b, 3, [4.0, 8.0, -2.0])); // south
+        assert!(face_on_cell_boundary(&b, 4, [4.0, 8.0, -2.0])); // east
+        assert!(face_on_cell_boundary(&b, 5, [4.0, 8.0, -2.0])); // west
+    }
+
+    #[test]
+    fn empty_mesh_aabb_is_none() {
+        assert!(Mesh::new().aabb().is_none());
     }
 }

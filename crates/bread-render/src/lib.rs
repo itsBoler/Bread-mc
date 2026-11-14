@@ -18,6 +18,7 @@ pub mod material;
 pub mod mesh;
 pub mod renderer;
 pub mod shader;
+pub mod shape;
 pub mod texture;
 pub mod vertex;
 
