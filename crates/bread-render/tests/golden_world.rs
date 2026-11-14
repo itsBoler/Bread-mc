@@ -20,7 +20,7 @@ use std::path::PathBuf;
 
 use bread_core::grid::{BlockPos, SectionPos};
 use bread_render::{
-    BlockArt, PerspectiveCamera, RenderWorld, RendererCore, SectionMesher, TintResolver,
+    BlockArt, PerspectiveCamera, RenderWorld, RendererCore, SectionMesher, TintResolver, UiOverlay,
     WorldLighting,
 };
 use bread_resources::{
@@ -405,6 +405,93 @@ fn fixture_world_matches_golden() {
     let pixels = render_world(&core, &world, &art, &atlas_image, &sections, &camera);
     assert_scene_content(&pixels, "fixture island");
     compare_or_update_golden("world_320x180.png", &pixels);
+}
+
+/// HUD overlay over the fixture island: crosshair, hotbar and action markers.
+#[test]
+fn hud_overlay_matches_golden() {
+    let core = headless_core();
+    let registry = fixture_registry();
+    let mut world = World::new(StateId(0));
+    build_fixture_world(&mut world, &registry);
+    let atlas_image = load_fixture_atlas();
+    let art = fixture_block_art(&registry, &atlas_image);
+    let sections = [
+        SectionPos::new(0, 0, 0),
+        SectionPos::new(1, 0, 0),
+        SectionPos::new(0, 0, 1),
+        SectionPos::new(1, 0, 1),
+    ];
+    let mut mesher = SectionMesher::new();
+    mesher.mark_all_dirty(sections);
+    let updates = mesher.mesh_dirty(&world, &art, None);
+    let mut render_world = RenderWorld::new(
+        &core,
+        &atlas_image,
+        wgpu::Color {
+            r: 0.055,
+            g: 0.075,
+            b: 0.14,
+            a: 1.0,
+        },
+    )
+    .expect("render world");
+    render_world.replace_meshes(&core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
+
+    let mut ui = UiOverlay::new();
+    ui.rect([0.488, 0.4985], [0.512, 0.5015], [0.95, 0.95, 0.95, 0.85]);
+    ui.rect([0.4985, 0.488], [0.5015, 0.512], [0.95, 0.95, 0.95, 0.85]);
+    for index in 0..9 {
+        let x0 = 0.25 + index as f32 * 0.056;
+        let x1 = x0 + 0.052;
+        if index == 2 {
+            ui.rect(
+                [x0 - 0.003, 0.917],
+                [x1 + 0.003, 0.978],
+                [0.95, 0.78, 0.2, 0.95],
+            );
+        }
+        ui.rect([x0, 0.92], [x1, 0.975], [0.05, 0.05, 0.06, 0.75]);
+        ui.rect(
+            [x0 + 0.008, 0.928],
+            [x1 - 0.008, 0.967],
+            [
+                ((index * 37 + 40) % 200) as f32 / 255.0 + 0.15,
+                ((index * 73 + 80) % 200) as f32 / 255.0 + 0.15,
+                ((index * 109 + 120) % 200) as f32 / 255.0 + 0.15,
+                0.95,
+            ],
+        );
+    }
+    for (i, color) in [
+        [0.25, 0.85, 0.35, 0.85],
+        [0.90, 0.30, 0.25, 0.85],
+        [0.30, 0.70, 0.95, 0.85],
+    ]
+    .iter()
+    .enumerate()
+    {
+        let y = 0.70 + i as f32 * 0.09;
+        ui.rect([0.93, y], [0.98, y + 0.07], *color);
+    }
+    render_world.set_ui(&core, ui);
+
+    let camera = PerspectiveCamera::look_at(
+        Vec3::new(20.5, 8.5, 18.5),
+        Vec3::new(12.0, 5.0, 11.0),
+        52.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        200.0,
+    )
+    .expect("camera");
+    let view_projection = camera.view_projection();
+    render_world.set_camera(&core, view_projection);
+    let pixels = render_world
+        .render_to_texture(&core, view_projection, WIDTH, HEIGHT)
+        .expect("hud renders");
+    assert_scene_content(&pixels, "hud overlay");
+    compare_or_update_golden("hud_320x180.png", &pixels);
 }
 
 /// Shape showcase: one of every implemented archetype, side by side, so the

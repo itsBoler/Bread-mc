@@ -25,7 +25,9 @@ use crate::lighting::WorldLighting;
 use crate::material::MaterialSystem;
 use crate::material_resources::MaterialResources;
 use crate::mesh::{Mesh, MeshBuffers};
+use crate::shader::UI_WGSL;
 use crate::texture::Texture2D;
+use crate::ui::{UiOverlay, vertex_layout as ui_vertex_layout};
 
 /// Depth attachment format, fixed for the whole renderer.
 pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth24Plus;
@@ -364,7 +366,16 @@ pub struct RenderWorld {
     opaque_pbr_pipeline: wgpu::RenderPipeline,
     cutout_pbr_pipeline: wgpu::RenderPipeline,
     sky_pipeline: wgpu::RenderPipeline,
+    ui_pipeline: wgpu::RenderPipeline,
+    ui_overlay: UiOverlay,
+    ui_buffers: Option<UiBuffers>,
     animator: Option<AtlasAnimator>,
+}
+
+struct UiBuffers {
+    vertex: wgpu::Buffer,
+    index: wgpu::Buffer,
+    index_count: u32,
 }
 
 impl RenderWorld {
@@ -441,6 +452,56 @@ impl RenderWorld {
             .pipeline(crate::material::MATERIAL_SKY)
             .expect("sky material is always registered")
             .clone();
+        let ui_shader = core
+            .device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("bread-ui-shader"),
+                source: wgpu::ShaderSource::Wgsl(UI_WGSL.into()),
+            });
+        let ui_layout = core
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("bread-ui-pipeline-layout"),
+                bind_group_layouts: &[],
+                immediate_size: 0,
+            });
+        let ui_pipeline = core
+            .device
+            .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("bread-ui-pipeline"),
+                layout: Some(&ui_layout),
+                vertex: wgpu::VertexState {
+                    module: &ui_shader,
+                    entry_point: Some("vs_ui"),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(ui_vertex_layout())],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &ui_shader,
+                    entry_point: Some("fs_ui"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: core.color_format,
+                        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleList,
+                    cull_mode: None,
+                    ..Default::default()
+                },
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: DEPTH_FORMAT,
+                    depth_write_enabled: Some(false),
+                    depth_compare: Some(wgpu::CompareFunction::Always),
+                    stencil: wgpu::StencilState::default(),
+                    bias: wgpu::DepthBiasState::default(),
+                }),
+                multisample: wgpu::MultisampleState::default(),
+                multiview_mask: None,
+                cache: None,
+            });
         Ok(Self {
             store: MeshStore::new(),
             atlas_texture,
@@ -456,6 +517,9 @@ impl RenderWorld {
             opaque_pbr_pipeline,
             cutout_pbr_pipeline,
             sky_pipeline,
+            ui_pipeline,
+            ui_overlay: UiOverlay::new(),
+            ui_buffers: None,
             animator: None,
         })
     }
@@ -526,6 +590,39 @@ impl RenderWorld {
     /// Drop GPU meshes for sections whose chunks were unloaded.
     pub fn remove_meshes(&mut self, positions: impl IntoIterator<Item = SectionPos>) -> usize {
         self.store.remove_batch(positions)
+    }
+
+    /// Replace the 2D HUD overlay. Unchanged overlays are not re-uploaded.
+    pub fn set_ui(&mut self, core: &RendererCore, overlay: UiOverlay) {
+        if overlay == self.ui_overlay {
+            return;
+        }
+        self.ui_overlay = overlay;
+        let (vertices, indices) = self.ui_overlay.vertices();
+        if vertices.is_empty() {
+            self.ui_buffers = None;
+            return;
+        }
+        use wgpu::util::{BufferInitDescriptor, DeviceExt};
+        let vertex = core.device.create_buffer_init(&BufferInitDescriptor {
+            label: Some("bread-ui-vertices"),
+            contents: bytemuck::cast_slice(&vertices),
+            usage: wgpu::BufferUsages::VERTEX,
+        });
+        let index = core.device.create_buffer_init(&BufferInitDescriptor {
+            label: Some("bread-ui-indices"),
+            contents: bytemuck::cast_slice(&indices),
+            usage: wgpu::BufferUsages::INDEX,
+        });
+        self.ui_buffers = Some(UiBuffers {
+            vertex,
+            index,
+            index_count: indices.len() as u32,
+        });
+    }
+
+    pub fn ui_overlay(&self) -> &UiOverlay {
+        &self.ui_overlay
     }
 
     /// Render the world into a fresh RGBA8 texture (golden tests).
@@ -724,6 +821,16 @@ fn draw_store(
         pass.set_bind_group(1, &world.camera_bind_group, &[]);
         pass.draw(0..3, 0..1);
         stats.draw_calls += 1;
+    }
+
+    // HUD last: depth-independent, alpha-blended over the scene.
+    if let Some(ui) = world.ui_buffers.as_ref() {
+        pass.set_pipeline(&world.ui_pipeline);
+        pass.set_vertex_buffer(0, ui.vertex.slice(..));
+        pass.set_index_buffer(ui.index.slice(..), wgpu::IndexFormat::Uint32);
+        pass.draw_indexed(0..ui.index_count, 0, 0..1);
+        stats.draw_calls += 1;
+        stats.indices += ui.index_count;
     }
 
     // Vertices: count once per section with any visible geometry.

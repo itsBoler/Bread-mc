@@ -17,6 +17,28 @@
 //! texture-set documentation: MER = (metalness, emissive, roughness,
 //! subsurface).
 
+/// Screen-space solid-color overlay (crosshair/hotbar). Top-left origin,
+/// normalized 0..1. No bind groups; depth is ignored.
+pub const UI_WGSL: &str = r#"
+struct VsOut {
+    @builtin(position) position: vec4<f32>,
+    @location(0) color: vec4<f32>,
+};
+
+@vertex
+fn vs_ui(@location(0) position: vec2<f32>, @location(1) color: vec4<f32>) -> VsOut {
+    var out: VsOut;
+    out.position = vec4<f32>(position.x * 2.0 - 1.0, 1.0 - position.y * 2.0, 0.0, 1.0);
+    out.color = color;
+    return out;
+}
+
+@fragment
+fn fs_ui(in: VsOut) -> @location(0) vec4<f32> {
+    return in.color;
+}
+"#;
+
 pub const TEXTURED_WGSL: &str = r#"
 struct Camera {
     view_proj: mat4x4<f32>,
@@ -293,6 +315,24 @@ mod tests {
         )
         .validate(&module)
         .expect("WGSL must validate");
+    }
+
+    #[test]
+    fn ui_wgsl_is_valid_wgsl() {
+        let module = naga::front::wgsl::parse_str(UI_WGSL).expect("UI WGSL must parse");
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .expect("UI WGSL must validate");
+        let names: Vec<_> = module
+            .entry_points
+            .iter()
+            .map(|e| e.name.as_str())
+            .collect();
+        assert!(names.contains(&"vs_ui"));
+        assert!(names.contains(&"fs_ui"));
     }
 
     #[test]

@@ -23,6 +23,7 @@ pub mod renderer;
 pub mod shader;
 pub mod shape;
 pub mod texture;
+pub mod ui;
 pub mod vertex;
 
 mod error;
@@ -43,4 +44,5 @@ pub use renderer::{
     RenderWorld, RendererCore, StoredSection, SurfaceRenderer,
 };
 pub use texture::Texture2D;
+pub use ui::{UiOverlay, UiRect};
 pub use vertex::{Vertex, vertex_buffer_layout};

@@ -421,6 +421,19 @@ impl AndroidRenderer {
         if look != [0.0, 0.0] {
             self.game.apply_touch_look(look);
         }
+        if self.touch.take_break() {
+            if let Some(pos) = self.game.break_target() {
+                tracing::info!(?pos, "block broken");
+            }
+        }
+        if self.touch.take_place() {
+            if let Some(pos) = self.game.place_target() {
+                tracing::info!(?pos, "block placed");
+            }
+        }
+        if let Some(slot) = self.touch.take_slot() {
+            self.game.select_slot(slot);
+        }
         let tick = std::time::Duration::from_millis(50);
         while self.sim_accum >= tick {
             self.sim_accum -= tick;
@@ -449,6 +462,8 @@ impl AndroidRenderer {
         let aspect = w as f32 / h.max(1) as f32;
         let view_projection = self.game.view_projection(aspect);
         self.render_world.set_camera(&self.core, view_projection);
+        self.render_world
+            .set_ui(&self.core, self.game.hud_overlay());
 
         let ok = self.surface.render_frame(
             &self.core,

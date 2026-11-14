@@ -18,6 +18,9 @@ pub struct TouchInput {
     movement: [f32; 2],
     look: [f32; 2],
     jump: bool,
+    pending_break: bool,
+    pending_place: bool,
+    pending_slot: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -43,6 +46,9 @@ impl TouchInput {
             movement: [0.0; 2],
             look: [0.0; 2],
             jump: false,
+            pending_break: false,
+            pending_place: false,
+            pending_slot: None,
         }
     }
 
@@ -68,8 +74,48 @@ impl TouchInput {
         std::mem::take(&mut self.look)
     }
 
+    /// One-shot break action from a button press.
+    pub fn take_break(&mut self) -> bool {
+        std::mem::take(&mut self.pending_break)
+    }
+
+    /// One-shot place action from a button press.
+    pub fn take_place(&mut self) -> bool {
+        std::mem::take(&mut self.pending_place)
+    }
+
+    /// One-shot hotbar slot selection.
+    pub fn take_slot(&mut self) -> Option<usize> {
+        self.pending_slot.take()
+    }
+
     fn jump_zone(&self, x: f32, y: f32) -> bool {
-        x > self.width as f32 * 0.78 && y > self.height as f32 * 0.72
+        x > self.width as f32 * 0.85 && y > self.height as f32 * 0.88
+    }
+
+    fn break_zone(&self, x: f32, y: f32) -> bool {
+        x > self.width as f32 * 0.85
+            && y > self.height as f32 * 0.78
+            && y <= self.height as f32 * 0.87
+    }
+
+    fn place_zone(&self, x: f32, y: f32) -> bool {
+        x > self.width as f32 * 0.85
+            && y > self.height as f32 * 0.68
+            && y <= self.height as f32 * 0.78
+    }
+
+    fn hotbar_slot(&self, x: f32, y: f32) -> Option<usize> {
+        if y < self.height as f32 * 0.92 || y > self.height as f32 * 0.985 {
+            return None;
+        }
+        let start = self.width as f32 * 0.25;
+        let slot = (self.width as f32 * 0.056).max(1.0);
+        let offset = x - start;
+        if offset < 0.0 || offset >= slot * 9.0 {
+            return None;
+        }
+        Some((offset / slot) as usize)
     }
 
     fn move_zone(&self, x: f32) -> bool {
@@ -80,6 +126,12 @@ impl TouchInput {
         if self.jump_zone(x, y) {
             self.jump_pointer = Some(id);
             self.jump = true;
+        } else if self.break_zone(x, y) {
+            self.pending_break = true;
+        } else if self.place_zone(x, y) {
+            self.pending_place = true;
+        } else if let Some(slot) = self.hotbar_slot(x, y) {
+            self.pending_slot = Some(slot);
         } else if self.move_zone(x) {
             self.move_pointer = Some(MoveTouch { id, anchor: [x, y] });
             self.movement = [0.0; 2];
@@ -160,6 +212,21 @@ mod tests {
         assert!(t.jump());
         t.up(3);
         assert!(!t.jump());
+    }
+
+    #[test]
+    fn action_buttons_and_hotbar_are_one_shot() {
+        let mut t = TouchInput::new(1000, 500);
+        t.down(4, 900.0, 410.0); // break marker
+        assert!(t.take_break());
+        assert!(!t.take_break());
+        t.down(5, 900.0, 365.0); // place marker
+        assert!(t.take_place());
+        assert!(!t.take_place());
+        t.down(6, 484.0, 480.0); // fifth hotbar slot
+        assert_eq!(t.take_slot(), Some(4));
+        assert_eq!(t.take_slot(), None);
+        assert!(!t.jump(), "action taps must not jump");
     }
 
     #[test]

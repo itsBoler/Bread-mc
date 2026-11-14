@@ -8,12 +8,17 @@
 pub mod config;
 pub mod engine;
 pub mod game;
+pub mod interaction;
 pub mod player;
 pub mod touch;
 
 mod error;
 pub use engine::Engine;
 pub use error::RuntimeError;
+pub use interaction::{
+    BlockHit, DEFAULT_REACH, HOTBAR_SLOTS, HitFace, Inventory, is_replaceable,
+    player_intersects_block, raycast,
+};
 pub use player::{
     PLAYER_TICK_SECONDS, Player, PlayerConfig, PlayerController, PlayerInput, PlayerTickResult,
     build_collision_table,

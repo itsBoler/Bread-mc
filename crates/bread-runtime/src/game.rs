@@ -11,7 +11,7 @@
 use bread_core::grid::{BlockPos, SectionPos};
 use bread_render::{
     AnimationCatalog, BlockArt, PerspectiveCamera, SectionMesher, SectionMeshes, TintResolver,
-    WorldLighting,
+    UiOverlay, WorldLighting,
 };
 use bread_resources::{
     AtlasImage, BiomePalette, BlockTable, ClientBiome, Climate, ColormapLibrary, FlipbookLibrary,
@@ -19,10 +19,15 @@ use bread_resources::{
 };
 use bread_world::{
     BiomeRegistry, StateId, StateRegistry, World, build_fixture_world, fixture_registry,
+    fixture_state,
 };
 use glam::{Mat4, Vec3};
 
 use crate::error::RuntimeError;
+use crate::interaction::{
+    BlockHit, DEFAULT_REACH, HOTBAR_SLOTS, Inventory, is_replaceable, player_intersects_block,
+    raycast,
+};
 use crate::player::{PlayerConfig, PlayerController, PlayerInput, build_collision_table};
 
 /// Touch look sensitivity (radians per screen pixel). BREAD-defined.
@@ -75,6 +80,10 @@ pub struct Game {
     mesher: SectionMesher,
     /// Authoritative player state + per-state collision table.
     player: PlayerController,
+    /// Hotbar contents/selection (gameplay state, never renderer state).
+    inventory: Inventory,
+    /// BREAD-defined interaction reach (blocks).
+    reach: f64,
     fov_y_radians: f32,
     clear_color: [f64; 4],
 }
@@ -110,6 +119,17 @@ impl Game {
         // Collision lookup is resolved once from the same canonical state
         // table the renderer uses, so physics cannot drift from block data.
         let colliders = build_collision_table(&registry, &table);
+        let inventory = Inventory::with_slots([
+            Some(fixture_state(&registry, "bread:stone")),
+            Some(fixture_state(&registry, "bread:dirt")),
+            Some(fixture_state(&registry, "bread:grass")),
+            Some(fixture_state(&registry, "bread:slab_bottom")),
+            Some(fixture_state(&registry, "bread:stairs_north")),
+            Some(fixture_state(&registry, "bread:fence")),
+            Some(fixture_state(&registry, "bread:wall")),
+            Some(fixture_state(&registry, "bread:glass")),
+            Some(fixture_state(&registry, "bread:leaves")),
+        ]);
 
         // Biome identity lives in the world; colours come from the resource
         // layer and are resolved once (not per vertex).
@@ -210,6 +230,8 @@ impl Game {
                 PLAYER_SPAWN,
                 colliders,
             ),
+            inventory,
+            reach: DEFAULT_REACH,
             fov_y_radians: 55.0_f32.to_radians(),
             clear_color: [0.055, 0.075, 0.14, 1.0],
         })
@@ -244,6 +266,125 @@ impl Game {
         self.player.player()
     }
 
+    pub fn inventory(&self) -> &Inventory {
+        &self.inventory
+    }
+
+    /// Currently targeted block within reach, if any.
+    pub fn target(&self) -> Option<BlockHit> {
+        let player = self.player.player();
+        let eye = player.eye_position(self.player.config());
+        raycast(
+            &self.world,
+            eye,
+            player.forward(),
+            self.reach,
+            self.world.default_state_id(),
+        )
+    }
+
+    /// Break the targeted block. Instant in this slice; hardness timing is
+    /// not implemented. Returns the changed position.
+    pub fn break_target(&mut self) -> Option<BlockPos> {
+        let hit = self.target()?;
+        let air = self.world.default_state_id();
+        if self.world.get_block(hit.block) == air {
+            return None;
+        }
+        if self.world.set_block(hit.block, air).ok()?.is_some() {
+            self.mesher.notify_changed(hit.block);
+            Some(hit.block)
+        } else {
+            None
+        }
+    }
+
+    /// Place the selected hotbar block against the targeted face. Rejects
+    /// occupied cells and cells intersecting the player hitbox.
+    pub fn place_target(&mut self) -> Option<BlockPos> {
+        let Some(hit) = self.target() else {
+            tracing::info!("place skipped: no block target");
+            return None;
+        };
+        let Some(item) = self.inventory.selected_item() else {
+            tracing::info!("place skipped: selected slot is empty");
+            return None;
+        };
+        let air = self.world.default_state_id();
+        if !is_replaceable(&self.world, hit.adjacent, air) {
+            tracing::info!(?hit, "place skipped: adjacent cell is occupied");
+            return None;
+        }
+        let (pmin, pmax) = self.player.player().aabb(self.player.config());
+        if player_intersects_block(pmin, pmax, hit.adjacent) {
+            tracing::info!(?hit, "place skipped: cell intersects player");
+            return None;
+        }
+        if self.world.set_block(hit.adjacent, item).ok()?.is_some() {
+            self.mesher.notify_changed(hit.adjacent);
+            Some(hit.adjacent)
+        } else {
+            tracing::info!(?hit, "place skipped: write had no effect");
+            None
+        }
+    }
+
+    pub fn select_slot(&mut self, index: usize) -> bool {
+        self.inventory.select(index)
+    }
+
+    pub fn select_next_slot(&mut self) -> usize {
+        self.inventory.select_next()
+    }
+
+    /// Minimal HUD: crosshair, nine-slot hotbar and touch-action markers.
+    pub fn hud_overlay(&self) -> UiOverlay {
+        let mut ui = UiOverlay::new();
+        let white = [0.95, 0.95, 0.95, 0.85];
+        ui.rect([0.488, 0.4985], [0.512, 0.5015], white);
+        ui.rect([0.4985, 0.488], [0.5015, 0.512], white);
+
+        let slot_w = 0.052;
+        let gap = 0.004;
+        let y0 = 0.92;
+        let y1 = 0.975;
+        for index in 0..HOTBAR_SLOTS {
+            let x0 = 0.25 + index as f32 * (slot_w + gap);
+            let x1 = x0 + slot_w;
+            if index == self.inventory.selected_index() {
+                ui.rect(
+                    [x0 - 0.003, y0 - 0.003],
+                    [x1 + 0.003, y1 + 0.003],
+                    [0.95, 0.78, 0.2, 0.95],
+                );
+            }
+            ui.rect([x0, y0], [x1, y1], [0.05, 0.05, 0.06, 0.75]);
+            if let Some(state) = self.inventory.slot(index) {
+                let c = slot_color(state);
+                ui.rect(
+                    [x0 + 0.008, y0 + 0.008],
+                    [x1 - 0.008, y1 - 0.008],
+                    [c[0], c[1], c[2], 0.95],
+                );
+            }
+        }
+
+        // Touch-action markers (bottom-right stack): place, break, jump.
+        let sx = 0.93;
+        for (i, color) in [
+            [0.25, 0.85, 0.35, 0.85], // place
+            [0.90, 0.30, 0.25, 0.85], // break
+            [0.30, 0.70, 0.95, 0.85], // jump
+        ]
+        .iter()
+        .enumerate()
+        {
+            let y = 0.70 + i as f32 * 0.09;
+            ui.rect([sx, y], [sx + 0.05, y + 0.07], *color);
+        }
+        ui
+    }
+
     /// Clear color for the fixture view.
     pub fn clear_color(&self) -> [f64; 4] {
         self.clear_color
@@ -273,8 +414,8 @@ impl Game {
             .collect()
     }
 
-    /// Change a single block (no gameplay yet; used by tooling/tests and
-    /// future input handling). Returns whether the write had an effect.
+    /// Change a single block (tooling/tests and future gameplay paths).
+    /// Returns whether the write had an effect.
     pub fn set_block(&mut self, pos: BlockPos, state: StateId) -> Result<bool, RuntimeError> {
         let changed = self.world.set_block(pos, state)?.is_some();
         if changed {
@@ -282,4 +423,14 @@ impl Game {
         }
         Ok(changed)
     }
+}
+
+/// Stable pseudo-item colour for the text-free hotbar.
+fn slot_color(state: StateId) -> [f32; 3] {
+    let id = state.0 as u32;
+    [
+        ((id * 73 + 40) % 200) as f32 / 255.0 + 0.15,
+        ((id * 137 + 80) % 200) as f32 / 255.0 + 0.15,
+        ((id * 199 + 120) % 200) as f32 / 255.0 + 0.15,
+    ]
 }
