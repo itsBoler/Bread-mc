@@ -285,6 +285,16 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - Remaining: chunk lifecycle/persistence, entities, behavior handlers/redstone,
   and specialized block states.
 
+## 8j. Phase 6b/6c — persistence, lifecycle, entities/events (DONE increment, 2026-11-14)
+
+**STATUS: DONE increment** (ADR-0015).
+- Deterministic BREADW01 snapshots including registry/biomes/RLE sections;
+  engine save/restore; corruption/boundary tests.
+- Explicit chunk load/unload/eviction lifecycle; deterministic cleanup.
+- EntityStore and EventQueue infrastructure; 247 tests.
+- Remaining: automatic streaming, entity behavior/persistence, redstone consumers,
+  specialized blocks/gameplay.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

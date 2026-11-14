@@ -13,11 +13,13 @@
 //! these primitives.
 
 pub mod block_update;
+pub mod event;
 pub mod scheduler;
 pub mod update_queue;
 
 mod error;
 pub use block_update::{BlockUpdate, BlockUpdateKind, BlockUpdateQueue};
 pub use error::SimulationError;
+pub use event::{EventQueue, QueuedEvent, SimulationEvent};
 pub use scheduler::{DEFAULT_TICK_RATE_HZ, MAX_TICKS_PER_ADVANCE, TickScheduler};
 pub use update_queue::{UpdateKind, UpdateQueue};

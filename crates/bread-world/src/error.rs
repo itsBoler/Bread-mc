@@ -11,4 +11,8 @@ pub enum WorldError {
     /// Malformed canonical block state name.
     #[error("invalid block state name `{0}`")]
     InvalidStateName(String),
+
+    /// Corrupt or incompatible world snapshot.
+    #[error("invalid world snapshot: {0}")]
+    InvalidSnapshot(String),
 }

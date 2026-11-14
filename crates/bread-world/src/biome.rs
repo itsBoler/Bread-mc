@@ -47,6 +47,18 @@ impl BiomeRegistry {
         self.names.len()
     }
 
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.names.iter().map(String::as_str)
+    }
+
+    pub fn from_names(names: &[String]) -> Self {
+        let mut registry = Self::new();
+        for name in names {
+            registry.register(name.clone());
+        }
+        registry
+    }
+
     pub fn is_empty(&self) -> bool {
         self.names.is_empty()
     }

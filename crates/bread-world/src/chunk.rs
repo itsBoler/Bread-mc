@@ -76,6 +76,24 @@ impl Chunk {
     pub fn section_ys(&self) -> impl Iterator<Item = i32> + '_ {
         self.sections.keys().copied()
     }
+
+    /// Sections in deterministic Y order (persistence).
+    pub(crate) fn section_map(&self) -> &BTreeMap<i32, Section> {
+        &self.sections
+    }
+
+    /// Rebuild a chunk from persisted sections.
+    pub(crate) fn from_sections(
+        pos: ChunkPos,
+        default_state: StateId,
+        sections: BTreeMap<i32, Section>,
+    ) -> Self {
+        Self {
+            pos,
+            default_state,
+            sections,
+        }
+    }
 }
 
 #[cfg(test)]

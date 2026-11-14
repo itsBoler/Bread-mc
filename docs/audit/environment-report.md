@@ -271,6 +271,19 @@ emulator -list-avds → bread_test
 - AVD harness **4/4 PASS (19 s)**; SwiftShader software only.
   **ARM64 hardware: NOT VERIFIED.**
 
+## 10j. Phase 6b/6c — persistence, lifecycle, entities/events (2026-11-14)
+
+- Snapshot round-trip (including negative coords, multiple sections, properties,
+  biomes) is byte-identical; corruption/truncation/RLE bounds fail loudly.
+- Chunk load/unload/eviction and entity/event ordering deterministic.
+- Workspace tests **247/247**; samples-gated **10/10**; 25/25 goldens; Clippy/fmt clean.
+- arm64/x86_64 builds; **40-file** BREAD-only asset audit; clean-room reproducible
+  (arm64 `7d3a9230…`, x86_64 `b7c0c944…`).
+- AVD harness **4/4 PASS (18 s)**; SwiftShader software only.
+  **ARM64 hardware: NOT VERIFIED.**
+- Remaining: automatic streaming, entity behavior/persistence, redstone consumers,
+  specialized blocks/gameplay.
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

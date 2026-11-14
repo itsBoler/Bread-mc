@@ -49,6 +49,10 @@ impl World {
             .unwrap_or(BiomeId(0))
     }
 
+    pub fn default_state_id(&self) -> StateId {
+        self.default_state
+    }
+
     /// Monotonic counter bumped on every effective block change.
     pub fn revision(&self) -> u64 {
         self.revision
@@ -102,6 +106,71 @@ impl World {
     /// Read-only view of a chunk, if present.
     pub fn chunk(&self, pos: ChunkPos) -> Option<&Chunk> {
         self.chunks.get(&pos)
+    }
+
+    /// Load an empty chunk column (idempotent). Unloaded space reads as the
+    /// default state; loading makes the presence explicit for lifecycle policy.
+    pub fn load_chunk(&mut self, pos: ChunkPos) {
+        self.chunks
+            .entry(pos)
+            .or_insert_with(|| Chunk::new(pos, self.default_state));
+    }
+
+    /// Unload a chunk column, dropping its block data. Persist a snapshot
+    /// first if the data must survive (lifecycle policy is explicit).
+    pub fn unload_chunk(&mut self, pos: ChunkPos) -> bool {
+        let removed = self.chunks.remove(&pos).is_some();
+        self.biomes.remove(&pos);
+        if removed {
+            self.revision += 1;
+        }
+        removed
+    }
+
+    pub fn is_chunk_loaded(&self, pos: ChunkPos) -> bool {
+        self.chunks.contains_key(&pos)
+    }
+
+    pub fn loaded_chunks(&self) -> Vec<ChunkPos> {
+        self.chunk_positions()
+    }
+
+    /// Evict chunks outside a square radius (Chebyshev, in chunks). Returns the
+    /// evicted positions in deterministic order. This is the memory-policy
+    /// primitive; callers decide when to snapshot.
+    pub fn retain_chunks_within(&mut self, center: ChunkPos, radius: u32) -> Vec<ChunkPos> {
+        let r = radius as i32;
+        let mut evicted: Vec<ChunkPos> = self
+            .chunks
+            .keys()
+            .copied()
+            .filter(|p| (p.x - center.x).abs() > r || (p.z - center.z).abs() > r)
+            .collect();
+        evicted.sort();
+        for pos in &evicted {
+            self.chunks.remove(pos);
+            self.biomes.remove(pos);
+        }
+        if !evicted.is_empty() {
+            self.revision += 1;
+        }
+        evicted
+    }
+
+    pub(crate) fn chunk_map(&self) -> &HashMap<ChunkPos, Chunk> {
+        &self.chunks
+    }
+
+    pub(crate) fn biome_map(&self) -> &HashMap<ChunkPos, BiomeId> {
+        &self.biomes
+    }
+
+    pub(crate) fn insert_persisted_chunk(&mut self, chunk: Chunk) {
+        self.chunks.insert(chunk.pos, chunk);
+    }
+
+    pub(crate) fn set_persisted_biome(&mut self, pos: ChunkPos, biome: BiomeId) {
+        self.biomes.insert(pos, biome);
     }
 
     /// All chunk columns currently holding storage, in chunk-pos order.

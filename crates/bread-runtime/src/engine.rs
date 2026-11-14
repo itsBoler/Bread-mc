@@ -10,7 +10,7 @@ use bread_core::grid::BlockPos;
 use bread_core::version::build_banner;
 use bread_resources::{ResourcePack, TextureMapping};
 use bread_simulation::{BlockUpdateKind, BlockUpdateQueue, TickScheduler};
-use bread_world::{StateId, World};
+use bread_world::{BiomeRegistry, StateId, World, decode_world, encode_world};
 
 use crate::config::EngineConfig;
 use crate::error::RuntimeError;
@@ -34,6 +34,7 @@ pub struct Engine {
     registry: bread_world::block::StateRegistry,
     default_state: StateId,
     world: World,
+    biomes: BiomeRegistry,
     scheduler: TickScheduler,
     block_updates: BlockUpdateQueue,
     block_updates_processed: u64,
@@ -93,6 +94,7 @@ impl Engine {
             registry,
             default_state,
             world,
+            biomes: BiomeRegistry::new(),
             scheduler,
             block_updates: BlockUpdateQueue::new(),
             block_updates_processed: 0,
@@ -118,6 +120,21 @@ impl Engine {
 
     pub fn default_state(&self) -> StateId {
         self.default_state
+    }
+
+    /// Serialize the authoritative world (registry + biomes included).
+    pub fn save_world(&self) -> Vec<u8> {
+        encode_world(&self.world, &self.registry, &self.biomes)
+    }
+
+    /// Replace the world/registries from a previously saved snapshot.
+    pub fn restore_world(&mut self, bytes: &[u8]) -> Result<(), RuntimeError> {
+        let snap = decode_world(bytes).map_err(RuntimeError::World)?;
+        self.registry = snap.states;
+        self.biomes = snap.biomes;
+        self.world = snap.world;
+        self.default_state = self.world.default_state_id();
+        Ok(())
     }
 
     /// Place a block directly (used by tests/tooling; gameplay enters later).
@@ -224,6 +241,23 @@ mod tests {
             ..EngineConfig::default()
         };
         assert!(Engine::initialize(cfg).is_err());
+    }
+
+    #[test]
+    fn world_snapshot_restores_through_engine() {
+        let mut e = Engine::initialize(EngineConfig::default()).unwrap();
+        let stone = e.registry().find("minecraft:stone").unwrap();
+        e.set_block(BlockPos::new(-7, 3, 9), stone).unwrap();
+        let saved = e.save_world();
+        let mut f = Engine::initialize(EngineConfig::default()).unwrap();
+        f.restore_world(&saved).unwrap();
+        assert_eq!(f.world().get_block(BlockPos::new(-7, 3, 9)), stone);
+        assert_eq!(f.world().revision(), 0, "revision is derived and resets");
+        assert_eq!(
+            f.save_world(),
+            saved,
+            "restored snapshots are deterministic"
+        );
     }
 
     #[test]

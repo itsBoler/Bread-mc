@@ -124,12 +124,12 @@ measurements, limitations, and requirements satisfied.
 | Neighbor queries | DONE | culling/AO/connection | none |
 | Interaction metadata | PARTIAL | hardness/replaceable parsed (BREAD metadata) | interaction/gameplay wiring |
 | Chunk storage | DONE | sparse sections | palette compaction optional |
-| Chunk loading/unloading | MISSING | — | Phase 6 |
+| Chunk loading/unloading | DONE | explicit load/unload/is_loaded/eviction policy, deterministic cleanup | automatic streaming policy |
 | Chunk visibility | DONE | section AABB/frustum | streaming integration |
 | Chunk mesh generation | DONE | SectionMesher | animated textures later |
 | Chunk update scheduling | PARTIAL | dirty sections | lifecycle-driven streaming |
-| Chunk persistence | MISSING | — | Phase 6 |
-| Memory management | PARTIAL | sparse storage, no GPU re-upload | chunk unload/eviction policy |
+| Chunk persistence | DONE | BREADW01 snapshots (registry/biomes/RLE), engine save/restore, corruption tests | runtime save/load UX |
+| Memory management | PARTIAL | sparse storage + explicit eviction | streaming/GPU unload integration |
 | World/render separation | DONE | authoritative `World`, renderer snapshots | none |
 
 ### 2.7 Simulation (PRD §8)
@@ -140,9 +140,9 @@ measurements, limitations, and requirements satisfied.
 | Block update processing | PARTIAL | deterministic block queue integrated with engine; cell+6 neighbours scheduled | behavior handlers/redstone |
 | Scheduled block updates | PARTIAL | UpdateQueue total order | integrate with world/registry |
 | Neighbor update handling | PARTIAL | engine schedules six neighbours deterministically | component-specific reactions |
-| Event queues | PARTIAL | section + block update queues | entity/gameplay events |
-| Entity updates | MISSING | — | Phase 6 |
-| Simulation state management | PARTIAL | world + scheduler separate | integrated simulation state |
+| Event queues | DONE (infrastructure) | deterministic EventQueue + block/section queues | consumers/gameplay events |
+| Entity updates | PARTIAL | deterministic EntityStore infrastructure | behavior/updates/persistence |
+| Simulation state management | PARTIAL | world/scheduler/entities/events stores | integrated tick consumer/redstone |
 | Deterministic testing | DONE | scheduler/queue tests | expand behavioral corpus |
 | Redstone components | MISSING | — | Phase 8 |
 | Signal propagation/ordering | MISSING | Bedrock semantics UNKNOWN | Phase 8 evidence corpus |
@@ -319,3 +319,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `309a2888` | corrective | west-face geometry; 225 tests | PRD §5 block geometry |
 | `55f470b3` | Phase 5 S7 | animated textures; 235 tests; 25 goldens | PRD §5.2/§6/Phase 5 |
 | `46ebcfff` | Phase 6 foundation | canonical states, collision metadata, block update queue; 241 tests | PRD §7.1, §8 |
+| `_P6B_` | Phase 6b/6c | snapshots, lifecycle, entities, events; 247 tests | PRD §7.2/§8 |

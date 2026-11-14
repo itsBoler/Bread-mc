@@ -71,6 +71,10 @@ fidelity against the Bedrock reference; not a voxel demo.
   properties, collision/interaction metadata, deterministic block-update queue wired into
   the headless engine. Chunk lifecycle/persistence/entities and behavior handlers remain.
   241 workspace tests. **ARM64 device validation remains NOT VERIFIED.**
+- **Phase 6b/6c — persistence, lifecycle, entities/events:** done increment — deterministic
+  BREADW01 world snapshots (registry/biomes/RLE), explicit chunk load/unload/eviction,
+  EntityStore and simulation EventQueue infrastructure. 247 tests. Automatic streaming,
+  entity behavior and redstone consumers remain.
 - **Phase 5 — remaining specialized blocks; water/translucency blocked:** specialized
   blocks not started.
 

@@ -104,6 +104,8 @@ Every claim lives in a reference record (`docs/references/<domain>-reference.md`
   animation goldens at two ticks and a static/unchanged golden suite.
 - Phase 6 foundation: canonical state-name/order tests, collision metadata validation,
   block-update queue ordering, and deterministic engine neighbour scheduling/processing.
+- Phase 6b/6c: snapshot round-trip/byte-identical/corruption tests, chunk lifecycle and
+  eviction determinism, entity ordering/lifecycle, event queue ordering.
 - Phase 5 later: specialized blocks; water/translucency blocked; each decision carries
   an evidence class.
 - Phase 6+: behavioral corpus seeded from Tier-1 block docs; world-engine golden saves.

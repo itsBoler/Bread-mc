@@ -72,6 +72,16 @@ impl Section {
         Ok(Some(SectionDelta { old, new: state }))
     }
 
+    /// Raw cell slice in `(y,x,z)` layer-major order (persistence/diagnostics).
+    pub(crate) fn raw_cells(&self) -> &[StateId] {
+        &self.cells
+    }
+
+    /// Rebuild a section from exactly 4096 raw cells.
+    pub(crate) fn from_raw_cells(cells: Vec<StateId>) -> Option<Self> {
+        (cells.len() == bread_core::grid::SECTION_VOLUME).then_some(Self { cells })
+    }
+
     /// Number of distinct states present.
     pub fn unique_count(&self) -> usize {
         let mut seen = std::collections::HashSet::new();

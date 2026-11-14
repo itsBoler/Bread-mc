@@ -10,17 +10,21 @@
 pub mod biome;
 pub mod block;
 pub mod chunk;
+pub mod entity;
 pub mod fixture_world;
 pub mod section;
+pub mod snapshot;
 pub mod world;
 
 mod error;
 pub use biome::{BiomeId, BiomeRegistry};
 pub use block::{BlockStateDef, StateId, StateRegistry};
 pub use chunk::Chunk;
+pub use entity::{Entity, EntityId, EntityStore};
 pub use error::WorldError;
 pub use fixture_world::{
     FIXTURE_BLOCK_NAMES, build_fixture_world, fixture_registry, fixture_state,
 };
 pub use section::{Section, SectionDelta};
+pub use snapshot::{WorldSnapshot, decode_world, encode_world};
 pub use world::World;

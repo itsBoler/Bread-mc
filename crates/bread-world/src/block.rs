@@ -171,6 +171,15 @@ impl StateRegistry {
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.defs.iter().map(|d| d.name.as_str())
     }
+
+    /// Rebuild a registry from canonical names in id order.
+    pub fn from_names(names: &[String]) -> Result<Self, WorldError> {
+        let mut registry = Self::new();
+        for name in names {
+            registry.register(name.clone())?;
+        }
+        Ok(registry)
+    }
 }
 
 #[cfg(test)]
