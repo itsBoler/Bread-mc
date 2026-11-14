@@ -2,7 +2,7 @@
 
 **Created:** 2026-11-14
 **Source of truth:** `docs/PRD.md` (664 lines) and `docs/MASTER_ENGINEERING_DIRECTIVE`
-**Latest accepted baseline:** `74d40a6c` (Phase 8b redstone fixture integration)
+**Latest accepted baseline:** `253a3c4a` (Phase 6e entity persistence)
 **Status legend:** DONE = implemented + validated · PARTIAL = subset implemented ·
 MISSING = absent · BLOCKED = external dependency · UNVERIFIED = implemented but lacks
 required reference/hardware validation.
@@ -22,7 +22,7 @@ measurements, limitations, and requirements satisfied.
 | 3 Rendering foundation | DONE | camera, pipelines, atlas, goldens |
 | 4 World rendering | DONE | chunk meshing/culling, fixture + samples, goldens |
 | 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures + five specialized families done; remaining specialized families and water/transparency open |
-| 6 World & simulation foundations | PARTIAL | block states/collision, lifecycle + deterministic streaming/cold parking, BREADW01 persistence, entity store/event queue, update queue; entity behavior/updates and budgeted/background streaming missing |
+| 6 World & simulation foundations | PARTIAL | block states/collision, streaming/cold parking, BREADW01 v2 world+entity persistence, deterministic entity integration/event queue; entity behavior and budgeted/background streaming missing |
 | 7 Gameplay integration | PARTIAL | first playable loop: controller/physics/touch, raycast break/place, nine-slot hotbar, crosshair/HUD; no break timing/drops, item icons, slot persistence or crafting |
 | 8 Redstone engine | PARTIAL | official schemas, generic power graph/corpus, world-integrated BREAD fixture torch/wire/lamp sync; no vanilla component behavior/timing |
 
@@ -40,7 +40,7 @@ measurements, limitations, and requirements satisfied.
 | 4 | World/chunk management | PARTIAL | sparse world/chunks, revision, deterministic streaming/cold parking, persistence | budgeted/background generation, hardware memory validation |
 | 5 | Player movement/physics | PARTIAL | fixed-tick AABB controller, gravity/jump, collision table from state geometry, touch look/move/jump, first-person camera | Bedrock constants/parity, auto-step/sprint/swim/fly, hardware validation |
 | 6 | Block interaction/inventory | PARTIAL | deterministic raycast, instant break, selected-slot placement, nine-slot hotbar/selection, HUD | break timing/drops, item icons/counts, slot persistence, crafting, placement orientation |
-| 7 | Entity simulation | MISSING | — | Phase 6 entity infrastructure |
+| 7 | Entity simulation | PARTIAL | deterministic store, persistence and fixed-tick kinematic integration | Bedrock behaviors/AI/collision/rendering/spawn rules |
 | 8 | Lighting/environmental rendering | PARTIAL | PBR, AO, sky, fog, goldens | water/translucency blocked; shadows/advanced lighting unspecified |
 | 9 | Accurate Bedrock redstone | PARTIAL | schema catalog + generic power graph + corpus scaffold | vanilla repeater/comparator/observer/piston/torch behavior and reference validation |
 | 10 | Android performance | UNVERIFIED | SwiftShader AVD + host benchmarks only | ARM64 hardware blocked |
@@ -141,8 +141,8 @@ measurements, limitations, and requirements satisfied.
 | Scheduled block updates | PARTIAL | UpdateQueue total order | integrate with world/registry |
 | Neighbor update handling | PARTIAL | engine schedules six neighbours deterministically | component-specific reactions |
 | Event queues | DONE (infrastructure) | deterministic EventQueue + block/section queues | consumers/gameplay events |
-| Entity updates | PARTIAL | deterministic EntityStore infrastructure | behavior/updates/persistence |
-| Simulation state management | PARTIAL | world/scheduler/entities/events stores | integrated tick consumer/redstone |
+| Entity updates | PARTIAL | deterministic store + fixed-tick velocity integration + BREADW01 v2 persistence | behavior/AI/collision/rendering |
+| Simulation state management | PARTIAL | world/scheduler/entities/events stores; world+entities persisted | integrated behavior consumer/redstone tick |
 | Deterministic testing | DONE | scheduler/queue tests | expand behavioral corpus |
 | Redstone components | PARTIAL | official state-schema catalog; generic roles; BREAD fixture torch/wire/lamp world sync | vanilla component states/timings |
 | Signal propagation/ordering | PARTIAL | deterministic graph + world scan/sync: producer faces, strong/weak conductors, wire decay | Bedrock update order/delays UNKNOWN |
@@ -213,7 +213,7 @@ Chunk lifecycle + serialization (6b) — DONE
 Block update/neighbor/event system (6c) — PARTIAL
   ├─ redstone scheduled updates
   ├─ observer/piston interactions
-  └─ entity updates/behavior
+  └─ entity behavior (persistence/integration 6e DONE)
 
 Player controller/touch/collision (7a) — DONE increment
   ├─ first-person camera — DONE increment
@@ -271,6 +271,10 @@ Water/translucency (5-remaining)
   entity store/update if evidence permits; no speculative Bedrock ordering.
 - DoD: deterministic update tests, entity lifecycle tests, throughput benchmark.
 - Status: infrastructure DONE; entity behavior/updates and component reactions open.
+
+**6e — Entity persistence and fixed-tick integration** — DONE increment
+`253a3c4a`. Store restore validation, BREADW01 v2 entity section, engine
+spawn/save/restore/integrate. Bedrock entity behavior/AI remains open.
 
 **6d — Automatic chunk streaming and memory handoff**
 - Deterministic load radius + hysteresis, park/unpark encoded columns, snapshot
@@ -351,3 +355,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `2dc62ddf` | Phase 7b | raycast break/place, nine-slot inventory, HUD overlay, touch actions; 295 tests/29 goldens | PRD §7/§9 |
 | `2154df43` | Phase 8a | official redstone schemas, generic power graph, corpus runner; 306 tests | PRD §8.1 |
 | `74d40a6c` | Phase 8b | fixture torch/wire/lamp circuit, world sync/remesh, redstone golden; 311 tests/30 goldens | PRD §8.1/§8 |
+| `253a3c4a` | Phase 6e | entity persistence in BREADW01 v2, validated restore, fixed-tick integration; 317 tests | PRD §8 |

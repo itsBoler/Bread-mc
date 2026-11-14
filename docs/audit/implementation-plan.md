@@ -372,6 +372,18 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - Still no vanilla redstone component behavior/timing/order; performance and
   ARM64 hardware validation remain open.
 
+## 8q. Phase 6e — entity persistence/integration (DONE increment, 2026-11-14)
+
+**STATUS: DONE increment** (ADR-0022).
+- `EntityStore::integrate` + validated `restore` (unique ids, finite state,
+  next-id allocation).
+- `BREADW01` v2 entity section; v1 decodes; world+entity round-trip is
+  byte-identical.
+- Engine spawn/remove/count accessors, save/restore inclusion and fixed-tick
+  integration.
+- 317 tests; 10/10 samples; 30/30 goldens unchanged.
+- No Bedrock entity behavior/AI/collision/rendering; infrastructure only.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

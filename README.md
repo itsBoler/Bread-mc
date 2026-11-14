@@ -94,6 +94,10 @@ fidelity against the Bedrock reference; not a voxel demo.
   deterministic generic producer/conductor/insulator/wire/consumer power graph, and an
   evidence-tagged behavioral corpus runner. No vanilla component behavior/timings are claimed
   or implemented yet. 306 tests; 29 goldens unchanged.
+- **Phase 6e — entity persistence/integration:** done increment — deterministic entity store,
+  BREADW01 v2 world+entity snapshots with validated restore, and fixed-tick velocity integration
+  in the headless engine. 317 tests; 30 goldens unchanged. Bedrock entity behavior/AI,
+  collision and rendering remain open.
 - **Phase 8b — fixture redstone circuit:** done increment — BREAD-authored torch/wire/lamp
   states and textures, deterministic loaded-section scan/sync, lamp off/on transitions with
   incremental remesh, and a redstone component golden. 311 tests; 30 goldens; 44-file asset

@@ -356,6 +356,17 @@ emulator -list-avds → bread_test
 - BREAD fixture circuit only; vanilla redstone behavior/order is UNKNOWN.
   **ARM64 hardware: NOT VERIFIED.**
 
+## 10q. Phase 6e — entity persistence/integration (2026-11-14)
+
+- **317/317** workspace tests; **10/10** samples-gated; **30/30** goldens
+  unchanged; Clippy/fmt clean.
+- Deterministic integration, id/next-id restore, duplicate/non-finite/empty-kind
+  rejection, world+entity byte-identical round-trip, truncation failures, and
+  engine save/restore + fixed-tick tests.
+- No renderer/APK changes; hashes remain arm64 `b39251d9…`, x86_64 `51b80350…`.
+- Entity infrastructure only; Bedrock behavior/AI remains UNKNOWN. **ARM64
+  hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.
