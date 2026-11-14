@@ -198,97 +198,18 @@ pub fn fence_boxes(connections: &FenceConnections) -> Vec<ShapeBox> {
 
 /// Stair geometry (INFERRED — the samples ship no stair shapes).
 ///
-/// Model: the lower half is a full-footprint slab and the upper half carries
-/// the step:
-/// - straight: the step covers the half of the cell the stair ascends toward,
-/// - inner corner: the step covers three quarters (the ascending half plus the
-///   quarter that joins the second leg),
-/// - outer corner: the step covers a single quarter (the corner piece).
-///
-/// `half = Top` mirrors the shape vertically (upside-down stairs).
-/// **Evidence class: INFERRED** — the Bedrock Samples contain no stair voxel
-/// shapes, so these coordinates follow the standard voxel stair model and must
-/// be validated against a live reference before any parity claim.
+/// Lifted from the shared `bread_resources::stair_boxes` definition so
+/// collision and rendering cannot drift. **Evidence class: INFERRED** — the
+/// Bedrock Samples contain no stair voxel shapes.
 pub fn stair_boxes(
     dir: bread_resources::StairDir,
     half: bread_resources::VerticalHalf,
     corner: bread_resources::StairCorner,
 ) -> Vec<ShapeBox> {
-    use bread_resources::{StairCorner, StairDir, VerticalHalf};
-
-    // Vertical placement: the base slab occupies the opposite half of the step.
-    let (base_y0, base_y1) = match half {
-        VerticalHalf::Bottom => (0.0, 8.0),
-        VerticalHalf::Top => (8.0, 16.0),
-    };
-    let (step_y0, step_y1) = match half {
-        VerticalHalf::Bottom => (8.0, 16.0),
-        VerticalHalf::Top => (0.0, 8.0),
-    };
-
-    let mut boxes = vec![ShapeBox::new([0.0, base_y0, 0.0], [16.0, base_y1, 16.0])];
-
-    // The half of the cell the stair ascends toward.
-    let ascending = match dir {
-        StairDir::North => ShapeBox::new([0.0, 0.0, 0.0], [16.0, 16.0, 8.0]),
-        StairDir::South => ShapeBox::new([0.0, 0.0, 8.0], [16.0, 16.0, 16.0]),
-        StairDir::East => ShapeBox::new([8.0, 0.0, 0.0], [16.0, 16.0, 16.0]),
-        StairDir::West => ShapeBox::new([0.0, 0.0, 0.0], [8.0, 16.0, 16.0]),
-    };
-
-    match corner {
-        StairCorner::None => boxes.push(ShapeBox::new(
-            [ascending.min[0], step_y0, ascending.min[2]],
-            [ascending.max[0], step_y1, ascending.max[2]],
-        )),
-        StairCorner::InnerLeft | StairCorner::InnerRight => {
-            // Three quarters: the ascending half plus the joining quarter.
-            boxes.push(ShapeBox::new(
-                [ascending.min[0], step_y0, ascending.min[2]],
-                [ascending.max[0], step_y1, ascending.max[2]],
-            ));
-            let (qx0, qx1, qz0, qz1) = corner_quarter(dir, corner);
-            boxes.push(ShapeBox::new([qx0, step_y0, qz0], [qx1, step_y1, qz1]));
-        }
-        StairCorner::OuterLeft | StairCorner::OuterRight => {
-            // A single quarter: the corner piece only.
-            let (qx0, qx1, qz0, qz1) = corner_quarter(dir, corner);
-            boxes.push(ShapeBox::new([qx0, step_y0, qz0], [qx1, step_y1, qz1]));
-        }
-    }
-    boxes
-}
-
-/// The quarter contributed by a corner stair, in cell space.
-/// Inner corners add the quarter beside the ascending half; outer corners are
-/// that quarter alone.
-fn corner_quarter(
-    dir: bread_resources::StairDir,
-    corner: bread_resources::StairCorner,
-) -> (f32, f32, f32, f32) {
-    use bread_resources::{StairCorner, StairDir};
-    match (dir, corner) {
-        (_, StairCorner::None) => (0.0, 0.0, 0.0, 0.0),
-        // Inner corner: the quarter beyond the ascending half, on the left
-        // (counter-clockwise) or right of the ascending direction.
-        (StairDir::North, StairCorner::InnerLeft) => (0.0, 8.0, 8.0, 16.0),
-        (StairDir::North, StairCorner::InnerRight) => (8.0, 16.0, 8.0, 16.0),
-        (StairDir::South, StairCorner::InnerLeft) => (0.0, 8.0, 0.0, 8.0),
-        (StairDir::South, StairCorner::InnerRight) => (8.0, 16.0, 0.0, 8.0),
-        (StairDir::East, StairCorner::InnerLeft) => (0.0, 8.0, 0.0, 8.0),
-        (StairDir::East, StairCorner::InnerRight) => (0.0, 8.0, 8.0, 16.0),
-        (StairDir::West, StairCorner::InnerLeft) => (8.0, 16.0, 8.0, 16.0),
-        (StairDir::West, StairCorner::InnerRight) => (8.0, 16.0, 0.0, 8.0),
-        // Outer corner: the corner piece alone.
-        (StairDir::North, StairCorner::OuterLeft) => (0.0, 8.0, 0.0, 8.0),
-        (StairDir::North, StairCorner::OuterRight) => (8.0, 16.0, 0.0, 8.0),
-        (StairDir::South, StairCorner::OuterLeft) => (0.0, 8.0, 8.0, 16.0),
-        (StairDir::South, StairCorner::OuterRight) => (8.0, 16.0, 8.0, 16.0),
-        (StairDir::East, StairCorner::OuterLeft) => (8.0, 16.0, 0.0, 8.0),
-        (StairDir::East, StairCorner::OuterRight) => (8.0, 16.0, 8.0, 16.0),
-        (StairDir::West, StairCorner::OuterLeft) => (0.0, 8.0, 8.0, 16.0),
-        (StairDir::West, StairCorner::OuterRight) => (0.0, 8.0, 0.0, 8.0),
-    }
+    bread_resources::stair_boxes(dir, half, corner)
+        .into_iter()
+        .map(|b| ShapeBox::new(b.min, b.max))
+        .collect()
 }
 
 /// Plant cross: two diagonal double-sided quads. Returned as corner

@@ -7,7 +7,10 @@ scripts/run-tests.sh) over a single UiAutomator2 session.
 
 from __future__ import annotations
 
+import base64
+import io
 import os
+import subprocess
 import time
 from pathlib import Path
 
@@ -15,6 +18,7 @@ import pytest
 from appium import webdriver
 from appium.options.android import UiAutomator2Options
 from appium.webdriver.common.appiumby import AppiumBy
+from PIL import Image
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
@@ -90,14 +94,40 @@ def wait(driver):
 def screenshot(driver):
     """Helper that saves a PNG into reports/screenshots/ and returns its path."""
 
+    def _mean_luma(png: bytes) -> float:
+        im = Image.open(io.BytesIO(png)).convert("RGB")
+        px = getattr(im, "get_flattened_data", im.getdata)()
+        values = [0.2126 * r + 0.7152 * g + 0.0722 * b for r, g, b in px]
+        return sum(values) / max(1, len(values))
+
+    def _adb_screencap() -> bytes:
+        sdk = os.environ.get("ANDROID_HOME", str(Path.home() / "android-sdk"))
+        adb = str(Path(sdk) / "platform-tools" / "adb")
+        return subprocess.run(
+            [adb, "-s", DEVICE_UDID, "exec-out", "screencap", "-p"],
+            capture_output=True,
+            check=True,
+            timeout=60,
+        ).stdout
+
     def _shot(name: str) -> Path:
         stamp = time.strftime("%Y%m%d-%H%M%S")
         safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in name)
         path = SCREENSHOTS_DIR / f"{safe}-{stamp}.png"
-        data = driver.get_screenshot_as_base64()
-        import base64
+        data = base64.b64decode(driver.get_screenshot_as_base64())
 
-        path.write_bytes(base64.b64decode(data))
+        # UiAutomator2 intermittently captures a black frame for the native
+        # Vulkan surface even while frames are presenting. Fall back to a
+        # direct screencap; if that is also black the caller still fails.
+        try:
+            if _mean_luma(data) < 4.0:
+                direct = _adb_screencap()
+                if _mean_luma(direct) > _mean_luma(data):
+                    data = direct
+        except Exception:  # noqa: BLE001 - capture fallback is best-effort
+            pass
+
+        path.write_bytes(data)
         return path
 
     return _shot

@@ -12,6 +12,7 @@ use std::ffi::CString;
 use std::io::Read as _;
 use std::time::Instant;
 
+use android_activity::input::{MotionAction, MotionEvent};
 use android_activity::ndk::asset::AssetManager;
 use android_activity::ndk::native_window::NativeWindow;
 use raw_window_handle::{
@@ -26,6 +27,7 @@ use bread_resources::{
     parse_client_biome, parse_climate, parse_world_lighting,
 };
 use bread_runtime::game::{Game, GameAssets};
+use bread_runtime::{PlayerInput, TouchInput};
 
 /// Owned carrier for the raw handles wgpu needs; owns the `ANativeWindow`
 /// reference clone so the surface may be held arbitrarily long.
@@ -272,6 +274,10 @@ pub struct AndroidRenderer {
     animation_tick: u64,
     animation_accum: std::time::Duration,
     last_animation_frame: Instant,
+    touch: TouchInput,
+    sim_accum: std::time::Duration,
+    last_sim_frame: Instant,
+    sim_tick: u64,
 }
 
 impl AndroidRenderer {
@@ -345,11 +351,39 @@ impl AndroidRenderer {
             animation_tick: 0,
             animation_accum: std::time::Duration::ZERO,
             last_animation_frame: Instant::now(),
+            touch: TouchInput::new(width, height),
+            sim_accum: std::time::Duration::ZERO,
+            last_sim_frame: Instant::now(),
+            sim_tick: 0,
         })
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
         self.surface.resize(&self.core, width, height);
+        self.touch.resize(width, height);
+    }
+
+    /// Feed one Android motion event into the platform-neutral touch layout.
+    pub fn on_motion(&mut self, event: &MotionEvent<'_>) {
+        match event.action() {
+            MotionAction::Down | MotionAction::PointerDown => {
+                let pointer = event.pointer_at_index(event.pointer_index());
+                self.touch
+                    .down(pointer.pointer_id(), pointer.x(), pointer.y());
+            }
+            MotionAction::Move => {
+                for pointer in event.pointers() {
+                    self.touch
+                        .move_pointer(pointer.pointer_id(), pointer.x(), pointer.y());
+                }
+            }
+            MotionAction::Up | MotionAction::PointerUp => {
+                let pointer = event.pointer_at_index(event.pointer_index());
+                self.touch.up(pointer.pointer_id());
+            }
+            MotionAction::Cancel => self.touch.cancel(),
+            _ => {}
+        }
     }
 
     pub fn size(&self) -> (u32, u32) {
@@ -379,6 +413,27 @@ impl AndroidRenderer {
             }
         }
 
+        // Simulation clock: fixed 20 Hz player ticks, independent of FPS.
+        let sim_now = Instant::now();
+        self.sim_accum += sim_now.duration_since(self.last_sim_frame);
+        self.last_sim_frame = sim_now;
+        let look = self.touch.take_look_delta();
+        if look != [0.0, 0.0] {
+            self.game.apply_touch_look(look);
+        }
+        let tick = std::time::Duration::from_millis(50);
+        while self.sim_accum >= tick {
+            self.sim_accum -= tick;
+            let m = self.touch.movement();
+            self.game.tick_player(PlayerInput {
+                forward: m[1],
+                strafe: m[0],
+                jump: self.touch.jump(),
+                ..PlayerInput::default()
+            });
+            self.sim_tick += 1;
+        }
+
         // Re-mesh dirty sections; usually zero work after the first frame.
         let updates = self.game.frame_update();
         if !updates.is_empty() {
@@ -403,6 +458,7 @@ impl AndroidRenderer {
             start,
         );
         if let Some((frame, fps, avg_ms, stats)) = self.diagnostics.one_second_report() {
+            let p = self.game.player();
             tracing::info!(
                 target: "BREAD-frame",
                 frame,
@@ -413,6 +469,13 @@ impl AndroidRenderer {
                 draw_calls = stats.draw_calls,
                 verts = stats.vertices,
                 tris = stats.indices / 3,
+                sim_tick = self.sim_tick,
+                player_x = format_args!("{:.2}", p.position[0]),
+                player_y = format_args!("{:.2}", p.position[1]),
+                player_z = format_args!("{:.2}", p.position[2]),
+                yaw_deg = format_args!("{:.1}", p.yaw.to_degrees()),
+                pitch_deg = format_args!("{:.1}", p.pitch.to_degrees()),
+                on_ground = p.on_ground,
                 "frame report"
             );
         }

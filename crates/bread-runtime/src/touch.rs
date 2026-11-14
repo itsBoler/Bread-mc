@@ -1,0 +1,200 @@
+//! Platform-neutral touch layout for the first playable build.
+//!
+//! Zones (screen fractions):
+//! - left 42%: virtual movement joystick anchored at the first touch;
+//! - right 58%: look drag (pointer delta accumulates until drained);
+//! - bottom-right jump button (x > 78%, y > 72%).
+//!
+//! The layout is BREAD-defined; it is not a Bedrock parity claim. Android maps
+//! its motion events onto these calls; tests exercise the same API headlessly.
+
+/// Touch state for one screen size.
+pub struct TouchInput {
+    width: u32,
+    height: u32,
+    move_pointer: Option<MoveTouch>,
+    look_pointer: Option<LookTouch>,
+    jump_pointer: Option<i32>,
+    movement: [f32; 2],
+    look: [f32; 2],
+    jump: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct MoveTouch {
+    id: i32,
+    anchor: [f32; 2],
+}
+
+#[derive(Clone, Copy, Debug)]
+struct LookTouch {
+    id: i32,
+    last: [f32; 2],
+}
+
+impl TouchInput {
+    pub fn new(width: u32, height: u32) -> Self {
+        Self {
+            width: width.max(1),
+            height: height.max(1),
+            move_pointer: None,
+            look_pointer: None,
+            jump_pointer: None,
+            movement: [0.0; 2],
+            look: [0.0; 2],
+            jump: false,
+        }
+    }
+
+    pub fn resize(&mut self, width: u32, height: u32) {
+        self.width = width.max(1);
+        self.height = height.max(1);
+    }
+
+    pub fn size(&self) -> (u32, u32) {
+        (self.width, self.height)
+    }
+
+    pub fn movement(&self) -> [f32; 2] {
+        self.movement
+    }
+
+    pub fn jump(&self) -> bool {
+        self.jump
+    }
+
+    /// Take accumulated look delta in pixels and reset it.
+    pub fn take_look_delta(&mut self) -> [f32; 2] {
+        std::mem::take(&mut self.look)
+    }
+
+    fn jump_zone(&self, x: f32, y: f32) -> bool {
+        x > self.width as f32 * 0.78 && y > self.height as f32 * 0.72
+    }
+
+    fn move_zone(&self, x: f32) -> bool {
+        x < self.width as f32 * 0.42
+    }
+
+    pub fn down(&mut self, id: i32, x: f32, y: f32) {
+        if self.jump_zone(x, y) {
+            self.jump_pointer = Some(id);
+            self.jump = true;
+        } else if self.move_zone(x) {
+            self.move_pointer = Some(MoveTouch { id, anchor: [x, y] });
+            self.movement = [0.0; 2];
+        } else {
+            self.look_pointer = Some(LookTouch { id, last: [x, y] });
+        }
+    }
+
+    pub fn move_pointer(&mut self, id: i32, x: f32, y: f32) {
+        if let Some(mv) = self.move_pointer.as_mut().filter(|m| m.id == id) {
+            let radius_x = (self.width as f32 * 0.12).max(1.0);
+            let radius_y = (self.height as f32 * 0.12).max(1.0);
+            let mut v = [(x - mv.anchor[0]) / radius_x, (mv.anchor[1] - y) / radius_y];
+            let len = (v[0] * v[0] + v[1] * v[1]).sqrt();
+            if len > 1.0 {
+                v[0] /= len;
+                v[1] /= len;
+            }
+            self.movement = v;
+        }
+        if let Some(look) = self.look_pointer.as_mut().filter(|l| l.id == id) {
+            self.look[0] += x - look.last[0];
+            self.look[1] += y - look.last[1];
+            look.last = [x, y];
+        }
+    }
+
+    pub fn up(&mut self, id: i32) {
+        if self.jump_pointer == Some(id) {
+            self.jump_pointer = None;
+            self.jump = false;
+        }
+        if self.move_pointer.is_some_and(|m| m.id == id) {
+            self.move_pointer = None;
+            self.movement = [0.0; 2];
+        }
+        if self.look_pointer.is_some_and(|l| l.id == id) {
+            self.look_pointer = None;
+        }
+    }
+
+    pub fn cancel(&mut self) {
+        *self = Self::new(self.width, self.height);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn left_zone_drives_movement_joystick() {
+        let mut t = TouchInput::new(1000, 500);
+        t.down(1, 100.0, 400.0);
+        t.move_pointer(1, 100.0, 340.0);
+        let m = t.movement();
+        assert!(m[0].abs() < 1e-6, "vertical drag has no strafe");
+        assert!((m[1] - 1.0).abs() < 1e-6, "upward drag moves forward");
+        assert!(!t.jump());
+    }
+
+    #[test]
+    fn right_zone_accumulates_look_until_drained() {
+        let mut t = TouchInput::new(1000, 500);
+        t.down(2, 700.0, 250.0);
+        t.move_pointer(2, 730.0, 270.0);
+        t.move_pointer(2, 740.0, 280.0);
+        let delta = t.take_look_delta();
+        assert!((delta[0] - 40.0).abs() < 1e-6);
+        assert!((delta[1] - 30.0).abs() < 1e-6);
+        assert_eq!(t.take_look_delta(), [0.0, 0.0]);
+    }
+
+    #[test]
+    fn jump_button_press_and_release() {
+        let mut t = TouchInput::new(1000, 500);
+        t.down(3, 900.0, 450.0);
+        assert!(t.jump());
+        t.up(3);
+        assert!(!t.jump());
+    }
+
+    #[test]
+    fn multi_touch_moves_and_looks_together() {
+        let mut t = TouchInput::new(1000, 500);
+        t.down(1, 100.0, 400.0);
+        t.down(2, 700.0, 200.0);
+        t.move_pointer(1, 100.0, 340.0);
+        t.move_pointer(2, 720.0, 210.0);
+        assert!((t.movement()[1] - 1.0).abs() < 1e-6);
+        assert_eq!(t.take_look_delta(), [20.0, 10.0]);
+        assert!(!t.jump());
+    }
+
+    #[test]
+    fn releasing_a_pointer_clears_only_that_role() {
+        let mut t = TouchInput::new(1000, 500);
+        t.down(1, 100.0, 400.0);
+        t.down(2, 700.0, 200.0);
+        t.move_pointer(1, 50.0, 400.0);
+        assert!(t.movement()[0] < 0.0);
+        t.up(1);
+        assert_eq!(t.movement(), [0.0, 0.0]);
+        t.move_pointer(2, 750.0, 200.0);
+        assert_eq!(t.take_look_delta(), [50.0, 0.0]);
+    }
+
+    #[test]
+    fn cancel_clears_all_state() {
+        let mut t = TouchInput::new(1000, 500);
+        t.down(1, 100.0, 400.0);
+        t.down(3, 900.0, 450.0);
+        t.cancel();
+        assert_eq!(t.movement(), [0.0, 0.0]);
+        assert!(!t.jump());
+        assert_eq!(t.take_look_delta(), [0.0, 0.0]);
+    }
+}

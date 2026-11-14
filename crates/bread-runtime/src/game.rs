@@ -23,6 +23,13 @@ use bread_world::{
 use glam::{Mat4, Vec3};
 
 use crate::error::RuntimeError;
+use crate::player::{PlayerConfig, PlayerController, PlayerInput, build_collision_table};
+
+/// Touch look sensitivity (radians per screen pixel). BREAD-defined.
+const TOUCH_LOOK_SENSITIVITY: f32 = 0.0035;
+
+/// Spawn on the fixture island facing the shape showcase.
+const PLAYER_SPAWN: [f64; 3] = [18.5, 5.0, 24.5];
 
 /// Everything the engine needs to build a frame: the block table, the packed
 /// atlas, the biome definition and its colour maps.
@@ -66,8 +73,8 @@ pub struct Game {
     pub normal_atlas: AtlasImage,
     art: BlockArt,
     mesher: SectionMesher,
-    camera_eye: Vec3,
-    camera_target: Vec3,
+    /// Authoritative player state + per-state collision table.
+    player: PlayerController,
     fov_y_radians: f32,
     clear_color: [f64; 4],
 }
@@ -99,6 +106,10 @@ impl Game {
 
         let mut world = World::new(StateId(0));
         build_fixture_world(&mut world, &registry);
+
+        // Collision lookup is resolved once from the same canonical state
+        // table the renderer uses, so physics cannot drift from block data.
+        let colliders = build_collision_table(&registry, &table);
 
         // Biome identity lives in the world; colours come from the resource
         // layer and are resolved once (not per vertex).
@@ -194,28 +205,43 @@ impl Game {
             normal_atlas,
             art,
             mesher,
-            // AVD view: south-east of the island looking across it, so the
-            // biome-tinted grass/foliage patch (x 24..27, z 20..23) is in
-            // frame alongside the shape showcase.
-            camera_eye: Vec3::new(30.5, 9.5, 28.5),
-            camera_target: Vec3::new(18.0, 4.5, 15.0),
+            player: PlayerController::with_colliders(
+                PlayerConfig::default(),
+                PLAYER_SPAWN,
+                colliders,
+            ),
             fov_y_radians: 55.0_f32.to_radians(),
             clear_color: [0.055, 0.075, 0.14, 1.0],
         })
     }
 
-    /// Camera pose for the fixture view (single source — all callers frame identically).
+    /// First-person camera at the player's eyes, following yaw/pitch.
     pub fn view_projection(&self, aspect: f32) -> Mat4 {
-        PerspectiveCamera::look_at(
-            self.camera_eye,
-            self.camera_target,
-            self.fov_y_radians,
-            aspect,
-            0.1,
-            200.0,
-        )
-        .expect("fixture camera is valid")
-        .view_projection()
+        let player = self.player.player();
+        let eye = player.eye_position(self.player.config());
+        let eye = Vec3::new(eye[0] as f32, eye[1] as f32, eye[2] as f32);
+        let forward = player.forward();
+        let target = eye + Vec3::new(forward[0] as f32, forward[1] as f32, forward[2] as f32);
+        PerspectiveCamera::look_at(eye, target, self.fov_y_radians, aspect, 0.1, 400.0)
+            .expect("player camera is valid")
+            .view_projection()
+    }
+
+    /// Apply a touch drag delta (pixels, screen-down positive) to the look.
+    pub fn apply_touch_look(&mut self, delta: [f32; 2]) {
+        self.player.apply_look(
+            delta[0] * TOUCH_LOOK_SENSITIVITY,
+            -delta[1] * TOUCH_LOOK_SENSITIVITY,
+        );
+    }
+
+    /// Advance the player one fixed simulation tick.
+    pub fn tick_player(&mut self, input: PlayerInput) {
+        self.player.tick(&self.world, input);
+    }
+
+    pub fn player(&self) -> &crate::player::Player {
+        self.player.player()
     }
 
     /// Clear color for the fixture view.

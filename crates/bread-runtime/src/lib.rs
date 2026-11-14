@@ -8,7 +8,14 @@
 pub mod config;
 pub mod engine;
 pub mod game;
+pub mod player;
+pub mod touch;
 
 mod error;
 pub use engine::Engine;
 pub use error::RuntimeError;
+pub use player::{
+    PLAYER_TICK_SECONDS, Player, PlayerConfig, PlayerController, PlayerInput, PlayerTickResult,
+    build_collision_table,
+};
+pub use touch::TouchInput;

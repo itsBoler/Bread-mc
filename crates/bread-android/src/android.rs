@@ -10,6 +10,7 @@
 
 use std::time::Duration;
 
+use android_activity::input::InputEvent;
 use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
 
 use crate::gpu::AndroidRenderer;
@@ -91,10 +92,16 @@ pub extern "Rust" fn android_main(app: AndroidApp) {
                 destroy_requested = true;
             }
             PollEvent::Main(MainEvent::InputAvailable) => {
-                // Input plumbing is Phase 7 (gameplay); drain without acting so
-                // event delivery is never starved.
-                if let Ok(mut iter) = app.input_events_iter() {
-                    while iter.next(|_event| InputStatus::Unhandled) {}
+                // Phase 7a: route touch into the player controller. Key
+                // events stay unhandled until gameplay bindings land.
+                if let (Some(r), Ok(mut iter)) = (renderer.as_mut(), app.input_events_iter()) {
+                    while iter.next(|event| match event {
+                        InputEvent::MotionEvent(motion) => {
+                            r.on_motion(&motion);
+                            InputStatus::Handled
+                        }
+                        _ => InputStatus::Unhandled,
+                    }) {}
                 }
             }
             PollEvent::Wake | PollEvent::Timeout => {}

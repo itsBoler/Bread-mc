@@ -167,6 +167,94 @@ pub struct StateBox {
     pub max: [f32; 3],
 }
 
+/// Stair boxes in 1/16 cell units, shared by rendering and collision.
+///
+/// **INFERRED**: the Bedrock samples ship no stair voxel shapes. The model is
+/// the standard voxel stair (base slab + step, mirrored for top-half stairs).
+/// See `docs/decisions/block-geometry.md`.
+pub fn stair_boxes(dir: StairDir, half: VerticalHalf, corner: StairCorner) -> Vec<StateBox> {
+    let (base_y0, base_y1) = match half {
+        VerticalHalf::Bottom => (0.0, 8.0),
+        VerticalHalf::Top => (8.0, 16.0),
+    };
+    let (step_y0, step_y1) = match half {
+        VerticalHalf::Bottom => (8.0, 16.0),
+        VerticalHalf::Top => (0.0, 8.0),
+    };
+
+    let mut boxes = vec![StateBox {
+        min: [0.0, base_y0, 0.0],
+        max: [16.0, base_y1, 16.0],
+    }];
+
+    let ascending = match dir {
+        StairDir::North => StateBox {
+            min: [0.0, 0.0, 0.0],
+            max: [16.0, 16.0, 8.0],
+        },
+        StairDir::South => StateBox {
+            min: [0.0, 0.0, 8.0],
+            max: [16.0, 16.0, 16.0],
+        },
+        StairDir::East => StateBox {
+            min: [8.0, 0.0, 0.0],
+            max: [16.0, 16.0, 16.0],
+        },
+        StairDir::West => StateBox {
+            min: [0.0, 0.0, 0.0],
+            max: [8.0, 16.0, 16.0],
+        },
+    };
+
+    match corner {
+        StairCorner::None => boxes.push(StateBox {
+            min: [ascending.min[0], step_y0, ascending.min[2]],
+            max: [ascending.max[0], step_y1, ascending.max[2]],
+        }),
+        StairCorner::InnerLeft | StairCorner::InnerRight => {
+            boxes.push(StateBox {
+                min: [ascending.min[0], step_y0, ascending.min[2]],
+                max: [ascending.max[0], step_y1, ascending.max[2]],
+            });
+            let (qx0, qx1, qz0, qz1) = corner_quarter(dir, corner);
+            boxes.push(StateBox {
+                min: [qx0, step_y0, qz0],
+                max: [qx1, step_y1, qz1],
+            });
+        }
+        StairCorner::OuterLeft | StairCorner::OuterRight => {
+            let (qx0, qx1, qz0, qz1) = corner_quarter(dir, corner);
+            boxes.push(StateBox {
+                min: [qx0, step_y0, qz0],
+                max: [qx1, step_y1, qz1],
+            });
+        }
+    }
+    boxes
+}
+
+fn corner_quarter(dir: StairDir, corner: StairCorner) -> (f32, f32, f32, f32) {
+    match (dir, corner) {
+        (_, StairCorner::None) => (0.0, 0.0, 0.0, 0.0),
+        (StairDir::North, StairCorner::InnerLeft) => (0.0, 8.0, 8.0, 16.0),
+        (StairDir::North, StairCorner::InnerRight) => (8.0, 16.0, 8.0, 16.0),
+        (StairDir::South, StairCorner::InnerLeft) => (0.0, 8.0, 0.0, 8.0),
+        (StairDir::South, StairCorner::InnerRight) => (8.0, 16.0, 0.0, 8.0),
+        (StairDir::East, StairCorner::InnerLeft) => (0.0, 8.0, 0.0, 8.0),
+        (StairDir::East, StairCorner::InnerRight) => (0.0, 8.0, 8.0, 16.0),
+        (StairDir::West, StairCorner::InnerLeft) => (8.0, 16.0, 8.0, 16.0),
+        (StairDir::West, StairCorner::InnerRight) => (8.0, 16.0, 0.0, 8.0),
+        (StairDir::North, StairCorner::OuterLeft) => (0.0, 8.0, 0.0, 8.0),
+        (StairDir::North, StairCorner::OuterRight) => (8.0, 16.0, 0.0, 8.0),
+        (StairDir::South, StairCorner::OuterLeft) => (0.0, 8.0, 8.0, 16.0),
+        (StairDir::South, StairCorner::OuterRight) => (8.0, 16.0, 8.0, 16.0),
+        (StairDir::East, StairCorner::OuterLeft) => (8.0, 16.0, 0.0, 8.0),
+        (StairDir::East, StairCorner::OuterRight) => (8.0, 16.0, 8.0, 16.0),
+        (StairDir::West, StairCorner::OuterLeft) => (0.0, 8.0, 8.0, 16.0),
+        (StairDir::West, StairCorner::OuterRight) => (0.0, 8.0, 0.0, 8.0),
+    }
+}
+
 /// One collision box in 1/16 block units.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CollisionBox {
@@ -291,8 +379,38 @@ impl BlockDef {
                         })
                         .collect();
                 }
+                let to_collision = |b: StateBox| CollisionBox {
+                    min: b.min,
+                    max: b.max,
+                };
                 match self.geometry {
                     GeometrySpec::Cross => Vec::new(),
+                    GeometrySpec::Box { min, max } => vec![CollisionBox { min, max }],
+                    GeometrySpec::Slab { half } => vec![match half {
+                        VerticalHalf::Bottom => CollisionBox {
+                            min: [0.0, 0.0, 0.0],
+                            max: [16.0, 8.0, 16.0],
+                        },
+                        VerticalHalf::Top => CollisionBox {
+                            min: [0.0, 8.0, 0.0],
+                            max: [16.0, 16.0, 16.0],
+                        },
+                    }],
+                    GeometrySpec::Stair { dir, half, corner } => stair_boxes(dir, half, corner)
+                        .into_iter()
+                        .map(to_collision)
+                        .collect(),
+                    GeometrySpec::Wall => vec![CollisionBox {
+                        min: [4.0, 0.0, 4.0],
+                        max: [12.0, 16.0, 12.0],
+                    }],
+                    GeometrySpec::Fence => vec![CollisionBox {
+                        min: [6.0, 0.0, 6.0],
+                        max: [10.0, 16.0, 10.0],
+                    }],
+                    // Open gates are passable; closed gates use a full
+                    // footprint. Exact Bedrock gate collision is UNKNOWN.
+                    GeometrySpec::FenceGate { open: true, .. } => Vec::new(),
                     _ => vec![CollisionBox {
                         min: [0.0, 0.0, 0.0],
                         max: [16.0, 16.0, 16.0],
@@ -1265,6 +1383,56 @@ mod tests {
             assert_eq!(collision[0].min, boxes[0].min);
             assert_eq!(collision[0].max, boxes[0].max);
         }
+    }
+
+    #[test]
+    fn auto_collision_follows_shape_geometry() {
+        let table = BlockTable::from_str(
+            r#"{ "format_version": "1.0.0", "blocks": {
+                "a:slab_bottom": { "geometry": "slab_bottom", "occlusion": "full", "material": "opaque", "textures": "t" },
+                "a:slab_top": { "geometry": "slab_top", "occlusion": "full", "material": "opaque", "textures": "t" },
+                "a:stair": { "geometry": "stair_north", "occlusion": "full", "material": "opaque", "textures": "t" },
+                "a:wall": { "geometry": "wall", "occlusion": "none", "material": "opaque", "textures": "t" },
+                "a:fence": { "geometry": "fence", "occlusion": "none", "material": "opaque", "textures": "t" },
+                "a:plant": { "geometry": "cross", "occlusion": "none", "material": "cutout", "textures": "t" }
+            } }"#,
+            "shapes.json",
+        )
+        .unwrap();
+        let boxes = |name: &str| {
+            table
+                .get(name)
+                .unwrap()
+                .collision_boxes_for(&BTreeMap::new())
+        };
+
+        let bottom = boxes("a:slab_bottom");
+        assert_eq!(bottom.len(), 1);
+        assert_eq!(bottom[0].min, [0.0, 0.0, 0.0]);
+        assert_eq!(bottom[0].max, [16.0, 8.0, 16.0]);
+
+        let top = boxes("a:slab_top");
+        assert_eq!(top[0].min, [0.0, 8.0, 0.0]);
+        assert_eq!(top[0].max, [16.0, 16.0, 16.0]);
+
+        let stair = boxes("a:stair");
+        assert_eq!(stair.len(), 2, "base slab + step");
+        assert_eq!(stair[0].min, [0.0, 0.0, 0.0]);
+        assert_eq!(stair[0].max, [16.0, 8.0, 16.0]);
+        assert_eq!(stair[1].min, [0.0, 8.0, 0.0]);
+        assert_eq!(stair[1].max, [16.0, 16.0, 8.0]);
+
+        let wall = boxes("a:wall");
+        assert_eq!(wall.len(), 1);
+        assert_eq!(wall[0].min, [4.0, 0.0, 4.0]);
+        assert_eq!(wall[0].max, [12.0, 16.0, 12.0]);
+
+        let fence = boxes("a:fence");
+        assert_eq!(fence.len(), 1);
+        assert_eq!(fence[0].min, [6.0, 0.0, 6.0]);
+        assert_eq!(fence[0].max, [10.0, 16.0, 10.0]);
+
+        assert!(boxes("a:plant").is_empty(), "plants do not collide");
     }
 
     #[test]
