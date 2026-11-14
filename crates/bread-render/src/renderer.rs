@@ -17,6 +17,7 @@ use bread_core::grid::SectionPos;
 use bread_resources::AtlasImage;
 use glam::Mat4;
 
+use crate::animation::{AnimationCatalog, AtlasAnimator};
 use crate::chunk::SectionMeshes;
 use crate::error::RenderError;
 use crate::frustum::{Aabb, Frustum};
@@ -352,6 +353,7 @@ pub struct RenderWorld {
     opaque_pbr_pipeline: wgpu::RenderPipeline,
     cutout_pbr_pipeline: wgpu::RenderPipeline,
     sky_pipeline: wgpu::RenderPipeline,
+    animator: Option<AtlasAnimator>,
 }
 
 impl RenderWorld {
@@ -443,6 +445,7 @@ impl RenderWorld {
             opaque_pbr_pipeline,
             cutout_pbr_pipeline,
             sky_pipeline,
+            animator: None,
         })
     }
 
@@ -480,6 +483,24 @@ impl RenderWorld {
     /// Current world lighting.
     pub fn lighting(&self) -> WorldLighting {
         self.lighting
+    }
+
+    /// Enable block-texture animation. Pixels are captured from the atlas at
+    /// call time; no atlas or mesh is retained beyond the frame sources.
+    pub fn set_animations(&mut self, catalog: AnimationCatalog) {
+        self.animator = Some(AtlasAnimator::new(catalog));
+    }
+
+    /// Advance texture animation to `tick`, uploading only changed frames.
+    pub fn advance_animation(
+        &mut self,
+        core: &RendererCore,
+        tick: u64,
+    ) -> Result<u64, RenderError> {
+        match self.animator.as_mut() {
+            Some(animator) => animator.advance_to_tick(core, &mut self.atlas_texture, tick),
+            None => Ok(0),
+        }
     }
 
     /// Upload re-meshed sections into the store.

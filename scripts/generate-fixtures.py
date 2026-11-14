@@ -196,6 +196,21 @@ def pbr_normal_map():
     return img
 
 
+def face_anim():
+    """BREAD-authored 4-frame vertical animation strip (16x64)."""
+    img = Image.new("RGBA", (16, 64), (0, 0, 0, 0))
+    colors = [(220, 60, 40, 255), (240, 150, 40, 255), (80, 200, 80, 255), (60, 120, 240, 255)]
+    for frame, color in enumerate(colors):
+        for y in range(16):
+            for x in range(16):
+                # A moving diagonal band makes frames visually distinct.
+                if (x + y + frame * 4) % 8 < 4:
+                    img.putpixel((x, frame * 16 + y), color)
+                else:
+                    img.putpixel((x, frame * 16 + y), (30, 30, 30, 255))
+    return img
+
+
 def colormap_grass():
     """BREAD-authored 16x16 colour map (dry -> lush green ramp).
 
@@ -221,6 +236,7 @@ def main():
     save(missing(), "missing_texture.png")
     save(face_grass_tint(), "face_grass_tint.png")
     save(face_leaves_tint(), "face_leaves_tint.png")
+    save(face_anim(), "face_anim.png")
     save(face_top(), "pbr/face_top.png")
     save(face_top_mers(), "pbr/face_top_mers.png")
     save(face_top_normal(), "pbr/face_top_normal.png")

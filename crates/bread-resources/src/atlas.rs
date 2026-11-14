@@ -81,7 +81,30 @@ pub struct AtlasImage {
 impl AtlasImage {
     /// UV rect of a tile in level 0.
     pub fn tile_uv(&self, key: &str) -> Option<(f32, f32, f32, f32)> {
-        self.tiles.get(key).map(|r| r.uv(self.width, self.height))
+        let rect = self
+            .tiles
+            .get(key)
+            .or_else(|| self.tiles.get(&format!("{key}#0")))?;
+        Some(rect.uv(self.width, self.height))
+    }
+
+    /// Frame slots for a (possibly animated) base tile, in index order.
+    /// Static tiles yield one entry; strips yield `base#0..base#N-1`.
+    pub fn frame_rects(&self, base: &str) -> Vec<(String, TileRect)> {
+        if let Some(rect) = self.tiles.get(base) {
+            return vec![(base.to_owned(), *rect)];
+        }
+        let mut out = Vec::new();
+        let mut index = 0u32;
+        loop {
+            let key = format!("{base}#{index}");
+            match self.tiles.get(&key) {
+                Some(rect) => out.push((key, *rect)),
+                None => break,
+            }
+            index += 1;
+        }
+        out
     }
 }
 
@@ -809,6 +832,13 @@ mod tests {
         .unwrap();
         assert_eq!(atlas.tiles.len(), 4, "two strips x two frames each");
         assert!(atlas.tiles.contains_key("vstrip#0") && atlas.tiles.contains_key("vstrip#1"));
+        assert_eq!(
+            atlas.tile_uv("vstrip"),
+            atlas.tile_uv("vstrip#0"),
+            "base tile resolves to frame 0"
+        );
+        assert_eq!(atlas.frame_rects("vstrip").len(), 2);
+        assert_eq!(atlas.frame_rects("hstrip").len(), 2);
         assert!(atlas.tiles.contains_key("hstrip#0") && atlas.tiles.contains_key("hstrip#1"));
         // First vertical frame should be all-red.
         let rect = atlas.tiles["vstrip#0"];

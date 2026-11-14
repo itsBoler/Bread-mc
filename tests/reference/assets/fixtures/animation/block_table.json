@@ -1,0 +1,23 @@
+{
+    "format_version": "1.0.0",
+    "blocks": {
+        "bread:animated_lamp": {
+            "geometry": "cube",
+            "occlusion": "full",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": "face_anim"
+        },
+        "bread:stone": {
+            "geometry": "cube",
+            "occlusion": "full",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": {
+                "up": "face_top",
+                "side": "face_side",
+                "down": "face_bottom"
+            }
+        }
+    }
+}

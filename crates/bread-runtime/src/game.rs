@@ -10,11 +10,12 @@
 
 use bread_core::grid::{BlockPos, SectionPos};
 use bread_render::{
-    BlockArt, PerspectiveCamera, SectionMesher, SectionMeshes, TintResolver, WorldLighting,
+    AnimationCatalog, BlockArt, PerspectiveCamera, SectionMesher, SectionMeshes, TintResolver,
+    WorldLighting,
 };
 use bread_resources::{
-    AtlasImage, BiomePalette, BlockTable, ClientBiome, Climate, ColormapLibrary, LoadedTextureSet,
-    WorldLightingSettings, build_data_atlas,
+    AtlasImage, BiomePalette, BlockTable, ClientBiome, Climate, ColormapLibrary, FlipbookLibrary,
+    LoadedTextureSet, WorldLightingSettings, build_data_atlas,
 };
 use bread_world::{
     BiomeRegistry, StateId, StateRegistry, World, build_fixture_world, fixture_registry,
@@ -38,6 +39,8 @@ pub struct GameAssets {
     pub pbr_sets: std::collections::BTreeMap<String, LoadedTextureSet>,
     /// BREAD-authored lighting settings (fixture `lighting.json`).
     pub lighting: WorldLightingSettings,
+    /// BREAD-authored flipbook metadata (fixture).
+    pub flipbooks: FlipbookLibrary,
 }
 
 /// The shared fixture world, wired to everything the engine needs for a
@@ -55,6 +58,8 @@ pub struct Game {
     pub pbr_sets: std::collections::BTreeMap<String, LoadedTextureSet>,
     /// World lighting used by the shading pipelines.
     pub lighting: WorldLighting,
+    /// Block-texture animation catalog built from the atlas + flipbooks.
+    pub animations: AnimationCatalog,
     /// MER data atlas sharing the albedo atlas's UV rects (CPU).
     pub mer_atlas: AtlasImage,
     /// Normal data atlas sharing the albedo atlas's UV rects (CPU).
@@ -78,6 +83,7 @@ impl Game {
             colormaps,
             pbr_sets,
             lighting,
+            flipbooks,
         } = assets;
         let world_lighting = WorldLighting::from_settings(&lighting)?;
         tracing::info!(
@@ -147,6 +153,14 @@ impl Game {
             "PBR data atlases built (CPU)"
         );
 
+        let animations = AnimationCatalog::from_flipbooks(&atlas, &flipbooks);
+        tracing::info!(
+            flipbooks = flipbooks.len(),
+            animated_tiles = animations.len(),
+            animated = ?animations.base_tiles().collect::<Vec<_>>(),
+            "texture animation catalog built"
+        );
+
         let mut warnings = Vec::new();
         let art = BlockArt::resolve(&registry, &table, &atlas, &mut warnings);
         for warning in &warnings {
@@ -175,6 +189,7 @@ impl Game {
             palette,
             pbr_sets,
             lighting: world_lighting,
+            animations,
             mer_atlas,
             normal_atlas,
             art,

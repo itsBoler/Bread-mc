@@ -58,6 +58,8 @@ Phase 1 activates: `bread-core`, `bread-resources` (skeleton + loader core), `br
 
 **Phase 5 corrective (2026-11-14, ADR-0012):** the west-face quad's duplicated final corner was corrected, restoring both triangles of every west face. Six-face mesh tests now pin four distinct coplanar corners, UV order, outward winding for both triangles, translation invariance at section boundaries, and a six-face boundary cube. Only the three goldens showing west faces were regenerated; all other goldens remain pixel-identical. Vertex format stays 24 bytes; no pipeline or draw change.
 
+**Phase 5 slice 7 (2026-11-14, ADR-0013):** `bread-resources::flipbook` parses official animation metadata; `AtlasImage` resolves a base tile to frame 0 and exposes frame rects. `bread-render::animation` captures per-frame/mip pixels and `AtlasAnimator` rewrites the frame-0 atlas slot only when the explicit animation tick selects a different frame. No mesh, vertex, shader, pipeline, draw-call or fog/lighting path changes. The Android loop drives a visual 20 Hz clock; tests use explicit ticks.
+
 **Phase 2 implemented state (2026-11-14, ADR-0002):** `bread-android` exists and is the only Android-aware crate: NativeActivity entry (`android_main`), ANativeWindow→wgpu surface lifecycle, Vulkan-only bootstrap, FIFO frame loop, rotating-triangle smoke scene, oscillating clear, logcat diagnostics, FATAL-marker failure policy. `app/android` was not created — packaging is script-only (`scripts/build-android.sh`, ADR-0001): aapt2 + zipalign + apksigner, no Gradle. `bread-runtime` is still not linked from the Android app (nothing to drive yet — the wiring lands in Phase 4+). APK artifacts live in `out/` (gitignored).
 
 **Phase 1 amendments (accepted with Phase 1 approval):**

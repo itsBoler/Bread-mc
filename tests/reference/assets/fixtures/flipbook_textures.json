@@ -1,0 +1,8 @@
+[
+    {
+        "flipbook_texture": "textures/blocks/face_anim",
+        "atlas_tile": "face_anim",
+        "frames": [0, 1, 2, 3],
+        "ticks_per_frame": 2
+    }
+]

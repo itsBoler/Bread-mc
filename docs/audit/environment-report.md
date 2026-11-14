@@ -243,6 +243,23 @@ emulator -list-avds → bread_test
   rendering, not hardware performance. **ARM64 hardware: NOT VERIFIED.**
 - No vertex-format/pipeline/draw changes; sky/fog optimization remains hardware-blocked.
 
+## 10h. Phase 5 slice 7 — animated textures (2026-11-14)
+
+- Official flipbook parser: **83** entries (unique + variants), frames/ticks validated.
+- Animation catalog: deterministic frame ticks (0→0, 2→1, 4→2, 8→0); GPU frame-0
+  tile readback matches the selected source frame.
+- Uploads only on frame change: **1,360 bytes** per changed 16×16 tile across 4 mips;
+  no upload on same frame. No mesh rebuild, vertex/pipeline/draw change.
+- Goldens: `animated_tick0_320x180.png` vs `animated_tick4_320x180.png`
+  (mean diff **6.96**, deterministic repeat); all prior 22 goldens unchanged.
+- Workspace tests **235/235**; samples-gated **10/10**; golden suite **25/25**.
+- Clippy/formatting clean; arm64+x86_64 builds; **40-file** BREAD-only asset
+  audit; clean-room reproducibility (arm64 `d922eee4…`, x86_64 `47a7c8af…`).
+- AVD harness **4/4 PASS (18 s)**; 8 draw calls, 11,436 verts, 5,718 tris;
+  animation not in the AVD fixture scene. SwiftShader is software; **ARM64
+  hardware NOT VERIFIED.**
+- Deferred: blend_frames, replicate, multi-variant tiles, fluid/PBR-layer animation.
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

@@ -62,7 +62,12 @@ fidelity against the Bedrock reference; not a voxel demo.
   winding/UV/position/coplanarity and section-boundary tests added. Only the three
   goldens whose cameras expose west faces were regenerated (`shapes`, sun high/low);
   the other 19 remain pixel-identical. 225 workspace tests.
-- **Phase 5 — later slices (water, translucency, animated textures, specialized blocks):**
+- **Phase 5 slice 7 — animated block textures:** done — official flipbook parsing,
+  base-tile frame-0 resolution, mip-aware frame-slot texture updates with no vertex/
+  shader/pipeline/mesh changes; deterministic tick goldens. 235 workspace tests; 25
+  goldens. Blend/replicate/variants and fluid animation deferred.
+  **ARM64 device validation remains NOT VERIFIED.**
+- **Phase 5 — later slices (specialized blocks; water/translucency blocked):** partially
   not started.
 
 ## Documentation map

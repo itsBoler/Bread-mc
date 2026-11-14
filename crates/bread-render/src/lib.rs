@@ -11,6 +11,7 @@
 //! world state. The renderer consumes read-only world snapshots produced by
 //! `bread-world` via the meshing pipeline; it never mutates them.
 
+pub mod animation;
 pub mod camera;
 pub mod chunk;
 pub mod frustum;
@@ -25,6 +26,7 @@ pub mod texture;
 pub mod vertex;
 
 mod error;
+pub use animation::{AnimationCatalog, AtlasAnimator};
 pub use camera::{PLACEHOLDER_FOV_Y_RADIANS, PerspectiveCamera};
 pub use chunk::{
     BlockArt, BlockVisual, MaterialKind, MeshBuildStats, SectionMesher, SectionMeshes,

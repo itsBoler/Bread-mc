@@ -12,6 +12,7 @@ pub mod atlas;
 pub mod atmosphere;
 pub mod block_table;
 pub mod colormap;
+pub mod flipbook;
 pub mod fog;
 pub mod jsonc;
 pub mod lighting;
@@ -35,6 +36,7 @@ pub use colormap::{
     Rgb, TintSource, parse_client_biome, parse_climate,
 };
 pub use error::ResourceError;
+pub use flipbook::{FlipbookEntry, FlipbookLibrary};
 pub use fog::{FogDefinition, FogDistance, FogRenderDistance, FogTransition, parse_fog_definition};
 pub use lighting::{
     AmbientDef, BedrockDirectional, BedrockLighting, FlashLight, FogSettings, KeyframedColor,

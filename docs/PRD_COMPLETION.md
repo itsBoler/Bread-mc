@@ -21,7 +21,7 @@ measurements, limitations, and requirements satisfied.
 | 2 Android runtime | DONE (x86_64 AVD) | native APK, Vulkan, harness; ARM64 hardware NOT VERIFIED |
 | 3 Rendering foundation | DONE | camera, pipelines, atlas, goldens |
 | 4 World rendering | DONE | chunk meshing/culling, fixture + samples, goldens |
-| 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky done; animated textures + specialized blocks missing; water/transparency BLOCKED |
+| 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures done; specialized blocks missing; water/transparency BLOCKED |
 | 6 World & simulation foundations | PARTIAL | storage/scheduler/update queue primitives; block properties, chunk lifecycle, persistence, entity layer missing |
 | 7 Gameplay integration | MISSING | no player, collision, interaction, inventory, touch UI |
 | 8 Redstone engine | MISSING | no components, propagation, behavioral corpus |
@@ -84,7 +84,7 @@ measurements, limitations, and requirements satisfied.
 | Depth management | DONE | Depth24Plus, depth-equal sky | none |
 | Shader pipelines | DONE | 5 entries, no unnecessary variants | none |
 | Dynamic environmental effects | PARTIAL | sky/fog, static | water/weather blocked; time-of-day not implemented |
-| Animated textures | MISSING | metadata known (83 flipbooks) | Slice 7 |
+| Animated textures | DONE (single-variant hard-switch) | parser + mip-aware frame-slot animator + goldens; 83 official entries validated | blend/replicate/variants deferred; fluid animation out of scope |
 | Block-specific geometry | PARTIAL | slabs/stairs/walls/fences/plants | doors/trapdoors/panes/etc. Slice 8 |
 | Custom block models | PARTIAL | shape vocabulary, not generic .geo voxel models | resource-driven models |
 | Camera projection | DONE | perspective camera tests | player camera control Phase 7 |
@@ -108,7 +108,7 @@ measurements, limitations, and requirements satisfied.
 | Geometry definitions | PARTIAL | 218 voxel shapes inspected; archetypes implemented | doors/trapdoors/panes etc. |
 | Material mapping | PARTIAL | block table materials + texture sets | material instance semantics (AO/render method) |
 | Resource dependency resolution | PARTIAL | texture-set references validated | pack stacking/merge rules not implemented |
-| Animation metadata | MISSING | flipbook evidence inspected | Slice 7 |
+| Animation metadata | DONE | `flipbook` parser, 83 official entries; frame order/ticks | blend/replicate/variant rendering deferred |
 | Resource caching | MISSING | re-decodes per load | cache layer |
 | Error reporting | DONE | typed errors, warnings, loud failures | none |
 
@@ -317,4 +317,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 |---|---|---|---|
 | `c7b5d111` | Phase 5 S6 | mesh-time AO; 225 tests; goldens 22 | PRD §5 lighting/AO |
 | `309a2888` | corrective | west-face geometry; 225 tests | PRD §5 block geometry |
-| _(next)_ | Phase 5 S7 | animated textures | PRD §5.2/§6/Phase 5 |
+| `_S7_` | Phase 5 S7 | animated textures; 235 tests; 25 goldens | PRD §5.2/§6/Phase 5 |

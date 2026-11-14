@@ -1378,3 +1378,127 @@ fn ao_applies_to_cutout_and_pbr_without_alpha_change() {
         silhouette(&on)
     );
 }
+
+// --- Animated texture showcase -------------------------------------------
+
+fn animation_atlas() -> bread_resources::AtlasImage {
+    let root = PathBuf::from(FIXTURES);
+    let src = std::fs::read_to_string(root.join("animation/atlas.json")).unwrap();
+    let desc = bread_resources::TextureAtlas::from_str(&src, "animation/atlas.json").unwrap();
+    build_atlas(
+        &desc,
+        &root,
+        AtlasOptions {
+            padding: 2,
+            max_size: 128,
+            mip_levels: 4,
+        },
+    )
+    .unwrap()
+}
+
+fn animation_art(registry: &StateRegistry, atlas: &bread_resources::AtlasImage) -> BlockArt {
+    let path = format!("{FIXTURES}/animation/block_table.json");
+    let src = std::fs::read_to_string(&path).unwrap();
+    let table = BlockTable::from_str(&src, &path).unwrap();
+    let mut warnings = Vec::new();
+    let art = BlockArt::resolve(registry, &table, atlas, &mut warnings);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    art
+}
+
+fn animation_pixels(core: &RendererCore, tick: u64) -> Vec<u8> {
+    let mut registry = StateRegistry::new();
+    registry.register("minecraft:air").unwrap();
+    registry.register("bread:stone").unwrap();
+    registry.register("bread:animated_lamp").unwrap();
+    let mut world = World::new(StateId(0));
+    for x in 0..6 {
+        for z in 0..4 {
+            world
+                .set_block(
+                    BlockPos::new(x, 0, z),
+                    registry.find("bread:stone").unwrap(),
+                )
+                .unwrap();
+        }
+    }
+    for x in 1..5 {
+        world
+            .set_block(
+                BlockPos::new(x, 1, 1),
+                registry.find("bread:animated_lamp").unwrap(),
+            )
+            .unwrap();
+    }
+    let atlas = animation_atlas();
+    let art = animation_art(&registry, &atlas);
+    let flip_src = std::fs::read_to_string(format!("{FIXTURES}/flipbook_textures.json")).unwrap();
+    let flipbooks = bread_resources::FlipbookLibrary::from_str(&flip_src, "flipbook").unwrap();
+    let catalog = bread_render::AnimationCatalog::from_flipbooks(&atlas, &flipbooks);
+    assert_eq!(catalog.len(), 1);
+
+    let mut mesher = SectionMesher::new();
+    mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
+    let updates = mesher.mesh_dirty(&world, &art, None);
+    let mut render_world = RenderWorld::new(core, &atlas, wgpu::Color::BLACK).unwrap();
+    render_world.set_animations(catalog);
+    render_world.set_lighting(core, material_lighting());
+    render_world.replace_meshes(core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
+    render_world
+        .advance_animation(core, tick)
+        .expect("animation update");
+    let camera = PerspectiveCamera::look_at(
+        Vec3::new(3.2, 3.8, 7.0),
+        Vec3::new(2.8, 1.0, 1.2),
+        45.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        100.0,
+    )
+    .unwrap();
+    let vp = camera.view_projection();
+    render_world.set_camera(core, vp);
+    render_world
+        .render_to_texture(core, vp, WIDTH, HEIGHT)
+        .unwrap()
+}
+
+#[test]
+fn animated_tick0_matches_golden() {
+    let core = headless_core();
+    let pixels = animation_pixels(&core, 0);
+    assert_scene_content(&pixels, "animated frame 0");
+    compare_or_update_golden("animated_tick0_320x180.png", &pixels);
+}
+
+#[test]
+fn animated_tick4_matches_golden() {
+    let core = headless_core();
+    let pixels = animation_pixels(&core, 4);
+    assert_scene_content(&pixels, "animated frame 2");
+    compare_or_update_golden("animated_tick4_320x180.png", &pixels);
+}
+
+#[test]
+fn animation_changes_pixels_deterministically() {
+    let core = headless_core();
+    let frame0 = animation_pixels(&core, 0);
+    let frame2 = animation_pixels(&core, 4);
+    let frame2_again = animation_pixels(&core, 4);
+    assert_eq!(frame2, frame2_again, "animation must be deterministic");
+    let luma = |p: &[u8]| 0.2126 * p[0] as f64 + 0.7152 * p[1] as f64 + 0.0722 * p[2] as f64;
+    let diff: f64 = frame0
+        .chunks_exact(4)
+        .zip(frame2.chunks_exact(4))
+        .map(|(a, b)| {
+            (0..3)
+                .map(|c| (a[c] as i32 - b[c] as i32).unsigned_abs() as u64)
+                .sum::<u64>()
+        })
+        .sum::<u64>() as f64
+        / (frame0.len() / 4 * 3) as f64;
+    let _ = luma;
+    eprintln!("animation frame0 vs frame2 mean diff {diff:.2}");
+    assert!(diff > 5.0, "animated frames must differ ({diff:.2})");
+}

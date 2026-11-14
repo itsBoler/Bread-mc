@@ -21,9 +21,9 @@ use raw_window_handle::{
 
 use bread_render::{FrameDiagnostics, RenderWorld, RendererCore, SurfaceRenderer};
 use bread_resources::{
-    AtlasOptions, BlockTable, ClientBiome, Climate, ColormapLibrary, LoadedTextureSet,
-    TextureAtlas, TextureSet, build_atlas_with, image_bytes_to_rgba8, parse_client_biome,
-    parse_climate, parse_world_lighting,
+    AtlasOptions, BlockTable, ClientBiome, Climate, ColormapLibrary, FlipbookLibrary,
+    LoadedTextureSet, TextureAtlas, TextureSet, build_atlas_with, image_bytes_to_rgba8,
+    parse_client_biome, parse_climate, parse_world_lighting,
 };
 use bread_runtime::game::{Game, GameAssets};
 
@@ -172,6 +172,8 @@ fn load_fixture_assets(assets: &AssetManager) -> Result<GameAssets, AndroidError
         .map_err(|e| AndroidError::Asset(format!("fixtures/lighting.json is not UTF-8: {e}")))?;
     let lighting = parse_world_lighting(&lighting_src, "fixtures/lighting.json")?;
 
+    let flipbooks = load_flipbooks(assets)?;
+
     Ok(GameAssets {
         table,
         atlas,
@@ -180,7 +182,18 @@ fn load_fixture_assets(assets: &AssetManager) -> Result<GameAssets, AndroidError
         colormaps,
         pbr_sets,
         lighting,
+        flipbooks,
     })
+}
+
+fn load_flipbooks(assets: &AssetManager) -> Result<FlipbookLibrary, AndroidError> {
+    let path = "fixtures/flipbook_textures.json";
+    let Ok(src) = read_asset(assets, path) else {
+        return Ok(FlipbookLibrary::default());
+    };
+    let src = String::from_utf8(src)
+        .map_err(|e| AndroidError::Asset(format!("{path} is not UTF-8: {e}")))?;
+    FlipbookLibrary::from_str(&src, path).map_err(AndroidError::from)
 }
 
 /// Load `fixtures/pbr/*.texture_set.json` and every layer it references
@@ -256,6 +269,9 @@ pub struct AndroidRenderer {
     game: Game,
     render_world: RenderWorld,
     diagnostics: FrameDiagnostics,
+    animation_tick: u64,
+    animation_accum: std::time::Duration,
+    last_animation_frame: Instant,
 }
 
 impl AndroidRenderer {
@@ -295,6 +311,7 @@ impl AndroidRenderer {
             Some(&game.normal_atlas),
             clear,
         )?;
+        render_world.set_animations(game.animations.clone());
         render_world.set_lighting(&core, game.lighting);
         tracing::info!(
             lighting = ?game.lighting,
@@ -325,6 +342,9 @@ impl AndroidRenderer {
             game,
             render_world,
             diagnostics: FrameDiagnostics::new(),
+            animation_tick: 0,
+            animation_accum: std::time::Duration::ZERO,
+            last_animation_frame: Instant::now(),
         })
     }
 
@@ -340,6 +360,24 @@ impl AndroidRenderer {
     /// (target `BREAD-frame`).
     pub fn render(&mut self) -> bool {
         let start = Instant::now();
+
+        // Visual texture animation clock: fixed 20 Hz, independent of the
+        // simulation and of frame rate.
+        let now = Instant::now();
+        self.animation_accum += now.duration_since(self.last_animation_frame);
+        self.last_animation_frame = now;
+        let tick = std::time::Duration::from_millis(50);
+        if self.animation_accum >= tick {
+            let ticks = (self.animation_accum.as_millis() / 50) as u64;
+            self.animation_accum -= tick * ticks as u32;
+            self.animation_tick += ticks;
+            if let Err(e) = self
+                .render_world
+                .advance_animation(&self.core, self.animation_tick)
+            {
+                tracing::warn!("texture animation update failed: {e}");
+            }
+        }
 
         // Re-mesh dirty sections; usually zero work after the first frame.
         let updates = self.game.frame_update();

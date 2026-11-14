@@ -99,7 +99,10 @@ Every claim lives in a reference record (`docs/references/<domain>-reference.md`
 - Phase 5 corrective: six-face corner/UV/winding tests (both triangles), coplanarity,
   section-boundary translation invariance, and a boundary-cube face-count test; only
   goldens showing the corrected west faces are regenerated (documented).
-- Phase 5 later: water/translucency/animated/specialized scenes; each decision carries an
-  evidence class.
+- Phase 5 slice 7: official flipbook parser (83 entries), base-frame atlas resolution,
+  deterministic frame selection, GPU frame-slot readback, no-upload-on-same-frame,
+  animation goldens at two ticks and a static/unchanged golden suite.
+- Phase 5 later: specialized blocks; water/translucency blocked; each decision carries
+  an evidence class.
 - Phase 6+: behavioral corpus seeded from Tier-1 block docs; world-engine golden saves.
 - Phase 9: redstone corpus with per-case evidence records.

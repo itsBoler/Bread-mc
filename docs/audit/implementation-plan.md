@@ -264,6 +264,17 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - No vertex-format, pipeline, draw-call, or per-frame change.
 - 225 workspace tests; sky/fog optimization remains hardware-blocked.
 
+## 8h. Phase 5 slice 7 — animated block textures (DONE 2026-11-14)
+
+**STATUS: DONE 2026-11-14** (ADR-0013).
+- Parsed official flipbook metadata (83 entries; frames/ticks orders).
+- Base atlas tile resolves to `#0`; animator updates the frame-0 slot at all mip
+  levels only on frame changes (1,360 bytes per 16×16 tile change).
+- No vertex/shader/pipeline/mesh/draw changes; explicit tick clock.
+- Goldens at tick 0/4; prior 22 goldens unchanged; 235 tests; 25 goldens.
+- Blend/replicate/multi-variant and fluid animation deferred.
+- Next: block-state properties (Phase 6a), then specialized blocks (S8).
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.
