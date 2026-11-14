@@ -9,7 +9,7 @@
 use bread_core::grid::BlockPos;
 use bread_core::version::build_banner;
 use bread_resources::{ResourcePack, TextureMapping};
-use bread_simulation::TickScheduler;
+use bread_simulation::{BlockUpdateKind, BlockUpdateQueue, TickScheduler};
 use bread_world::{StateId, World};
 
 use crate::config::EngineConfig;
@@ -25,6 +25,7 @@ pub struct RunSummary {
     pub ticks_run: u64,
     pub world_revision: u64,
     pub states_registered: usize,
+    pub block_updates_processed: u64,
 }
 
 /// The engine. Owns all subsystem handles; borrowing runs through methods.
@@ -34,6 +35,8 @@ pub struct Engine {
     default_state: StateId,
     world: World,
     scheduler: TickScheduler,
+    block_updates: BlockUpdateQueue,
+    block_updates_processed: u64,
     loaded_pack: Option<ResourcePack>,
 }
 
@@ -91,6 +94,8 @@ impl Engine {
             default_state,
             world,
             scheduler,
+            block_updates: BlockUpdateQueue::new(),
+            block_updates_processed: 0,
             loaded_pack,
         })
     }
@@ -116,8 +121,36 @@ impl Engine {
     }
 
     /// Place a block directly (used by tests/tooling; gameplay enters later).
+    /// An effective change queues a neighbour update for the cell and its six
+    /// neighbours on the next tick. Bedrock's exact ordering is UNKNOWN; the
+    /// queue provides a deterministic total order (see simulation docs).
     pub fn set_block(&mut self, pos: BlockPos, state: StateId) -> Result<bool, RuntimeError> {
-        Ok(self.world.set_block(pos, state)?.is_some())
+        let changed = self.world.set_block(pos, state)?.is_some();
+        if changed {
+            let tick = self.scheduler.tick() + 1;
+            self.block_updates
+                .schedule(tick, pos, BlockUpdateKind::NeighborChanged);
+            for (dx, dy, dz) in [
+                (-1, 0, 0),
+                (1, 0, 0),
+                (0, -1, 0),
+                (0, 1, 0),
+                (0, 0, -1),
+                (0, 0, 1),
+            ] {
+                self.block_updates.schedule(
+                    tick,
+                    BlockPos::new(pos.x + dx, pos.y + dy, pos.z + dz),
+                    BlockUpdateKind::NeighborChanged,
+                );
+            }
+        }
+        Ok(changed)
+    }
+
+    /// Pending deterministic block updates (diagnostics/tests).
+    pub fn pending_block_updates(&self) -> usize {
+        self.block_updates.len()
     }
 
     /// Advance the simulation `ticks` times. Deterministic: driven purely by
@@ -125,16 +158,20 @@ impl Engine {
     pub fn run_headless(&mut self, ticks: u64) -> RunSummary {
         for _ in 0..ticks {
             self.scheduler.advance(self.scheduler.tick_duration());
+            let due = self.block_updates.drain_due(self.scheduler.tick());
+            self.block_updates_processed += due.len() as u64;
         }
         let summary = RunSummary {
             ticks_run: self.scheduler.tick(),
             world_revision: self.world.revision(),
             states_registered: self.registry.len(),
+            block_updates_processed: self.block_updates_processed,
         };
         tracing::info!(
             ticks_run = summary.ticks_run,
             world_revision = summary.world_revision,
             states_registered = summary.states_registered,
+            block_updates_processed = summary.block_updates_processed,
             "headless run complete"
         );
         summary
@@ -154,6 +191,23 @@ mod tests {
         assert_eq!(sa, sb);
         assert_eq!(sa.ticks_run, 7);
         assert_eq!(sa.states_registered, 2);
+        assert_eq!(sa.block_updates_processed, 0);
+    }
+
+    #[test]
+    fn block_change_queues_seven_neighbor_updates_deterministically() {
+        let mut a = Engine::initialize(EngineConfig::default()).unwrap();
+        let mut b = Engine::initialize(EngineConfig::default()).unwrap();
+        let stone = a.registry().find("minecraft:stone").unwrap();
+        assert!(a.set_block(BlockPos::new(4, 1, 4), stone).unwrap());
+        assert!(b.set_block(BlockPos::new(4, 1, 4), stone).unwrap());
+        assert_eq!(a.pending_block_updates(), 7, "cell + six neighbours");
+        assert_eq!(a.pending_block_updates(), b.pending_block_updates());
+        let sa = a.run_headless(1);
+        let sb = b.run_headless(1);
+        assert_eq!(sa.block_updates_processed, 7);
+        assert_eq!(sa, sb, "update processing must be deterministic");
+        assert_eq!(a.pending_block_updates(), 0);
     }
 
     #[test]

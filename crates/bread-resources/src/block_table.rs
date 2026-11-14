@@ -147,6 +147,25 @@ pub enum TintFamily {
     Foliage,
 }
 
+/// One collision box in 1/16 block units.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CollisionBox {
+    pub min: [f32; 3],
+    pub max: [f32; 3],
+}
+
+/// Collision source for a block.
+#[derive(Clone, Debug, PartialEq)]
+pub enum BlockCollision {
+    /// Derive from geometry: full cube -> full box; cross -> none; other
+    /// partial geometries -> full box (conservative; refine per family).
+    Auto,
+    /// Explicitly no collision (air-like, plants).
+    None,
+    /// Explicit boxes in 1/16 block units.
+    Boxes(Vec<CollisionBox>),
+}
+
 /// Per-block ambient-occlusion setting.
 ///
 /// Official bedrock material instances expose `ambient_occlusion` (default
@@ -223,6 +242,30 @@ pub struct BlockDef {
     pub pbr: bool,
     /// Mesh-time ambient occlusion (BREAD default off; fixtures opt in).
     pub ambient_occlusion: AmbientOcclusion,
+    /// Collision geometry (resource metadata; not rendering state).
+    pub collision: BlockCollision,
+    /// BREAD interaction metadata: break hardness (engine units, not a
+    /// Bedrock-parity claim).
+    pub hardness: f32,
+    /// Whether a block can be replaced by placement (air-like).
+    pub replaceable: bool,
+}
+
+impl BlockDef {
+    /// Effective collision boxes in 1/16 block units.
+    pub fn collision_boxes(&self) -> Vec<CollisionBox> {
+        match &self.collision {
+            BlockCollision::None => Vec::new(),
+            BlockCollision::Boxes(boxes) => boxes.clone(),
+            BlockCollision::Auto => match self.geometry {
+                GeometrySpec::Cross => Vec::new(),
+                _ => vec![CollisionBox {
+                    min: [0.0, 0.0, 0.0],
+                    max: [16.0, 16.0, 16.0],
+                }],
+            },
+        }
+    }
 }
 
 /// Parsed block table.
@@ -334,6 +377,25 @@ fn parse_block_def(name: &str, v: &Value, path_hint: &str) -> Result<BlockDef, R
     let tint = parse_tint(obj.get("tint"), name, path_hint)?;
     let pbr = obj.get("pbr").and_then(Value::as_bool).unwrap_or(false);
     let ambient_occlusion = parse_ambient_occlusion(obj.get("ambient_occlusion"), name, path_hint)?;
+    let collision = parse_collision(obj.get("collision"), name, path_hint)?;
+    let hardness = match obj.get("hardness") {
+        None => 1.0,
+        Some(v) => {
+            let n = v.as_f64().unwrap_or(f64::NAN) as f32;
+            if !n.is_finite() || !(0.0..=1000.0).contains(&n) {
+                return Err(ResourceError::InvalidValue {
+                    path: path_hint.into(),
+                    field: format!("{name}.hardness"),
+                    value: v.to_string(),
+                });
+            }
+            n
+        }
+    };
+    let replaceable = obj
+        .get("replaceable")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
 
     Ok(BlockDef {
         name: name.to_owned(),
@@ -345,7 +407,79 @@ fn parse_block_def(name: &str, v: &Value, path_hint: &str) -> Result<BlockDef, R
         tint,
         pbr,
         ambient_occlusion,
+        collision,
+        hardness,
+        replaceable,
     })
+}
+
+fn parse_collision(
+    v: Option<&Value>,
+    name: &str,
+    path_hint: &str,
+) -> Result<BlockCollision, ResourceError> {
+    let Some(v) = v else {
+        return Ok(BlockCollision::Auto);
+    };
+    if let Some(s) = v.as_str() {
+        return match s {
+            "auto" => Ok(BlockCollision::Auto),
+            "none" => Ok(BlockCollision::None),
+            "full" => Ok(BlockCollision::Boxes(vec![CollisionBox {
+                min: [0.0, 0.0, 0.0],
+                max: [16.0, 16.0, 16.0],
+            }])),
+            other => Err(ResourceError::InvalidValue {
+                path: path_hint.into(),
+                field: format!("{name}.collision"),
+                value: other.to_owned(),
+            }),
+        };
+    }
+    let arr = v.as_array().ok_or_else(|| ResourceError::InvalidValue {
+        path: path_hint.into(),
+        field: format!("{name}.collision"),
+        value: v.to_string(),
+    })?;
+    let mut boxes = Vec::with_capacity(arr.len());
+    for item in arr {
+        let min = item
+            .get("min")
+            .and_then(Value::as_array)
+            .filter(|a| a.len() == 3)
+            .ok_or_else(|| ResourceError::InvalidValue {
+                path: path_hint.into(),
+                field: format!("{name}.collision[].min"),
+                value: item.to_string(),
+            })?;
+        let max = item
+            .get("max")
+            .and_then(Value::as_array)
+            .filter(|a| a.len() == 3)
+            .ok_or_else(|| ResourceError::InvalidValue {
+                path: path_hint.into(),
+                field: format!("{name}.collision[].max"),
+                value: item.to_string(),
+            })?;
+        let mut bmin = [0.0; 3];
+        let mut bmax = [0.0; 3];
+        for i in 0..3 {
+            bmin[i] = min[i].as_f64().unwrap_or(f64::NAN) as f32;
+            bmax[i] = max[i].as_f64().unwrap_or(f64::NAN) as f32;
+            if !bmin[i].is_finite() || !bmax[i].is_finite() || bmax[i] <= bmin[i] {
+                return Err(ResourceError::InvalidValue {
+                    path: path_hint.into(),
+                    field: format!("{name}.collision[]"),
+                    value: item.to_string(),
+                });
+            }
+        }
+        boxes.push(CollisionBox {
+            min: bmin,
+            max: bmax,
+        });
+    }
+    Ok(BlockCollision::Boxes(boxes))
 }
 
 /// Parse `ambient_occlusion`: false / true / exponent number / `{exponent}`.
@@ -747,6 +881,35 @@ mod tests {
         assert!(BlockTable::from_str(&bad, "ao.json").is_err());
         let bad = json.replace("0.8", "\"high\"");
         assert!(BlockTable::from_str(&bad, "ao.json").is_err());
+    }
+
+    #[test]
+    fn collision_and_interaction_metadata_parse() {
+        let json = r##"{
+            "format_version": "1.0.0",
+            "blocks": {
+                "a:auto":   { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "t" },
+                "a:plant":  { "geometry": "cross", "occlusion": "none", "material": "cutout", "textures": "t", "collision": "none" },
+                "a:slab":   { "geometry": "slab_bottom", "occlusion": "none", "material": "opaque", "textures": "t",
+                              "collision": [ { "min": [0,0,0], "max": [16,8,16] } ], "hardness": 2.5, "replaceable": true }
+            }
+        }"##;
+        let t = BlockTable::from_str(json, "c.json").unwrap();
+        let auto = t.get("a:auto").unwrap();
+        assert_eq!(auto.collision_boxes().len(), 1);
+        assert_eq!(auto.collision_boxes()[0].max, [16.0, 16.0, 16.0]);
+        assert_eq!(auto.hardness, 1.0);
+        assert!(!auto.replaceable);
+        assert!(t.get("a:plant").unwrap().collision_boxes().is_empty());
+        let slab = t.get("a:slab").unwrap();
+        assert_eq!(slab.collision_boxes()[0].max[1], 8.0);
+        assert_eq!(slab.hardness, 2.5);
+        assert!(slab.replaceable);
+
+        let bad = json.replace("[16,8,16]", "[16,8,8]");
+        // max==min on y is not rejected (16..8 is); swap to an inverted box.
+        let bad = bad.replace("[0,0,0]", "[0,9,0]");
+        assert!(BlockTable::from_str(&bad, "c.json").is_err());
     }
 
     #[test]

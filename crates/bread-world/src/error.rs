@@ -7,4 +7,8 @@ pub enum WorldError {
     /// Cell coordinates exceeded the valid range of a section.
     #[error("cell coordinates out of range: ({x}, {y}, {z}); expected 0..16")]
     CellOutOfRange { x: usize, y: usize, z: usize },
+
+    /// Malformed canonical block state name.
+    #[error("invalid block state name `{0}`")]
+    InvalidStateName(String),
 }

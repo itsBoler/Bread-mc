@@ -67,8 +67,12 @@ fidelity against the Bedrock reference; not a voxel demo.
   shader/pipeline/mesh changes; deterministic tick goldens. 235 workspace tests; 25
   goldens. Blend/replicate/variants and fluid animation deferred.
   **ARM64 device validation remains NOT VERIFIED.**
-- **Phase 5 — later slices (specialized blocks; water/translucency blocked):** partially
-  not started.
+- **Phase 6 foundation — block states & updates:** partial — canonical block states with
+  properties, collision/interaction metadata, deterministic block-update queue wired into
+  the headless engine. Chunk lifecycle/persistence/entities and behavior handlers remain.
+  241 workspace tests. **ARM64 device validation remains NOT VERIFIED.**
+- **Phase 5 — remaining specialized blocks; water/translucency blocked:** specialized
+  blocks not started.
 
 ## Documentation map
 

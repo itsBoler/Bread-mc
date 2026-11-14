@@ -275,6 +275,16 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - Blend/replicate/multi-variant and fluid animation deferred.
 - Next: block-state properties (Phase 6a), then specialized blocks (S8).
 
+## 8i. Phase 6 foundation — states, collision, block updates (PARTIAL, 2026-11-14)
+
+**STATUS: PARTIAL** (ADR-0014).
+- Canonical block states with sorted properties and deterministic ids.
+- Collision boxes and hardness/replaceable metadata parsed/validated.
+- Deterministic block-update queue; Engine schedules cell+6 neighbours and
+  processes due updates; 241 tests.
+- Remaining: chunk lifecycle/persistence, entities, behavior handlers/redstone,
+  and specialized block states.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

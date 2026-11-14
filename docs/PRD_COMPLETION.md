@@ -117,12 +117,12 @@ measurements, limitations, and requirements satisfied.
 | Requirement | Status | Evidence | Remaining |
 |---|---|---|---|
 | Block registry/identifiers | DONE | StateRegistry | none |
-| Block states | PARTIAL | names only | properties/state variants |
-| Block properties | MISSING | — | Phase 6 |
+| Block states | DONE | canonical `block[k=v]` states, sorted properties, stable ids, error handling | generic Bedrock property schemas still future |
+| Block properties | PARTIAL | collision boxes, hardness/replaceable metadata | generic property/interaction schemas |
 | Geometry references | DONE | BlockTable/BlockArt | generic models |
-| Collision definitions | MISSING | — | Phase 6/7 |
+| Collision definitions | PARTIAL | `BlockCollision` auto/none/explicit boxes, validated | physics integration Phase 7 |
 | Neighbor queries | DONE | culling/AO/connection | none |
-| Interaction metadata | MISSING | — | Phase 7 |
+| Interaction metadata | PARTIAL | hardness/replaceable parsed (BREAD metadata) | interaction/gameplay wiring |
 | Chunk storage | DONE | sparse sections | palette compaction optional |
 | Chunk loading/unloading | MISSING | — | Phase 6 |
 | Chunk visibility | DONE | section AABB/frustum | streaming integration |
@@ -137,10 +137,10 @@ measurements, limitations, and requirements satisfied.
 | Requirement | Status | Evidence | Remaining |
 |---|---|---|---|
 | Central scheduling/fixed ticks | DONE | TickScheduler | none |
-| Block update processing | MISSING | queue primitive only | Phase 6 |
+| Block update processing | PARTIAL | deterministic block queue integrated with engine; cell+6 neighbours scheduled | behavior handlers/redstone |
 | Scheduled block updates | PARTIAL | UpdateQueue total order | integrate with world/registry |
-| Neighbor update handling | MISSING | — | Phase 6 |
-| Event queues | PARTIAL | scheduled updates only | block/entity events |
+| Neighbor update handling | PARTIAL | engine schedules six neighbours deterministically | component-specific reactions |
+| Event queues | PARTIAL | section + block update queues | entity/gameplay events |
 | Entity updates | MISSING | — | Phase 6 |
 | Simulation state management | PARTIAL | world + scheduler separate | integrated simulation state |
 | Deterministic testing | DONE | scheduler/queue tests | expand behavioral corpus |
@@ -318,3 +318,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `c7b5d111` | Phase 5 S6 | mesh-time AO; 225 tests; goldens 22 | PRD §5 lighting/AO |
 | `309a2888` | corrective | west-face geometry; 225 tests | PRD §5 block geometry |
 | `55f470b3` | Phase 5 S7 | animated textures; 235 tests; 25 goldens | PRD §5.2/§6/Phase 5 |
+| `_P6_` | Phase 6 foundation | canonical states, collision metadata, block update queue; 241 tests | PRD §7.1, §8 |

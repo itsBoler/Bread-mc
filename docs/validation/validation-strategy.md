@@ -102,6 +102,8 @@ Every claim lives in a reference record (`docs/references/<domain>-reference.md`
 - Phase 5 slice 7: official flipbook parser (83 entries), base-frame atlas resolution,
   deterministic frame selection, GPU frame-slot readback, no-upload-on-same-frame,
   animation goldens at two ticks and a static/unchanged golden suite.
+- Phase 6 foundation: canonical state-name/order tests, collision metadata validation,
+  block-update queue ordering, and deterministic engine neighbour scheduling/processing.
 - Phase 5 later: specialized blocks; water/translucency blocked; each decision carries
   an evidence class.
 - Phase 6+: behavioral corpus seeded from Tier-1 block docs; world-engine golden saves.

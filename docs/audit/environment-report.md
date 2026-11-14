@@ -260,6 +260,17 @@ emulator -list-avds → bread_test
   hardware NOT VERIFIED.**
 - Deferred: blend_frames, replicate, multi-variant tiles, fluid/PBR-layer animation.
 
+## 10i. Phase 6 foundation — block states/updates (2026-11-14)
+
+- Canonical state/property tests; collision metadata tests; deterministic
+  block-update ordering and engine neighbour-scheduling tests.
+- Workspace tests **241/241**; samples-gated **10/10**; golden suite **25/25**;
+  Clippy/formatting clean.
+- Android builds succeed; **40-file** BREAD-only asset audit; clean-room
+  reproducible (arm64 `502999c1…`, x86_64 `4df86f28…`).
+- AVD harness **4/4 PASS (19 s)**; SwiftShader software only.
+  **ARM64 hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

@@ -28,8 +28,8 @@ pub use atlas::{
 };
 pub use atmosphere::{AtmosphereSettings, parse_atmosphere_settings};
 pub use block_table::{
-    AmbientOcclusion, BlockDef, BlockMaterial, BlockTable, CardinalDirection, FaceTint,
-    GeometrySpec, Occlusion, StairCorner, StairDir, TintSlot, VerticalHalf,
+    AmbientOcclusion, BlockCollision, BlockDef, BlockMaterial, BlockTable, CardinalDirection,
+    CollisionBox, FaceTint, GeometrySpec, Occlusion, StairCorner, StairDir, TintSlot, VerticalHalf,
 };
 pub use colormap::{
     BiomeColors, BiomePalette, ClientBiome, Climate, Colormap, ColormapIndexing, ColormapLibrary,
