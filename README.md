@@ -36,7 +36,14 @@ fidelity against the Bedrock reference; not a voxel demo.
   ambient-low/high and tinted-PBR goldens; quantitative lighting tests. 188 workspace
   tests; AVD harness 4/4. **BREAD lighting is not Bedrock parity.**
   **ARM64 device validation remains NOT VERIFIED.**
-- **Phase 5 — later slices (fog, sky, water, translucent rendering):** not started.
+- **Phase 5 slice 4 — sky & fog rendering:** done — deterministic fullscreen sky
+  (configurable zenith/horizon/sun-glow, independent of world state) and uniform-driven
+  distance fog applied to classic/PBR opaque+cutout (never the sky); official 17
+  atmosphere / 80 fog documents parsed as evidence; sky/fog goldens and quantitative
+  comparisons. 205 workspace tests; AVD harness 4/4. **BREAD sky/fog are not Bedrock
+  parity.**
+  **ARM64 device validation remains NOT VERIFIED.**
+- **Phase 5 — later slices (water, translucent rendering):** not started.
 
 ## Documentation map
 

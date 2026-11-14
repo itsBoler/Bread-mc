@@ -13,6 +13,19 @@
         },
         "sky_intensity": 1.0,
         "emissive_strength": 2.5,
-        "emissive_desaturation": 0.0
+        "emissive_desaturation": 0.0,
+        "sky": {
+            "zenith_color": "#5B87C8",
+            "horizon_color": "#BFD7F0",
+            "sun_glow_color": "#FFF2D0",
+            "sun_glow_intensity": 0.35,
+            "sun_glow_power": 48.0
+        },
+        "fog": {
+            "color": "#BFD7F0",
+            "start": 28.0,
+            "end": 96.0,
+            "density": 0.55
+        }
     }
 }

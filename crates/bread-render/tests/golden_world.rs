@@ -239,6 +239,18 @@ fn sun_angle_pixels(core: &RendererCore, lighting: WorldLighting) -> Vec<u8> {
         .unwrap()
 }
 
+/// Black sky + fog off: keeps material-response metrics free of background
+/// dilution while preserving the light rig.
+fn material_lighting() -> WorldLighting {
+    let mut lighting = WorldLighting::default();
+    lighting.sky.zenith = [0.0; 3];
+    lighting.sky.horizon = [0.0; 3];
+    lighting.sky.sun_glow = [0.0; 3];
+    lighting.sky.glow_intensity = 0.0;
+    lighting.fog.density = 0.0;
+    lighting
+}
+
 fn headless_core() -> RendererCore {
     match RendererCore::headless() {
         Ok(core) => core,
@@ -738,6 +750,7 @@ fn pbr_materials_produce_distinct_responses() {
             }
         };
         render_world.replace_meshes(&core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
+        render_world.set_lighting(&core, material_lighting());
         render_world.set_camera(&core, vp);
         render_world
             .render_to_texture(&core, vp, WIDTH, HEIGHT)
@@ -991,4 +1004,127 @@ fn pbr_tinted_showcase_matches_golden() {
         .unwrap();
     assert_scene_content(&pixels, "tinted PBR showcase");
     compare_or_update_golden("pbr_tinted_320x180.png", &pixels);
+}
+
+// --- Sky and fog scenes ---------------------------------------------------
+
+fn dusk_lighting() -> WorldLighting {
+    let mut l = WorldLighting::default();
+    l.sky.zenith = [0.03, 0.04, 0.10];
+    l.sky.horizon = [0.70, 0.25, 0.10];
+    l.sky.sun_glow = [1.0, 0.45, 0.15];
+    l.sky.glow_intensity = 0.8;
+    l.sky.glow_power = 16.0;
+    l.fog.density = 0.0;
+    l
+}
+
+fn fog_lighting(color: [f32; 3], start: f32, end: f32, density: f32) -> WorldLighting {
+    let mut l = WorldLighting::default();
+    l.fog.color = color;
+    l.fog.start = start;
+    l.fog.end = end;
+    l.fog.density = density;
+    l
+}
+
+#[test]
+fn sky_day_matches_golden() {
+    let core = headless_core();
+    let pixels = pbr_showcase_pixels(&core, WorldLighting::default());
+    assert_scene_content(&pixels, "day sky");
+    compare_or_update_golden("sky_day_320x180.png", &pixels);
+}
+
+#[test]
+fn sky_dusk_matches_golden() {
+    let core = headless_core();
+    let pixels = pbr_showcase_pixels(&core, dusk_lighting());
+    assert_scene_content(&pixels, "dusk sky");
+    compare_or_update_golden("sky_dusk_320x180.png", &pixels);
+}
+
+#[test]
+fn fog_near_matches_golden() {
+    let core = headless_core();
+    let pixels = pbr_showcase_pixels(&core, fog_lighting([0.55, 0.20, 0.08], 2.0, 12.0, 0.85));
+    assert_scene_content(&pixels, "near fog");
+    compare_or_update_golden("fog_near_320x180.png", &pixels);
+}
+
+#[test]
+fn fog_far_matches_golden() {
+    let core = headless_core();
+    let pixels = pbr_showcase_pixels(&core, fog_lighting([0.55, 0.20, 0.08], 30.0, 100.0, 0.85));
+    assert_scene_content(&pixels, "far fog");
+    compare_or_update_golden("fog_far_320x180.png", &pixels);
+}
+
+#[test]
+fn pbr_fog_matches_golden() {
+    let core = headless_core();
+    let pixels = pbr_showcase_pixels(&core, fog_lighting([0.15, 0.30, 0.60], 1.0, 8.0, 0.75));
+    assert_scene_content(&pixels, "PBR through fog");
+    compare_or_update_golden("pbr_fog_320x180.png", &pixels);
+}
+
+#[test]
+fn fog_cutout_matches_golden() {
+    let core = headless_core();
+    let registry = fixture_registry();
+    let mut world = World::new(StateId(0));
+    for x in 0..4 {
+        for z in 0..3 {
+            world
+                .set_block(
+                    BlockPos::new(x, 0, z),
+                    registry.find("bread:stone").unwrap(),
+                )
+                .unwrap();
+        }
+    }
+    world
+        .set_block(
+            BlockPos::new(1, 1, 1),
+            registry.find("bread:leaves").unwrap(),
+        )
+        .unwrap();
+    world
+        .set_block(
+            BlockPos::new(2, 1, 1),
+            registry.find("bread:plant").unwrap(),
+        )
+        .unwrap();
+    let atlas_image = load_fixture_atlas();
+    let art = fixture_block_art(&registry, &atlas_image);
+    let (mer_atlas, normal_atlas) = fixture_pbr_atlases(&atlas_image);
+    let mut mesher = SectionMesher::new();
+    mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
+    let updates = mesher.mesh_dirty(&world, &art, None);
+    let mut render_world = RenderWorld::new_with_pbr(
+        &core,
+        &atlas_image,
+        Some(&mer_atlas),
+        Some(&normal_atlas),
+        wgpu::Color::BLACK,
+    )
+    .unwrap();
+    render_world.set_lighting(&core, fog_lighting([0.65, 0.30, 0.10], 0.5, 5.0, 0.8));
+    render_world.replace_meshes(&core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
+    let camera = PerspectiveCamera::look_at(
+        Vec3::new(1.5, 2.8, 5.2),
+        Vec3::new(1.5, 0.8, 1.0),
+        45.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        100.0,
+    )
+    .unwrap();
+    let vp = camera.view_projection();
+    render_world.set_camera(&core, vp);
+    let pixels = render_world
+        .render_to_texture(&core, vp, WIDTH, HEIGHT)
+        .unwrap();
+    assert_scene_content(&pixels, "cutout fog");
+    compare_or_update_golden("fog_cutout_320x180.png", &pixels);
 }

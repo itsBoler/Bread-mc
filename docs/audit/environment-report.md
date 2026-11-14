@@ -161,6 +161,28 @@ emulator -list-avds → bread_test
   sleep while frames advanced; after wake, harness passed.
 - **arm64 APK: NEVER EXECUTED; device validation NOT VERIFIED.**
 
+## 10d. Phase 5 slice 4 — sky & fog rendering (2026-11-14)
+
+- Workspace tests: **205/205** host; **9** samples-gated tests execute (17
+  atmosphere docs + 80 fog docs).
+- Sky/fog quantitative checks: day/dusk sky **88.67** mean diff (repeat render
+  identical); fog density **0 → 7.01 → 12.73 → 17.75** mean diff (monotonic);
+  fog colour **23.56**; fog on opaque+cutout **66.08** with silhouette
+  **3345 → 3345**; sky-only fogged render **pixel-identical**; PBR fog **9.00**;
+  fog + changed sun **115.36**.
+- Goldens: `sky_day`, `sky_dusk`, `fog_near`, `fog_far`, `pbr_fog`,
+  `fog_cutout`; all prior goldens regenerated because sky replaces the clear
+  colour.
+- Work split: sky adds **1 draw call** (8 total); uniform 160 bytes; CPU mesh
+  and upload bytes unchanged (35.97 ms debug / 4.17 ms release; 343,080 B).
+- AVD (x86_64, SwiftShader): harness **4/4 PASS (14 s)**; steady **5.8–7.4 fps**,
+  8 draw calls, 11,436 verts, 5,718 tris. The drop vs slice 3 is SwiftShader
+  fill cost for sky/fog; **not hardware GPU performance**. Screenshot
+  `docs/validation/phase5-slice4-avd.png`.
+- APK: both ABIs build; **36-file** BREAD-only asset audit; clean-room rebuild is
+  byte-identical: arm64 `b591c2bf…`, x86_64 `81fbab98…` (warm and clean agree).
+- **arm64 APK: NEVER EXECUTED; device validation NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

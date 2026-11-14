@@ -35,6 +35,11 @@
   keyframes, emissive desaturation, sky intensity) and the 15
   `resource_pack/lighting/*.json` documents. Official data is parsed as evidence;
   BREAD's normalized lighting is separate and BREAD-authored (ADR-0008).
+- Phase 5 slice 4 used `documentation/Fogs.html` (stack/biome semantics) and
+  `documentation/Atmospherics.html` (sky zenith/horizon parameters) plus the 80 fog
+  and 17 atmosphere assets. Fog distance units (`fixed` vs `render`) are inferred
+  from the asset values; BREAD's sky gradient/glow and fog blend are BREAD-defined
+  approximations (ADR-0009).
 
 ### T1.3 Mojang GitHub — bedrock-samples repository
 

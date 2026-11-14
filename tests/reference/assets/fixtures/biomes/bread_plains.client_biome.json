@@ -12,6 +12,15 @@
             },
             "minecraft:foliage_appearance": {
                 "color": "#5E8C3A"
+            },
+            "minecraft:fog_appearance": {
+                "fog_identifier": "bread:fog_clear"
+            },
+            "minecraft:sky_color": {
+                "sky_color": "#BFD7F0"
+            },
+            "minecraft:atmosphere_identifier": {
+                "atmosphere_identifier": "bread:default_atmospherics"
             }
         }
     }

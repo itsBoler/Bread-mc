@@ -20,6 +20,7 @@
 pub const TEXTURED_WGSL: &str = r#"
 struct Camera {
     view_proj: mat4x4<f32>,
+    inv_view_proj: mat4x4<f32>,
     // World-space eye position (xyz; w unused).
     camera_pos: vec4<f32>,
 };
@@ -36,6 +37,16 @@ struct Lighting {
     ambient_specular: vec4<f32>,
     // x = emissive strength, y = emissive desaturation.
     emissive: vec4<f32>,
+    // rgb = sky zenith, w = sun-glow intensity.
+    sky_zenith: vec4<f32>,
+    // rgb = sky horizon.
+    sky_horizon: vec4<f32>,
+    // rgb = sun-glow colour, w = glow power.
+    sky_sun_glow: vec4<f32>,
+    // rgb = fog colour, w = density.
+    fog_color: vec4<f32>,
+    // x = fog start, y = fog end (world units).
+    fog_params: vec4<f32>,
 };
 @group(1) @binding(1) var<uniform> lighting: Lighting;
 
@@ -68,23 +79,78 @@ fn vs_main(input: VertexInput) -> VertexOutput {
     return out;
 }
 
+// --- sky ------------------------------------------------------------------
+
+struct SkyOut {
+    @builtin(position) clip_position: vec4<f32>,
+    @location(0) ndc: vec2<f32>,
+};
+
+@vertex
+fn vs_sky(@builtin(vertex_index) index: u32) -> SkyOut {
+    var positions = array<vec2<f32>, 3>(
+        vec2<f32>(-1.0, -1.0),
+        vec2<f32>(3.0, -1.0),
+        vec2<f32>(-1.0, 3.0),
+    );
+    var out: SkyOut;
+    let ndc = positions[index];
+    out.clip_position = vec4<f32>(ndc, 1.0, 1.0);
+    out.ndc = ndc;
+    return out;
+}
+
+@fragment
+fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
+    let far = camera.inv_view_proj * vec4<f32>(in.ndc, 1.0, 1.0);
+    let world = far.xyz / far.w;
+    let dir = normalize(world - camera.camera_pos.xyz);
+
+    // BREAD gradient + sun glow (a stand-in, not Bedrock scattering).
+    let up = clamp(dir.y, 0.0, 1.0);
+    var color = mix(lighting.sky_horizon.rgb, lighting.sky_zenith.rgb, pow(up, 0.45));
+    let sun_dir = normalize(lighting.sun_direction.xyz);
+    let sun_dot = max(dot(dir, sun_dir), 0.0);
+    let glow = pow(sun_dot, max(lighting.sky_sun_glow.w, 1.0))
+        * lighting.sky_zenith.w;
+    color += lighting.sky_sun_glow.rgb * glow;
+    // Small sun disk for visual orientation (BREAD visual aid).
+    let disk = smoothstep(0.9990, 0.9997, sun_dot);
+    color += lighting.sky_sun_glow.rgb * disk * 2.0;
+    return vec4<f32>(color, 1.0);
+}
+
+// --- fog ------------------------------------------------------------------
+
+fn apply_fog(color: vec3<f32>, world_pos: vec3<f32>) -> vec3<f32> {
+    let density = clamp(lighting.fog_color.w, 0.0, 1.0);
+    if (density <= 0.0) {
+        return color;
+    }
+    let dist = length(world_pos - camera.camera_pos.xyz);
+    let span = max(lighting.fog_params.y - lighting.fog_params.x, 1e-4);
+    let factor = clamp((dist - lighting.fog_params.x) / span, 0.0, 1.0) * density;
+    return mix(color, lighting.fog_color.rgb, factor);
+}
+
 // --- classic path ---------------------------------------------------------
 
 @fragment
 fn fs_opaque(in: VertexOutput) -> @location(0) vec4<f32> {
     let base = textureSample(t_atlas, s_atlas, in.uv);
-    return vec4<f32>(base.rgb * in.tint.rgb, base.a);
+    let color = base.rgb * in.tint.rgb;
+    return vec4<f32>(apply_fog(color, in.world_pos), base.a);
 }
 
 @fragment
 fn fs_cutout(in: VertexOutput) -> @location(0) vec4<f32> {
-    let color = textureSample(t_atlas, s_atlas, in.uv) * in.tint;
+    let sample = textureSample(t_atlas, s_atlas, in.uv) * in.tint;
     // Cutout threshold for alpha-tested foliage/leaves (Bedrock-like behavior):
     // fragments below the threshold are discarded entirely (no blending).
-    if (color.a < 0.5) {
+    if (sample.a < 0.5) {
         discard;
     }
-    return color;
+    return vec4<f32>(apply_fog(sample.rgb, in.world_pos), sample.a);
 }
 
 // --- PBR path -------------------------------------------------------------
@@ -179,7 +245,7 @@ fn fs_opaque_pbr(in: VertexOutput) -> @location(0) vec4<f32> {
     let mer = textureSample(t_mer, s_atlas, in.uv);
     let v = normalize(camera.camera_pos.xyz - in.world_pos);
     let n = shading_normal(in, v);
-    return vec4<f32>(shade_pbr(albedo, mer, n, v), albedo_sample.a);
+    return vec4<f32>(apply_fog(shade_pbr(albedo, mer, n, v), in.world_pos), albedo_sample.a);
 }
 
 @fragment
@@ -192,7 +258,7 @@ fn fs_cutout_pbr(in: VertexOutput) -> @location(0) vec4<f32> {
     let mer = textureSample(t_mer, s_atlas, in.uv);
     let v = normalize(camera.camera_pos.xyz - in.world_pos);
     let n = shading_normal(in, v);
-    return vec4<f32>(shade_pbr(albedo, mer, n, v), 1.0);
+    return vec4<f32>(apply_fog(shade_pbr(albedo, mer, n, v), in.world_pos), 1.0);
 }
 "#;
 
@@ -225,10 +291,12 @@ mod tests {
             .collect();
         for expected in [
             "vs_main",
+            "vs_sky",
             "fs_opaque",
             "fs_cutout",
             "fs_opaque_pbr",
             "fs_cutout_pbr",
+            "fs_sky",
         ] {
             assert!(names.contains(&expected), "missing entry point {expected}");
         }
@@ -262,6 +330,11 @@ mod tests {
             "lighting.ambient",
             "lighting.ambient_specular",
             "lighting.emissive",
+            "lighting.sky_zenith",
+            "lighting.sky_horizon",
+            "lighting.sky_sun_glow",
+            "lighting.fog_color",
+            "lighting.fog_params",
         ] {
             assert!(source.contains(field), "shader reads {field}");
         }

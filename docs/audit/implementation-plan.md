@@ -198,6 +198,24 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
   asset audit; reproducible APKs (arm64 `c40c4df1…`, x86_64 `f2bbd5b3…`).
   **ARM64 hardware validation remains NOT VERIFIED.**
 
+## 8d. Phase 5 slice 4 — sky & fog rendering (DONE 2026-11-14)
+
+**STATUS: DONE 2026-11-14** (ADR-0009).
+- Sky: configurable zenith/horizon/sun-glow, one fullscreen triangle, no vertex
+  buffer or depth write; uses camera+lighting only, independent of world state.
+- Fog: BREAD linear distance blend (colour/start/end/density) from the same
+  `WorldLighting` uniform; applied to classic and PBR opaque/cutout, never the sky.
+- Evidence: 17 atmospherics and 80 fog documents parsed (air 14, water 79,
+  weather 13); 89 biome fog identifiers. Official units/stack semantics are
+  documented but not converted/implemented; no invented parity claims.
+- Validation: sky day/dusk, fog near/far, PBR-through-fog and cutout-fog goldens;
+  day/dusk diff 88.67; density diff 0→17.75 monotonic; fog colour 23.56; geometry
+  content 66.08 with silhouette preserved; PBR fog 9.00; fog+lighting 115.36.
+- 205 workspace tests; 9 samples-gated tests; AVD harness 4/4 (5.8–7.4 fps
+  SwiftShader, 8 draw calls); 36-file asset audit; reproducible APKs
+  (arm64 `b591c2bf…`, x86_64 `81fbab98…`).
+  **ARM64 hardware validation remains NOT VERIFIED.**
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

@@ -268,8 +268,15 @@ fn mean_chroma(px: &[u8]) -> f64 {
     sum as f64 / count.max(1) as f64
 }
 
+/// Black sky + fog off: material tests compare geometry, not background.
 fn lighting() -> WorldLighting {
-    WorldLighting::default()
+    let mut lighting = WorldLighting::default();
+    lighting.sky.zenith = [0.0; 3];
+    lighting.sky.horizon = [0.0; 3];
+    lighting.sky.sun_glow = [0.0; 3];
+    lighting.sky.glow_intensity = 0.0;
+    lighting.fog.density = 0.0;
+    lighting
 }
 
 #[test]
@@ -561,6 +568,9 @@ fn biome_tint_combines_with_pbr_shading() {
             foliage: Some(TintSource::Color(foliage)),
             dry_foliage: None,
             grass_is_shaded: false,
+            fog_identifier: None,
+            sky_color: None,
+            atmosphere_identifier: None,
         };
         let mut client = std::collections::BTreeMap::new();
         client.insert(id.to_owned(), biome);
@@ -688,4 +698,309 @@ fn cpu_mesh_and_upload_work_are_measured_separately() {
     assert!(update.bytes_uploaded > 0);
     assert_eq!(update.sections_rebuilt, 4);
     assert_eq!(data_bytes, 2 * 128 * 128 * 4);
+}
+
+// --- Sky and fog quantitative checks --------------------------------------
+
+fn day_sky() -> WorldLighting {
+    let mut l = lighting();
+    l.sky.zenith = [0.10, 0.20, 0.55];
+    l.sky.horizon = [0.55, 0.72, 0.95];
+    l.sky.sun_glow = [1.0, 0.95, 0.80];
+    l.sky.glow_intensity = 0.35;
+    l.sky.glow_power = 48.0;
+    l
+}
+
+fn dusk_sky() -> WorldLighting {
+    let mut l = lighting();
+    l.sky.zenith = [0.03, 0.04, 0.10];
+    l.sky.horizon = [0.70, 0.25, 0.10];
+    l.sky.sun_glow = [1.0, 0.45, 0.15];
+    l.sky.glow_intensity = 0.8;
+    l.sky.glow_power = 16.0;
+    l
+}
+
+#[test]
+fn sky_configuration_changes_only_the_sky_path() {
+    let core = headless_core();
+    let registry = fixture_registry();
+    let atlas = fixture_atlas();
+    let art = fixture_art(&registry, &atlas);
+    let world = World::new(StateId(0)); // no geometry: sky only
+    let camera = showcase_camera();
+
+    let day = render(&core, &atlas, None, None, day_sky(), &world, &art, &camera);
+    let day_again = render(&core, &atlas, None, None, day_sky(), &world, &art, &camera);
+    let dusk = render(&core, &atlas, None, None, dusk_sky(), &world, &art, &camera);
+    assert_eq!(day, day_again, "sky rendering must be deterministic");
+
+    let diff = mean_abs_diff(&day, &dusk);
+    eprintln!("sky day vs dusk mean diff {diff:.2}");
+    assert!(
+        diff > 5.0,
+        "sky configuration must change the image ({diff:.2})"
+    );
+}
+
+#[test]
+fn fog_density_is_monotonic_and_color_is_configurable() {
+    let core = headless_core();
+    let registry = fixture_registry();
+    let atlas = fixture_atlas();
+    let art = fixture_art(&registry, &atlas);
+    let (mer, normal, _) = pbr_atlases(&atlas);
+    let world = showcase_world(&registry);
+    let camera = showcase_camera();
+
+    let clear = lighting();
+    let clear_px = render(
+        &core,
+        &atlas,
+        Some(&mer),
+        Some(&normal),
+        clear,
+        &world,
+        &art,
+        &camera,
+    );
+    let mut previous = 0.0;
+    for density in [0.0, 0.3, 0.6, 0.9] {
+        let mut fogged = lighting();
+        fogged.fog.color = [0.55, 0.20, 0.08];
+        fogged.fog.start = 2.0;
+        fogged.fog.end = 20.0;
+        fogged.fog.density = density;
+        let px = render(
+            &core,
+            &atlas,
+            Some(&mer),
+            Some(&normal),
+            fogged,
+            &world,
+            &art,
+            &camera,
+        );
+        let diff = mean_abs_diff(&clear_px, &px);
+        eprintln!("fog density {density}: mean diff vs clear {diff:.2}");
+        assert!(
+            diff >= previous - 0.01,
+            "fog effect must grow with density ({density}: {diff:.2} < {previous:.2})"
+        );
+        previous = diff;
+    }
+    assert!(previous > 5.0, "maximum density must visibly fog the scene");
+
+    let mut cool = lighting();
+    cool.fog.color = [0.10, 0.25, 0.60];
+    cool.fog.start = 2.0;
+    cool.fog.end = 20.0;
+    cool.fog.density = 0.8;
+    let cool_px = render(
+        &core,
+        &atlas,
+        Some(&mer),
+        Some(&normal),
+        cool,
+        &world,
+        &art,
+        &camera,
+    );
+    let mut warm = cool;
+    warm.fog.color = [0.60, 0.18, 0.06];
+    let warm_px = render(
+        &core,
+        &atlas,
+        Some(&mer),
+        Some(&normal),
+        warm,
+        &world,
+        &art,
+        &camera,
+    );
+    let color_diff = mean_abs_diff(&cool_px, &warm_px);
+    eprintln!("fog colour change mean diff {color_diff:.2}");
+    assert!(color_diff > 5.0, "fog colour must change the image");
+}
+
+#[test]
+fn fog_affects_opaque_and_cutout_geometry_but_not_sky() {
+    let core = headless_core();
+    let registry = fixture_registry();
+    let atlas = fixture_atlas();
+    let art = fixture_art(&registry, &atlas);
+    let (mer, normal, _) = pbr_atlases(&atlas);
+    let mut world = World::new(StateId(0));
+    world
+        .set_block(
+            BlockPos::new(0, 0, 0),
+            registry.find("bread:stone").unwrap(),
+        )
+        .unwrap();
+    world
+        .set_block(
+            BlockPos::new(1, 0, 0),
+            registry.find("bread:plant").unwrap(),
+        )
+        .unwrap();
+    world
+        .set_block(
+            BlockPos::new(0, 1, 0),
+            registry.find("bread:leaves").unwrap(),
+        )
+        .unwrap();
+    let camera = PerspectiveCamera::look_at(
+        Vec3::new(0.8, 3.6, 6.5),
+        Vec3::new(0.8, 0.6, 0.0),
+        48.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        100.0,
+    )
+    .unwrap();
+
+    // Black sky so the metric isolates geometry from the background.
+    let mut clear = lighting();
+    clear.sky.zenith = [0.0; 3];
+    clear.sky.horizon = [0.0; 3];
+    clear.sky.sun_glow = [0.0; 3];
+    clear.sky.glow_intensity = 0.0;
+    let clear_px = render(
+        &core,
+        &atlas,
+        Some(&mer),
+        Some(&normal),
+        clear,
+        &world,
+        &art,
+        &camera,
+    );
+    let mut fogged = clear;
+    fogged.fog.color = [0.65, 0.30, 0.10];
+    fogged.fog.start = 0.5;
+    fogged.fog.end = 4.0;
+    fogged.fog.density = 0.9;
+    let fogged_px = render(
+        &core,
+        &atlas,
+        Some(&mer),
+        Some(&normal),
+        fogged,
+        &world,
+        &art,
+        &camera,
+    );
+
+    let content_diff = mean_abs_diff(&clear_px, &fogged_px);
+    let non_background = |px: &[u8]| {
+        px.chunks_exact(4)
+            .filter(|p| p[0] > 8 || p[1] > 8 || p[2] > 8)
+            .count()
+    };
+    eprintln!(
+        "fog content diff {content_diff:.2}; non-background clear/fogged: {} / {}",
+        non_background(&clear_px),
+        non_background(&fogged_px)
+    );
+    assert!(
+        content_diff > 5.0,
+        "fog must affect opaque + cutout geometry"
+    );
+    assert!(
+        non_background(&clear_px) > 100,
+        "cutout/opaque geometry is visible"
+    );
+    assert!(
+        non_background(&fogged_px) >= 100,
+        "fogged cutout keeps its silhouette"
+    );
+}
+
+#[test]
+fn fog_does_not_touch_the_sky() {
+    let core = headless_core();
+    let registry = fixture_registry();
+    let atlas = fixture_atlas();
+    let art = fixture_art(&registry, &atlas);
+    let world = World::new(StateId(0));
+    let camera = showcase_camera();
+
+    let mut clear = lighting();
+    clear.sky.zenith = [0.10, 0.20, 0.55];
+    clear.sky.horizon = [0.55, 0.72, 0.95];
+    let clear_px = render(&core, &atlas, None, None, clear, &world, &art, &camera);
+    let mut fogged = clear;
+    fogged.fog.color = [0.9, 0.1, 0.1];
+    fogged.fog.start = 0.0;
+    fogged.fog.end = 1.0;
+    fogged.fog.density = 1.0;
+    let fogged_px = render(&core, &atlas, None, None, fogged, &world, &art, &camera);
+    assert_eq!(
+        clear_px, fogged_px,
+        "fog must not affect the sky pass (no geometry to fog)"
+    );
+}
+
+#[test]
+fn pbr_materials_and_lighting_compose_with_fog() {
+    let core = headless_core();
+    let registry = fixture_registry();
+    let atlas = fixture_atlas();
+    let art = fixture_art(&registry, &atlas);
+    let (mer, normal, _) = pbr_atlases(&atlas);
+    // A close specular metal keeps the directional-light response strong
+    // while fog is applied.
+    let world = single_block_world(&registry, "bread:pbr_metal");
+    let camera = highlight_camera();
+
+    let clear = lighting();
+    let clear_px = render(
+        &core,
+        &atlas,
+        Some(&mer),
+        Some(&normal),
+        clear,
+        &world,
+        &art,
+        &camera,
+    );
+    let mut fogged = lighting();
+    fogged.fog.color = [0.15, 0.30, 0.60];
+    fogged.fog.start = 2.0;
+    fogged.fog.end = 8.0;
+    fogged.fog.density = 0.5;
+    let fogged_px = render(
+        &core,
+        &atlas,
+        Some(&mer),
+        Some(&normal),
+        fogged,
+        &world,
+        &art,
+        &camera,
+    );
+    let fog_diff = mean_abs_diff(&clear_px, &fogged_px);
+    eprintln!("PBR fog mean diff {fog_diff:.2}");
+    assert!(fog_diff > 5.0, "PBR materials must be fogged");
+
+    // Same fog under a second sun: fog + lighting compose independently.
+    let mut low = fogged;
+    low.sun.direction = Vec3::new(-0.62, 0.36, 0.70).normalize();
+    let low_px = render(
+        &core,
+        &atlas,
+        Some(&mer),
+        Some(&normal),
+        low,
+        &world,
+        &art,
+        &camera,
+    );
+    let lighting_diff = mean_abs_diff(&fogged_px, &low_px);
+    eprintln!("fog + changed lighting mean diff {lighting_diff:.2}");
+    assert!(
+        lighting_diff > 5.0,
+        "fog must compose with a changed directional light ({lighting_diff:.2})"
+    );
 }

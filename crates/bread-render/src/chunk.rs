@@ -876,6 +876,9 @@ mod tests {
                 foliage: Some(TintSource::Color(grass)),
                 dry_foliage: None,
                 grass_is_shaded: false,
+                fog_identifier: None,
+                sky_color: None,
+                atmosphere_identifier: None,
             },
         );
         let palette = BiomePalette::resolve(
@@ -953,6 +956,9 @@ mod tests {
                 foliage: Some(TintSource::Color(dry)),
                 dry_foliage: Some(dry),
                 grass_is_shaded: false,
+                fog_identifier: None,
+                sky_color: None,
+                atmosphere_identifier: None,
             },
         );
         let palette = BiomePalette::resolve(

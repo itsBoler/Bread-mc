@@ -78,6 +78,23 @@ fn samples_colormaps_load_and_resolve_every_referenced_map() {
         "samples ship >80 client biomes, got {}",
         client.len()
     );
+    let fog_biomes = client
+        .values()
+        .filter(|b| b.fog_identifier.is_some())
+        .count();
+    let sky_biomes = client.values().filter(|b| b.sky_color.is_some()).count();
+    let atmos_biomes = client
+        .values()
+        .filter(|b| b.atmosphere_identifier.is_some())
+        .count();
+    assert_eq!(fog_biomes, 89, "every client biome has fog appearance");
+    assert_eq!(sky_biomes, 3, "three biomes use fixed sky_color");
+    assert_eq!(atmos_biomes, 88, "atmosphere identifiers present");
+    let plains = client.get("minecraft:plains").unwrap();
+    assert_eq!(
+        plains.fog_identifier.as_deref(),
+        Some("minecraft:fog_plains")
+    );
     assert!(
         !referenced_maps.is_empty(),
         "some client biomes reference colour maps"

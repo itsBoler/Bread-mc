@@ -9,8 +9,10 @@
 //! BREAD distributes no Mojang assets; see docs/audit/asset-inventory.md.
 
 pub mod atlas;
+pub mod atmosphere;
 pub mod block_table;
 pub mod colormap;
+pub mod fog;
 pub mod jsonc;
 pub mod lighting;
 pub mod pack;
@@ -23,6 +25,7 @@ pub use atlas::{
     AtlasError, AtlasImage, AtlasOptions, TileLoader, TileRect, build_atlas, build_atlas_with,
     image_bytes_to_rgba8,
 };
+pub use atmosphere::{AtmosphereSettings, parse_atmosphere_settings};
 pub use block_table::{
     BlockDef, BlockMaterial, BlockTable, CardinalDirection, FaceTint, GeometrySpec, Occlusion,
     StairCorner, StairDir, TintSlot, VerticalHalf,
@@ -32,10 +35,11 @@ pub use colormap::{
     Rgb, TintSource, parse_client_biome, parse_climate,
 };
 pub use error::ResourceError;
+pub use fog::{FogDefinition, FogDistance, FogRenderDistance, FogTransition, parse_fog_definition};
 pub use lighting::{
-    AmbientDef, BedrockDirectional, BedrockLighting, FlashLight, KeyframedColor, KeyframedScalar,
-    OrbitalLight, WorldLightingSettings, parse_bedrock_lighting, parse_world_lighting,
-    validate_world_lighting,
+    AmbientDef, BedrockDirectional, BedrockLighting, FlashLight, FogSettings, KeyframedColor,
+    KeyframedScalar, OrbitalLight, SkySettings, WorldLightingSettings, parse_bedrock_lighting,
+    parse_world_lighting, validate_world_lighting,
 };
 pub use pack::{BlockTextureEntry, BlockTextureMap, PackManifest, ResourcePack, TextureMapping};
 pub use pbr_atlas::build_data_atlas;

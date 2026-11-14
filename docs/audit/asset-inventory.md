@@ -35,9 +35,9 @@ Whole-tree extensions: 9,022 JSON · 5,126 PNG · 4,761 FSB · 3,328 TGA · 29 `
 | `models/` | **194 `.geo.json`** (190 entity, 4 block: shelf_mushroom, straw_bed) + legacy `mobs.json` |
 | `animations/`, `animation_controllers/` | 143 + 73 (216 total incl. v1.0/v2 naming variants) |
 | `render_controllers/` | 173 files; 2 files have a **space before `.json`** (`donkey.v4.render_controllers .json`); 1 typo `cow.v2.render_controllres.json` |
-| `fogs/` | 80 `minecraft:fog_settings` (distance air/water/weather, color, `render_distance_type`, transitions) |
+| `fogs/` | 80 `minecraft:fog_settings`: air 14 (9 `render`, 5 `fixed`), water 79, weather 13, lava 6, lava_resistance 6, powder_snow 1; fields `fog_start`/`fog_end`/`fog_color`/`render_distance_type`, water `transition_fog` |
 | `lighting/` | 15 `minecraft:lighting_settings` (2 orbital, 13 static). `global.json`: orbital sun illuminance (9 keyframes) / color (9), moon (6), ambient `#FFFFFF` 0.02 lx, `sky.intensity 1.0`, `emissive.desaturation 0.0`, flash 10 lx. Official units/semantics documented in ADR-0008; no lux→renderer conversion implemented |
-| `atmospherics/` | 17 `minecraft:atmosphere_settings` (zenith/horizon, rayleigh/mie strengths, horizon blend stops) |
+| `atmospherics/` | 17 `minecraft:atmosphere_settings`: keyframed `sky_zenith_color` + `sky_horizon_color` all present; rayleigh/mie/sun-glare; horizon blend stops. Exact scattering equations UNKNOWN (ADR-0009) |
 | `color_grading/` | 14 `minecraft:color_grading_settings` (midtones/highlights/shadows gain/gamma/offset/saturation; tonemapper ops documented in HTML doc) |
 | `water/water.json` | `minecraft:default_water`, `format_version 1.21.120`: caustics + waves parameters, particle concentrations |
 | `biomes/*.client_biome.json` | **89** client biome visual defs (`fog_identifier`, `water_surface_color`, `grass_appearance`/`foliage_appearance`); legacy combined `biomes_client.json`: JSONC, **71** keys. Measured 2026-11-14: 3 biomes tint via colour maps (swamp family), 10 use fixed grass RGB, 8 fixed foliage RGB |

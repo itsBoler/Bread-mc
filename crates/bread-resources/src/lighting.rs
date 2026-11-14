@@ -23,7 +23,27 @@
 
 use serde_json::Value;
 
+use crate::colormap::Rgb;
 use crate::error::ResourceError;
+
+/// BREAD sky configuration (sRGB colours; linearized by the renderer).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SkySettings {
+    pub zenith_color: Rgb,
+    pub horizon_color: Rgb,
+    pub sun_glow_color: Rgb,
+    pub sun_glow_intensity: f32,
+    pub sun_glow_power: f32,
+}
+
+/// BREAD renderer fog configuration (world units; density is BREAD-defined).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FogSettings {
+    pub color: Rgb,
+    pub start: f32,
+    pub end: f32,
+    pub density: f32,
+}
 
 /// BREAD renderer lighting values (normalized; not Bedrock lux).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -43,6 +63,8 @@ pub struct WorldLightingSettings {
     pub emissive_strength: f32,
     /// Official `emissive.desaturation` (0 = keep albedo hue, 1 = luma).
     pub emissive_desaturation: f32,
+    pub sky: SkySettings,
+    pub fog: FogSettings,
 }
 
 fn number(v: &Value, path: &str, field: &str) -> Result<f32, ResourceError> {
@@ -96,6 +118,16 @@ fn leak_field(key: &str) -> &'static str {
         "emissive_strength" => "emissive_strength",
         "emissive_desaturation" => "emissive_desaturation",
         "specular_color" => "specular_color",
+        "sky" => "sky",
+        "fog" => "fog",
+        "zenith_color" => "zenith_color",
+        "horizon_color" => "horizon_color",
+        "sun_glow_color" => "sun_glow_color",
+        "sun_glow_intensity" => "sun_glow_intensity",
+        "sun_glow_power" => "sun_glow_power",
+        "start" => "start",
+        "end" => "end",
+        "density" => "density",
         _ => "bread:world_lighting",
     }
 }
@@ -111,6 +143,17 @@ pub fn parse_world_lighting(src: &str, path: &str) -> Result<WorldLightingSettin
         })?;
     let sun = required(wl, "sun", path)?;
     let ambient = required(wl, "ambient", path)?;
+    let sky = required(wl, "sky", path)?;
+    let fog = required(wl, "fog", path)?;
+    let hex = |v: &Value, field: &str| -> Result<Rgb, ResourceError> {
+        v.as_str()
+            .ok_or_else(|| ResourceError::InvalidValue {
+                path: path.into(),
+                field: field.into(),
+                value: v.to_string(),
+            })
+            .and_then(Rgb::from_hex)
+    };
     let settings = WorldLightingSettings {
         sun_direction: array3(required(sun, "direction", path)?, path, "sun.direction")?,
         sun_color: array3(required(sun, "color", path)?, path, "sun.color")?,
@@ -137,6 +180,27 @@ pub fn parse_world_lighting(src: &str, path: &str) -> Result<WorldLightingSettin
             path,
             "emissive_desaturation",
         )?,
+        sky: SkySettings {
+            zenith_color: hex(required(sky, "zenith_color", path)?, "sky.zenith_color")?,
+            horizon_color: hex(required(sky, "horizon_color", path)?, "sky.horizon_color")?,
+            sun_glow_color: hex(required(sky, "sun_glow_color", path)?, "sky.sun_glow_color")?,
+            sun_glow_intensity: number(
+                required(sky, "sun_glow_intensity", path)?,
+                path,
+                "sky.sun_glow_intensity",
+            )?,
+            sun_glow_power: number(
+                required(sky, "sun_glow_power", path)?,
+                path,
+                "sky.sun_glow_power",
+            )?,
+        },
+        fog: FogSettings {
+            color: hex(required(fog, "color", path)?, "fog.color")?,
+            start: number(required(fog, "start", path)?, path, "fog.start")?,
+            end: number(required(fog, "end", path)?, path, "fog.end")?,
+            density: number(required(fog, "density", path)?, path, "fog.density")?,
+        },
     };
     validate_world_lighting(&settings, path)?;
     Ok(settings)
@@ -179,6 +243,28 @@ pub fn validate_world_lighting(s: &WorldLightingSettings, path: &str) -> Result<
             "emissive_desaturation",
             s.emissive_desaturation.to_string(),
         ));
+    }
+    if !s.sky.sun_glow_intensity.is_finite() || s.sky.sun_glow_intensity < 0.0 {
+        return Err(bad(
+            "sky.sun_glow_intensity",
+            s.sky.sun_glow_intensity.to_string(),
+        ));
+    }
+    if !s.sky.sun_glow_power.is_finite() || !(1.0..=256.0).contains(&s.sky.sun_glow_power) {
+        return Err(bad("sky.sun_glow_power", s.sky.sun_glow_power.to_string()));
+    }
+    if !s.fog.start.is_finite()
+        || !s.fog.end.is_finite()
+        || s.fog.start < 0.0
+        || s.fog.end < s.fog.start
+    {
+        return Err(bad(
+            "fog.start/end",
+            format!("{}..{}", s.fog.start, s.fog.end),
+        ));
+    }
+    if !s.fog.density.is_finite() || !(0.0..=1.0).contains(&s.fog.density) {
+        return Err(bad("fog.density", s.fog.density.to_string()));
     }
     Ok(())
 }
@@ -361,7 +447,7 @@ fn parse_orbital_light(v: &Value) -> Result<OrbitalLight, ResourceError> {
     Ok(OrbitalLight { illuminance, color })
 }
 
-fn parse_keyframed_scalar(v: &Value) -> Result<KeyframedScalar, ResourceError> {
+pub(crate) fn parse_keyframed_scalar(v: &Value) -> Result<KeyframedScalar, ResourceError> {
     let mut keyframes = Vec::new();
     match v {
         Value::Number(_) => keyframes.push((0.0, number(v, "<lighting>", "illuminance")?)),
@@ -383,7 +469,7 @@ fn parse_keyframed_scalar(v: &Value) -> Result<KeyframedScalar, ResourceError> {
     Ok(KeyframedScalar { keyframes })
 }
 
-fn parse_keyframed_color(
+pub(crate) fn parse_keyframed_color(
     v: &Value,
     path: &str,
     field: &str,
@@ -523,7 +609,7 @@ fn sample_color(keyframes: &[(f32, [u8; 3])], time: f32) -> [u8; 3] {
 mod tests {
     use super::*;
 
-    const FIXTURE: &str = r#"{
+    const FIXTURE: &str = r##"{
         "format_version": "1.0.0",
         "bread:world_lighting": {
             "sun": {
@@ -538,9 +624,22 @@ mod tests {
             },
             "sky_intensity": 1.0,
             "emissive_strength": 2.5,
-            "emissive_desaturation": 0.0
+            "emissive_desaturation": 0.0,
+            "sky": {
+                "zenith_color": "#5B87C8",
+                "horizon_color": "#BFD7F0",
+                "sun_glow_color": "#FFF2D0",
+                "sun_glow_intensity": 0.35,
+                "sun_glow_power": 48.0
+            },
+            "fog": {
+                "color": "#BFD7F0",
+                "start": 28.0,
+                "end": 96.0,
+                "density": 0.55
+            }
         }
-    }"#;
+    }"##;
 
     #[test]
     fn parses_bread_world_lighting() {
@@ -551,6 +650,18 @@ mod tests {
         assert_eq!(s.sky_intensity, 1.0);
         assert_eq!(s.emissive_strength, 2.5);
         assert_eq!(s.emissive_desaturation, 0.0);
+        assert_eq!(
+            s.sky.zenith_color,
+            Rgb {
+                r: 0x5B,
+                g: 0x87,
+                b: 0xC8
+            }
+        );
+        assert_eq!(s.sky.sun_glow_power, 48.0);
+        assert_eq!(s.fog.start, 28.0);
+        assert_eq!(s.fog.end, 96.0);
+        assert_eq!(s.fog.density, 0.55);
     }
 
     #[test]

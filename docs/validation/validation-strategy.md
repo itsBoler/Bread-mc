@@ -81,6 +81,10 @@ Every claim lives in a reference record (`docs/references/<domain>-reference.md`
   tint+PBR golden; quantitative sun-angle/ambient/sky-intensity/emissive-desaturation
   checks; BRDF preservation under a second light; samples-gated ingestion of all 15
   official lighting documents; separate CPU-mesh and upload-byte measurements.
-- Phase 5 later: fog/sky/water/translucency scenes; each decision carries an evidence class.
+- Phase 5 slice 4: day/dusk sky goldens, near/far fog goldens, PBR-through-fog and
+  cutout-fog goldens; quantitative sky determinism, fog density monotonicity, fog-colour,
+  fog-geometry, sky-unaffected-by-fog and fog+lighting checks; samples-gated ingestion of
+  17 atmosphere + 80 fog documents.
+- Phase 5 later: water/translucency scenes; each decision carries an evidence class.
 - Phase 6+: behavioral corpus seeded from Tier-1 block docs; world-engine golden saves.
 - Phase 9: redstone corpus with per-case evidence records.

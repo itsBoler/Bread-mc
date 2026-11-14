@@ -290,6 +290,12 @@ pub struct ClientBiome {
     pub foliage: Option<TintSource>,
     pub dry_foliage: Option<Rgb>,
     pub grass_is_shaded: bool,
+    /// Official `minecraft:fog_appearance.fog_identifier`.
+    pub fog_identifier: Option<String>,
+    /// Official `minecraft:sky_color.sky_color` (fixed colour form).
+    pub sky_color: Option<Rgb>,
+    /// Official `minecraft:atmosphere_identifier.atmosphere_identifier`.
+    pub atmosphere_identifier: Option<String>,
 }
 
 /// Parse a client biome document.
@@ -333,6 +339,22 @@ pub fn parse_client_biome(src: &str, path_hint: &str) -> Result<ClientBiome, Res
         .and_then(|g| g.get("grass_is_shaded"))
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    let fog_identifier = components
+        .and_then(|c| c.get("minecraft:fog_appearance"))
+        .and_then(|f| f.get("fog_identifier"))
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let sky_color = components
+        .and_then(|c| c.get("minecraft:sky_color"))
+        .and_then(|s| s.get("sky_color"))
+        .and_then(Value::as_str)
+        .map(Rgb::from_hex)
+        .transpose()?;
+    let atmosphere_identifier = components
+        .and_then(|c| c.get("minecraft:atmosphere_identifier"))
+        .and_then(|a| a.get("atmosphere_identifier"))
+        .and_then(Value::as_str)
+        .map(str::to_owned);
 
     Ok(ClientBiome {
         identifier,
@@ -340,6 +362,9 @@ pub fn parse_client_biome(src: &str, path_hint: &str) -> Result<ClientBiome, Res
         foliage,
         dry_foliage,
         grass_is_shaded,
+        fog_identifier,
+        sky_color,
+        atmosphere_identifier,
     })
 }
 

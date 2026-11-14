@@ -30,6 +30,8 @@ pub const MATERIAL_CUTOUT: &str = "alpha-cutout";
 pub const MATERIAL_PBR_OPAQUE: &str = "pbr-opaque";
 /// PBR-shaded alpha-cutout geometry.
 pub const MATERIAL_PBR_CUTOUT: &str = "pbr-cutout";
+/// Gradient sky (fullscreen triangle, no vertex buffer, no depth write).
+pub const MATERIAL_SKY: &str = "sky";
 
 /// Camera uniform block. `view_proj` transforms world → clip; `camera_pos`
 /// is the world-space eye needed by the PBR shading model's view vector.
@@ -37,6 +39,8 @@ pub const MATERIAL_PBR_CUTOUT: &str = "pbr-cutout";
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct CameraUniform {
     pub view_proj: [[f32; 4]; 4],
+    /// Inverse view-projection, used by the sky pass to reconstruct rays.
+    pub inv_view_proj: [[f32; 4]; 4],
     pub camera_pos: [f32; 4],
 }
 
@@ -164,6 +168,51 @@ impl MaterialSystem {
             )
         };
 
+        let make_sky = || -> Result<wgpu::RenderPipeline, RenderError> {
+            Ok(
+                device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some("bread-material-sky"),
+                    layout: Some(&pipeline_layout),
+                    vertex: wgpu::VertexState {
+                        module: &shader,
+                        entry_point: Some("vs_sky"),
+                        compilation_options: Default::default(),
+                        buffers: &[],
+                    },
+                    fragment: Some(wgpu::FragmentState {
+                        module: &shader,
+                        entry_point: Some("fs_sky"),
+                        compilation_options: Default::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format: color_format,
+                            blend: Some(wgpu::BlendState::REPLACE),
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    primitive: wgpu::PrimitiveState {
+                        topology: wgpu::PrimitiveTopology::TriangleList,
+                        cull_mode: None,
+                        ..Default::default()
+                    },
+                    // Drawn before world geometry; the pass has a depth
+                    // attachment, so the pipeline must declare the same
+                    // format, but sky never writes or tests depth.
+                    depth_stencil: Some(wgpu::DepthStencilState {
+                        format: wgpu::TextureFormat::Depth24Plus,
+                        depth_write_enabled: Some(false),
+                        // Drawn last: only pixels still at the cleared depth
+                        // (1.0) are sky, so geometry occludes sky shading.
+                        depth_compare: Some(wgpu::CompareFunction::Equal),
+                        stencil: wgpu::StencilState::default(),
+                        bias: wgpu::DepthBiasState::default(),
+                    }),
+                    multisample: wgpu::MultisampleState::default(),
+                    multiview_mask: None,
+                    cache: None,
+                }),
+            )
+        };
+
         let mut pipelines = HashMap::new();
         pipelines.insert(MATERIAL_OPAQUE, make("bread-material-opaque", "fs_opaque")?);
         pipelines.insert(MATERIAL_CUTOUT, make("bread-material-cutout", "fs_cutout")?);
@@ -175,6 +224,7 @@ impl MaterialSystem {
             MATERIAL_PBR_CUTOUT,
             make("bread-material-pbr-cutout", "fs_cutout_pbr")?,
         );
+        pipelines.insert(MATERIAL_SKY, make_sky()?);
 
         Ok(Self {
             camera_layout,
@@ -257,5 +307,6 @@ mod tests {
         assert_eq!(MATERIAL_CUTOUT, "alpha-cutout");
         assert_eq!(MATERIAL_PBR_OPAQUE, "pbr-opaque");
         assert_eq!(MATERIAL_PBR_CUTOUT, "pbr-cutout");
+        assert_eq!(MATERIAL_SKY, "sky");
     }
 }

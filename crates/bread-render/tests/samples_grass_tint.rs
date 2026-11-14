@@ -72,6 +72,9 @@ fn real_grass_block_is_tinted_from_the_official_colormap() {
         foliage: Some(TintSource::ColorMap("foliage".to_owned())),
         dry_foliage: None,
         grass_is_shaded: false,
+        fog_identifier: None,
+        sky_color: None,
+        atmosphere_identifier: None,
     };
     let mut client = std::collections::BTreeMap::new();
     client.insert(biome.identifier.clone(), biome);

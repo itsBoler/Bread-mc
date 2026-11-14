@@ -351,6 +351,7 @@ pub struct RenderWorld {
     cutout_pipeline: wgpu::RenderPipeline,
     opaque_pbr_pipeline: wgpu::RenderPipeline,
     cutout_pbr_pipeline: wgpu::RenderPipeline,
+    sky_pipeline: wgpu::RenderPipeline,
 }
 
 impl RenderWorld {
@@ -422,6 +423,11 @@ impl RenderWorld {
             .pipeline(crate::material::MATERIAL_PBR_CUTOUT)
             .expect("PBR cutout material is always registered")
             .clone();
+        let sky_pipeline = core
+            .materials
+            .pipeline(crate::material::MATERIAL_SKY)
+            .expect("sky material is always registered")
+            .clone();
         Ok(Self {
             store: MeshStore::new(),
             atlas_texture,
@@ -436,6 +442,7 @@ impl RenderWorld {
             cutout_pipeline,
             opaque_pbr_pipeline,
             cutout_pbr_pipeline,
+            sky_pipeline,
         })
     }
 
@@ -450,6 +457,7 @@ impl RenderWorld {
             0,
             bytemuck::bytes_of(&crate::material::CameraUniform {
                 view_proj: view_projection.to_cols_array_2d(),
+                inv_view_proj: inverse.to_cols_array_2d(),
                 camera_pos: [eye.x, eye.y, eye.z, 1.0],
             }),
         );
@@ -618,7 +626,7 @@ fn draw_store(
 
     // Opaque pass first, then cutout (inside one render pass; cutout needs
     // depth-tested coverage, blended translucent will be a separate pass in Phase 5).
-    // Draw order: all opaque (classic then PBR), then all cutout.
+    // Draw order: all opaque (classic then PBR), then all cutout, then sky.
     for section in &visible {
         let Some(buffers) = section.opaque.as_ref() else {
             continue;
@@ -671,6 +679,14 @@ fn draw_store(
         stats.draw_calls += 1;
         stats.indices += buffers.index_count;
     }
+    // Sky last: depth-equal against the cleared far plane means only
+    // background pixels are shaded. It uses no world state and is never fogged.
+    pass.set_pipeline(&world.sky_pipeline);
+    pass.set_bind_group(0, &world.atlas_bind_group, &[]);
+    pass.set_bind_group(1, &world.camera_bind_group, &[]);
+    pass.draw(0..3, 0..1);
+    stats.draw_calls += 1;
+
     // Vertices: count once per section with any visible geometry.
     stats.vertices = visible
         .iter()

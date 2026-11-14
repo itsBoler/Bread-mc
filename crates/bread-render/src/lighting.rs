@@ -21,7 +21,7 @@
 use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
 
-use bread_resources::WorldLightingSettings;
+use bread_resources::{FogSettings, SkySettings, WorldLightingSettings};
 
 use crate::error::RenderError;
 
@@ -44,7 +44,27 @@ pub struct AmbientLight {
     pub specular_color: [f32; 3],
 }
 
-/// Complete world lighting for one frame.
+/// Sky gradient + sun-glow configuration (linear RGB).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SkyLighting {
+    pub zenith: [f32; 3],
+    pub horizon: [f32; 3],
+    pub sun_glow: [f32; 3],
+    pub glow_intensity: f32,
+    pub glow_power: f32,
+}
+
+/// Distance fog (linear RGB, world-unit distances).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FogLighting {
+    pub color: [f32; 3],
+    pub start: f32,
+    pub end: f32,
+    /// BREAD-defined strength multiplier (0 = off, 1 = full range).
+    pub density: f32,
+}
+
+/// Complete world lighting/environment for one frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WorldLighting {
     pub sun: DirectionalLight,
@@ -55,6 +75,8 @@ pub struct WorldLighting {
     pub emissive_strength: f32,
     /// Official `emissive.desaturation` semantics (0–1).
     pub emissive_desaturation: f32,
+    pub sky: SkyLighting,
+    pub fog: FogLighting,
 }
 
 impl Default for WorldLighting {
@@ -75,7 +97,64 @@ impl Default for WorldLighting {
             sky_intensity: 1.0,
             emissive_strength: 2.5,
             emissive_desaturation: 0.0,
+            sky: SkyLighting {
+                zenith: srgb_to_linear([0x5B, 0x87, 0xC8]),
+                horizon: srgb_to_linear([0xBF, 0xD7, 0xF0]),
+                sun_glow: srgb_to_linear([0xFF, 0xF2, 0xD0]),
+                glow_intensity: 0.35,
+                glow_power: 48.0,
+            },
+            fog: FogLighting {
+                color: srgb_to_linear([0xBF, 0xD7, 0xF0]),
+                start: 28.0,
+                end: 96.0,
+                density: 0.55,
+            },
         }
+    }
+}
+
+/// sRGB byte → linear float (sky/fog resource colours are authored as sRGB).
+fn srgb_to_linear(c: [u8; 3]) -> [f32; 3] {
+    let f = |v: u8| {
+        let s = v as f32 / 255.0;
+        if s <= 0.04045 {
+            s / 12.92
+        } else {
+            ((s + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    [f(c[0]), f(c[1]), f(c[2])]
+}
+
+fn sky_from(settings: &SkySettings) -> SkyLighting {
+    SkyLighting {
+        zenith: srgb_to_linear([
+            settings.zenith_color.r,
+            settings.zenith_color.g,
+            settings.zenith_color.b,
+        ]),
+        horizon: srgb_to_linear([
+            settings.horizon_color.r,
+            settings.horizon_color.g,
+            settings.horizon_color.b,
+        ]),
+        sun_glow: srgb_to_linear([
+            settings.sun_glow_color.r,
+            settings.sun_glow_color.g,
+            settings.sun_glow_color.b,
+        ]),
+        glow_intensity: settings.sun_glow_intensity,
+        glow_power: settings.sun_glow_power,
+    }
+}
+
+fn fog_from(settings: &FogSettings) -> FogLighting {
+    FogLighting {
+        color: srgb_to_linear([settings.color.r, settings.color.g, settings.color.b]),
+        start: settings.start,
+        end: settings.end,
+        density: settings.density,
     }
 }
 
@@ -123,6 +202,22 @@ impl WorldLighting {
                 settings.emissive_desaturation
             )));
         }
+        if settings.sky.sun_glow_intensity < 0.0
+            || !(1.0..=256.0).contains(&settings.sky.sun_glow_power)
+        {
+            return Err(RenderError::Lighting(
+                "sky glow intensity/power out of range".into(),
+            ));
+        }
+        if settings.fog.start < 0.0
+            || settings.fog.end < settings.fog.start
+            || !(0.0..=1.0).contains(&settings.fog.density)
+        {
+            return Err(RenderError::Lighting(format!(
+                "fog range/density invalid: {}..{}, density {}",
+                settings.fog.start, settings.fog.end, settings.fog.density
+            )));
+        }
         Ok(Self {
             sun: DirectionalLight {
                 direction: direction.normalize(),
@@ -137,6 +232,8 @@ impl WorldLighting {
             sky_intensity: settings.sky_intensity,
             emissive_strength: settings.emissive_strength,
             emissive_desaturation: settings.emissive_desaturation,
+            sky: sky_from(&settings.sky),
+            fog: fog_from(&settings.fog),
         })
     }
 
@@ -163,11 +260,36 @@ impl WorldLighting {
                 self.sky_intensity,
             ],
             emissive: [self.emissive_strength, self.emissive_desaturation, 0.0, 0.0],
+            sky_zenith: [
+                self.sky.zenith[0],
+                self.sky.zenith[1],
+                self.sky.zenith[2],
+                self.sky.glow_intensity,
+            ],
+            sky_horizon: [
+                self.sky.horizon[0],
+                self.sky.horizon[1],
+                self.sky.horizon[2],
+                0.0,
+            ],
+            sky_sun_glow: [
+                self.sky.sun_glow[0],
+                self.sky.sun_glow[1],
+                self.sky.sun_glow[2],
+                self.sky.glow_power,
+            ],
+            fog_color: [
+                self.fog.color[0],
+                self.fog.color[1],
+                self.fog.color[2],
+                self.fog.density,
+            ],
+            fog_params: [self.fog.start, self.fog.end, 0.0, 0.0],
         }
     }
 }
 
-/// GPU layout. Five `vec4` rows (80 bytes), matching WGSL `Lighting`.
+/// GPU layout. Ten `vec4` rows (160 bytes), matching WGSL `Lighting`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct LightingUniform {
@@ -181,6 +303,16 @@ pub struct LightingUniform {
     pub ambient_specular: [f32; 4],
     /// x = emissive strength, y = emissive desaturation.
     pub emissive: [f32; 4],
+    /// rgb = sky zenith (linear), w = sun-glow intensity.
+    pub sky_zenith: [f32; 4],
+    /// rgb = sky horizon (linear).
+    pub sky_horizon: [f32; 4],
+    /// rgb = sun-glow colour, w = glow power.
+    pub sky_sun_glow: [f32; 4],
+    /// rgb = fog colour (linear), w = density.
+    pub fog_color: [f32; 4],
+    /// x = fog start, y = fog end (world units).
+    pub fog_params: [f32; 4],
 }
 
 #[cfg(test)]
@@ -198,6 +330,35 @@ mod tests {
             sky_intensity: 0.8,
             emissive_strength: 2.0,
             emissive_desaturation: 0.25,
+            sky: SkySettings {
+                zenith_color: bread_resources::Rgb {
+                    r: 0x5B,
+                    g: 0x87,
+                    b: 0xC8,
+                },
+                horizon_color: bread_resources::Rgb {
+                    r: 0xBF,
+                    g: 0xD7,
+                    b: 0xF0,
+                },
+                sun_glow_color: bread_resources::Rgb {
+                    r: 0xFF,
+                    g: 0xF2,
+                    b: 0xD0,
+                },
+                sun_glow_intensity: 0.35,
+                sun_glow_power: 48.0,
+            },
+            fog: FogSettings {
+                color: bread_resources::Rgb {
+                    r: 0xBF,
+                    g: 0xD7,
+                    b: 0xF0,
+                },
+                start: 4.0,
+                end: 24.0,
+                density: 0.5,
+            },
         }
     }
 
@@ -233,7 +394,12 @@ mod tests {
         assert_eq!(u.ambient_specular[3], 0.8);
         assert_eq!(u.emissive[0], 2.0);
         assert_eq!(u.emissive[1], 0.25);
-        assert_eq!(size_of::<LightingUniform>(), 80, "five vec4 rows");
+        assert_eq!(u.sky_zenith[3], 0.35);
+        assert_eq!(u.sky_sun_glow[3], 48.0);
+        assert_eq!(u.fog_color[3], 0.5);
+        assert_eq!(u.fog_params[0], 4.0);
+        assert_eq!(u.fog_params[1], 24.0);
+        assert_eq!(size_of::<LightingUniform>(), 160, "ten vec4 rows");
     }
 
     #[test]
