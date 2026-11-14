@@ -198,6 +198,37 @@
             "textures": "pbr_metal",
             "pbr": true,
             "ambient_occlusion": 2.0
+        },
+        "bread:redstone_wire": {
+            "geometry": "cross",
+            "occlusion": "none",
+            "material": "cutout",
+            "sound": "stone",
+            "textures": "redstone_wire",
+            "collision": "none"
+        },
+        "bread:redstone_torch": {
+            "geometry": "cube",
+            "occlusion": "full",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": "redstone_torch",
+            "collision": "none"
+        },
+        "bread:redstone_lamp_off": {
+            "geometry": "cube",
+            "occlusion": "full",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": "redstone_lamp_off"
+        },
+        "bread:redstone_lamp_on": {
+            "geometry": "cube",
+            "occlusion": "full",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": "redstone_lamp_on",
+            "pbr": true
         }
     }
 }

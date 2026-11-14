@@ -29,6 +29,8 @@ use crate::interaction::{
     raycast,
 };
 use crate::player::{PlayerConfig, PlayerController, PlayerInput, build_collision_table};
+use crate::redstone::RedstoneSystem;
+use bread_simulation::{Face, FaceMask, RedstoneRole};
 
 /// Touch look sensitivity (radians per screen pixel). BREAD-defined.
 const TOUCH_LOOK_SENSITIVITY: f32 = 0.0035;
@@ -82,6 +84,8 @@ pub struct Game {
     player: PlayerController,
     /// Hotbar contents/selection (gameplay state, never renderer state).
     inventory: Inventory,
+    /// Generic redstone bindings for fixture components.
+    redstone: RedstoneSystem,
     /// BREAD-defined interaction reach (blocks).
     reach: f64,
     fov_y_radians: f32,
@@ -119,6 +123,31 @@ impl Game {
         // Collision lookup is resolved once from the same canonical state
         // table the renderer uses, so physics cannot drift from block data.
         let colliders = build_collision_table(&registry, &table);
+        let mut redstone = RedstoneSystem::new();
+        redstone.bind(&registry, "bread:redstone_wire", RedstoneRole::Wire);
+        redstone.bind(
+            &registry,
+            "bread:redstone_torch",
+            RedstoneRole::Producer {
+                power: 15,
+                faces: FaceMask::from_faces(&[
+                    Face::Down,
+                    Face::Up,
+                    Face::North,
+                    Face::South,
+                    Face::West,
+                    Face::East,
+                ]),
+                strong_face: Face::Up,
+            },
+        );
+        redstone.bind_consumer(
+            &registry,
+            "bread:redstone_lamp_off",
+            "bread:redstone_lamp_on",
+            1,
+        );
+
         let inventory = Inventory::with_slots([
             Some(fixture_state(&registry, "bread:stone")),
             Some(fixture_state(&registry, "bread:dirt")),
@@ -126,9 +155,9 @@ impl Game {
             Some(fixture_state(&registry, "bread:slab_bottom")),
             Some(fixture_state(&registry, "bread:stairs_north")),
             Some(fixture_state(&registry, "bread:fence")),
-            Some(fixture_state(&registry, "bread:wall")),
-            Some(fixture_state(&registry, "bread:glass")),
-            Some(fixture_state(&registry, "bread:leaves")),
+            Some(fixture_state(&registry, "bread:redstone_wire")),
+            Some(fixture_state(&registry, "bread:redstone_torch")),
+            Some(fixture_state(&registry, "bread:redstone_lamp_off")),
         ]);
 
         // Biome identity lives in the world; colours come from the resource
@@ -231,6 +260,7 @@ impl Game {
                 colliders,
             ),
             inventory,
+            redstone,
             reach: DEFAULT_REACH,
             fov_y_radians: 55.0_f32.to_radians(),
             clear_color: [0.055, 0.075, 0.14, 1.0],
@@ -293,6 +323,7 @@ impl Game {
         }
         if self.world.set_block(hit.block, air).ok()?.is_some() {
             self.mesher.notify_changed(hit.block);
+            self.sync_redstone();
             Some(hit.block)
         } else {
             None
@@ -322,10 +353,22 @@ impl Game {
         }
         if self.world.set_block(hit.adjacent, item).ok()?.is_some() {
             self.mesher.notify_changed(hit.adjacent);
+            self.sync_redstone();
             Some(hit.adjacent)
         } else {
             tracing::info!(?hit, "place skipped: write had no effect");
             None
+        }
+    }
+
+    /// Re-solve the generic redstone graph and mesh any consumer changes.
+    fn sync_redstone(&mut self) {
+        let changed = self.redstone.sync(&mut self.world);
+        if !changed.is_empty() {
+            tracing::info!(?changed, "redstone consumer states updated");
+            for pos in changed {
+                self.mesher.notify_changed(pos);
+            }
         }
     }
 
@@ -420,6 +463,7 @@ impl Game {
         let changed = self.world.set_block(pos, state)?.is_some();
         if changed {
             self.mesher.notify_changed(pos);
+            self.sync_redstone();
         }
         Ok(changed)
     }

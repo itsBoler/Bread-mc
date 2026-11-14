@@ -10,6 +10,7 @@ pub mod engine;
 pub mod game;
 pub mod interaction;
 pub mod player;
+pub mod redstone;
 pub mod touch;
 
 mod error;
@@ -23,4 +24,5 @@ pub use player::{
     PLAYER_TICK_SECONDS, Player, PlayerConfig, PlayerController, PlayerInput, PlayerTickResult,
     build_collision_table,
 };
+pub use redstone::RedstoneSystem;
 pub use touch::TouchInput;

@@ -494,6 +494,53 @@ fn hud_overlay_matches_golden() {
     compare_or_update_golden("hud_320x180.png", &pixels);
 }
 
+/// Redstone fixture family: torch, wire cross and lamp off/on side by side.
+/// This is a BREAD-authored visual control, not a vanilla parity reference.
+#[test]
+fn redstone_components_match_golden() {
+    let core = headless_core();
+    let registry = fixture_registry();
+    let mut world = World::new(StateId(0));
+    let id = |name: &str| registry.find(name).expect("fixture block registered");
+    for x in 0..12 {
+        for z in 0..3 {
+            world
+                .set_block(BlockPos::new(x, 0, z), id("bread:stone"))
+                .unwrap();
+        }
+    }
+    world
+        .set_block(BlockPos::new(1, 1, 1), id("bread:redstone_torch"))
+        .unwrap();
+    for x in 2..=6 {
+        world
+            .set_block(BlockPos::new(x, 1, 1), id("bread:redstone_wire"))
+            .unwrap();
+    }
+    world
+        .set_block(BlockPos::new(7, 1, 1), id("bread:redstone_lamp_off"))
+        .unwrap();
+    world
+        .set_block(BlockPos::new(9, 1, 1), id("bread:redstone_lamp_on"))
+        .unwrap();
+
+    let atlas_image = load_fixture_atlas();
+    let art = fixture_block_art(&registry, &atlas_image);
+    let sections = [SectionPos::new(0, 0, 0)];
+    let camera = PerspectiveCamera::look_at(
+        Vec3::new(6.0, 4.2, 7.5),
+        Vec3::new(5.5, 1.4, 1.0),
+        48.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        200.0,
+    )
+    .expect("camera");
+    let pixels = render_world(&core, &world, &art, &atlas_image, &sections, &camera);
+    assert_scene_content(&pixels, "redstone fixtures");
+    compare_or_update_golden("redstone_320x180.png", &pixels);
+}
+
 /// Shape showcase: one of every implemented archetype, side by side, so the
 /// golden image covers slabs, stairs, walls, fences and plants individually.
 #[test]

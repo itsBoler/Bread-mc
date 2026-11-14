@@ -36,6 +36,18 @@
         },
         "pbr_foliage": {
             "textures": "pbr_foliage"
+        },
+        "redstone_wire": {
+            "textures": "redstone_wire"
+        },
+        "redstone_torch": {
+            "textures": "redstone_torch"
+        },
+        "redstone_lamp_off": {
+            "textures": "redstone_lamp_off"
+        },
+        "redstone_lamp_on": {
+            "textures": "redstone_lamp_on"
         }
     }
 }
