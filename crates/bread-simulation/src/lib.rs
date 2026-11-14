@@ -22,6 +22,6 @@ mod error;
 pub use block_update::{BlockUpdate, BlockUpdateKind, BlockUpdateQueue};
 pub use error::SimulationError;
 pub use event::{EventQueue, QueuedEvent, SimulationEvent};
-pub use redstone::{Face, FaceMask, PowerGraph, PowerState, RedstoneRole};
+pub use redstone::{Face, FaceMask, PowerGraph, PowerState, RedstoneRole, RedstoneTorch, Repeater};
 pub use scheduler::{DEFAULT_TICK_RATE_HZ, MAX_TICKS_PER_ADVANCE, TickScheduler};
 pub use update_queue::{UpdateKind, UpdateQueue};

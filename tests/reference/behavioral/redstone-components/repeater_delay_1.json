@@ -1,0 +1,10 @@
+{
+  "id": "repeater_delay_1",
+  "component": "repeater",
+  "delay_redstone_ticks": 1,
+  "evidence_class": "VERIFIED_OFFICIAL",
+  "source": "https://learn.microsoft.com/en-us/minecraft/creator/documents/redstoneguide (2024-03-28): repeater outputs 15 for input >= 1 and has a built-in 1-tick delay",
+  "ticks": 3,
+  "inputs": [[1, 15]],
+  "expected": [[2, 15]]
+}

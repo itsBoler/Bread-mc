@@ -1,0 +1,10 @@
+{
+  "id": "repeater_short_off_pulse",
+  "component": "repeater",
+  "delay_redstone_ticks": 4,
+  "evidence_class": "VERIFIED_OFFICIAL",
+  "source": "https://learn.microsoft.com/en-us/minecraft/creator/documents/redstoneguide (2024-03-28): short off-pulses are suppressed by a longer repeater delay",
+  "ticks": 24,
+  "inputs": [[1, 15], [9, 0], [11, 15]],
+  "expected": [[8, 15], [16, 0], [24, 15]]
+}

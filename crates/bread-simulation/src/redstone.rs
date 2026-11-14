@@ -320,6 +320,153 @@ impl PowerState {
     }
 }
 
+/// Phase check: Bedrock outputs on odd (P) ticks and applies reads/writes on
+/// even (C) ticks (Microsoft Learn redstone guide, 2024-03-28).
+fn is_produce_tick(now: u64) -> bool {
+    now % 2 == 1
+}
+
+/// One scheduled output change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Transition {
+    due: u64,
+    output: u8,
+}
+
+/// Scheduled redstone repeater state machine.
+///
+/// Evidence: Microsoft Learn, "Guide to Redstone" (2024-03-28):
+/// - a signal of 1+ at the back outputs full strength 15 at the front;
+/// - delay is 1–4 redstone ticks (2–8 game ticks), default 1;
+/// - only the component directly in front is powered;
+/// - pulses shorter than the delay are extended to the delay and short
+///   off-pulses are suppressed.
+///
+/// The P/C-tick phase split follows the same guide. This state machine models
+/// one repeater; back/front placement and world updates are the caller's job.
+/// Exact vanilla edge-case scheduling remains **COMMUNITY_DOCUMENTED/GUIDE**,
+/// not verified against a running Bedrock client.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Repeater {
+    delay_game_ticks: u64,
+    output: u8,
+    last_sampled: u8,
+    queue: std::collections::VecDeque<Transition>,
+}
+
+impl Repeater {
+    /// `delay_redstone_ticks` must be 1..=4.
+    pub fn new(delay_redstone_ticks: u8) -> Option<Self> {
+        if !(1..=4).contains(&delay_redstone_ticks) {
+            return None;
+        }
+        Some(Self {
+            delay_game_ticks: delay_redstone_ticks as u64 * 2,
+            output: 0,
+            last_sampled: 0,
+            queue: std::collections::VecDeque::new(),
+        })
+    }
+
+    pub fn delay_redstone_ticks(&self) -> u8 {
+        (self.delay_game_ticks / 2) as u8
+    }
+
+    pub fn output(&self) -> u8 {
+        self.output
+    }
+
+    /// Advance one game tick with the current back-side input. Returns the new
+    /// output when it changes on this tick.
+    pub fn tick(&mut self, now: u64, input_power: u8) -> Option<u8> {
+        let mut changed = None;
+        if !is_produce_tick(now) {
+            while self.queue.front().is_some_and(|t| t.due <= now) {
+                let transition = self.queue.pop_front().expect("front exists");
+                self.output = transition.output;
+                changed = Some(self.output);
+            }
+        }
+        if is_produce_tick(now) {
+            let desired = if input_power > 0 { 15 } else { 0 };
+            if desired != self.last_sampled {
+                self.last_sampled = desired;
+                if let Some(last) = self.queue.back().copied() {
+                    if last.output != desired {
+                        self.queue.push_back(Transition {
+                            due: last.due + self.delay_game_ticks,
+                            output: desired,
+                        });
+                    }
+                } else if desired != self.output {
+                    self.queue.push_back(Transition {
+                        due: now + self.delay_game_ticks - 1,
+                        output: desired,
+                    });
+                }
+            }
+        }
+        changed
+    }
+
+    pub fn pending_transitions(&self) -> usize {
+        self.queue.len()
+    }
+}
+
+/// Scheduled redstone torch state machine.
+///
+/// Evidence: Microsoft Learn, "Guide to Redstone" (2024-03-28): a torch can be
+/// deactivated by powering the block it is attached to, and a torch adds about
+/// one redstone tick of delay (community-documented timing).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RedstoneTorch {
+    lit: bool,
+    last_support: bool,
+    pending: Option<(u64, bool)>,
+}
+
+impl Default for RedstoneTorch {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl RedstoneTorch {
+    pub fn new() -> Self {
+        Self {
+            lit: true,
+            last_support: false,
+            pending: None,
+        }
+    }
+
+    pub fn is_lit(&self) -> bool {
+        self.lit
+    }
+
+    /// Advance one game tick with the support block's powered state.
+    pub fn tick(&mut self, now: u64, support_powered: bool) -> Option<bool> {
+        let mut changed = None;
+        if !is_produce_tick(now) {
+            if let Some((due, desired)) = self.pending {
+                if due <= now {
+                    self.pending = None;
+                    self.lit = desired;
+                    changed = Some(desired);
+                }
+            }
+        }
+        if is_produce_tick(now) && support_powered != self.last_support {
+            self.last_support = support_powered;
+            // One redstone tick = 2 game ticks; the write lands on the
+            // following C-tick (odd P + 1).
+            self.pending = Some((now + 1, !support_powered));
+        }
+        changed
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -426,5 +573,73 @@ mod tests {
     fn empty_graph_is_zero() {
         let state = PowerGraph::new().solve();
         assert_eq!(state, PowerState::default());
+    }
+
+    #[test]
+    fn repeater_one_redstone_tick_outputs_full_power_on_c_tick() {
+        let mut r = Repeater::new(1).unwrap();
+        assert_eq!(r.output(), 0);
+        assert_eq!(r.tick(1, 15), None, "P-tick samples input");
+        assert_eq!(r.tick(2, 15), Some(15), "C-tick writes output");
+        assert_eq!(r.output(), 15);
+    }
+
+    #[test]
+    fn repeater_weak_input_is_boosted_to_fifteen() {
+        let mut r = Repeater::new(2).unwrap();
+        r.tick(1, 1);
+        assert_eq!(r.tick(4, 1), Some(15));
+    }
+
+    #[test]
+    fn repeater_delay_four_redstone_ticks_is_eight_game_ticks() {
+        let mut r = Repeater::new(4).unwrap();
+        assert_eq!(r.delay_redstone_ticks(), 4);
+        r.tick(1, 15);
+        for tick in 2..8 {
+            assert_eq!(r.tick(tick, 15), None, "tick {tick}");
+        }
+        assert_eq!(r.tick(8, 15), Some(15));
+    }
+
+    #[test]
+    fn repeater_extends_short_on_pulses_to_the_delay() {
+        let mut r = Repeater::new(4).unwrap();
+        r.tick(1, 15); // schedule on at 8
+        r.tick(3, 0); // input already off; extend on until 16
+        assert_eq!(r.tick(8, 0), Some(15));
+        assert_eq!(r.output(), 15);
+        assert_eq!(r.tick(16, 0), Some(0));
+    }
+
+    #[test]
+    fn repeater_suppresses_short_off_pulses() {
+        let mut r = Repeater::new(4).unwrap();
+        r.tick(1, 15);
+        assert_eq!(r.tick(8, 15), Some(15));
+        r.tick(9, 0); // schedule off at 16
+        r.tick(11, 15); // extend off until 24
+        assert_eq!(r.tick(15, 15), None);
+        assert_eq!(r.tick(16, 15), Some(0));
+        assert_eq!(r.tick(24, 15), Some(15));
+    }
+
+    #[test]
+    fn repeater_rejects_delays_outside_one_to_four() {
+        assert!(Repeater::new(0).is_none());
+        assert!(Repeater::new(5).is_none());
+        assert!(Repeater::new(4).is_some());
+    }
+
+    #[test]
+    fn torch_turns_off_and_on_after_one_redstone_tick() {
+        let mut torch = RedstoneTorch::new();
+        assert!(torch.is_lit());
+        assert_eq!(torch.tick(1, true), None);
+        assert_eq!(torch.tick(2, true), Some(false));
+        assert!(!torch.is_lit());
+        assert_eq!(torch.tick(3, false), None);
+        assert_eq!(torch.tick(4, false), Some(true));
+        assert!(torch.is_lit());
     }
 }

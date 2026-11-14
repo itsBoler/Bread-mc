@@ -1,0 +1,10 @@
+{
+  "id": "repeater_pulse_extension",
+  "component": "repeater",
+  "delay_redstone_ticks": 4,
+  "evidence_class": "VERIFIED_OFFICIAL",
+  "source": "https://learn.microsoft.com/en-us/minecraft/creator/documents/redstoneguide (2024-03-28): a pulse shorter than the delay is extended to the delay",
+  "ticks": 16,
+  "inputs": [[1, 15], [3, 0]],
+  "expected": [[8, 15], [16, 0]]
+}

@@ -1,0 +1,10 @@
+{
+  "id": "repeater_delay_4",
+  "component": "repeater",
+  "delay_redstone_ticks": 4,
+  "evidence_class": "VERIFIED_OFFICIAL",
+  "source": "https://learn.microsoft.com/en-us/minecraft/creator/documents/redstoneguide (2024-03-28): repeater delay can extend to 4 redstone ticks (8 game ticks)",
+  "ticks": 9,
+  "inputs": [[1, 1]],
+  "expected": [[8, 15]]
+}

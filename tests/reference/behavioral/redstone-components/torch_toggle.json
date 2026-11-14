@@ -1,0 +1,9 @@
+{
+  "id": "torch_toggle",
+  "component": "torch",
+  "evidence_class": "COMMUNITY_DOCUMENTED",
+  "source": "https://learn.microsoft.com/en-us/minecraft/creator/documents/redstoneguide (2024-03-28) plus community-documented ~1 redstone-tick torch delay",
+  "ticks": 4,
+  "inputs": [[1, true], [3, false]],
+  "expected": [[2, false], [4, true]]
+}
