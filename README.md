@@ -94,6 +94,10 @@ fidelity against the Bedrock reference; not a voxel demo.
   deterministic generic producer/conductor/insulator/wire/consumer power graph, and an
   evidence-tagged behavioral corpus runner. No vanilla component behavior/timings are claimed
   or implemented yet. 306 tests; 29 goldens unchanged.
+- **Phase 8b — fixture redstone circuit:** done increment — BREAD-authored torch/wire/lamp
+  states and textures, deterministic loaded-section scan/sync, lamp off/on transitions with
+  incremental remesh, and a redstone component golden. 311 tests; 30 goldens; 44-file asset
+  audit. Vanilla redstone timing/order remains UNKNOWN; ARM64 hardware NOT VERIFIED.
 - **Phase 5 slice 8 — specialized blocks:** done increment — state-driven doors, trapdoors,
   panes (INFERRED geometry), composters/cake (official sample boxes), collision consistency,
   family/state tests and showcase golden. 252 tests; 28 goldens. Remaining specialized

@@ -344,6 +344,18 @@ emulator -list-avds → bread_test
 - No vanilla redstone component behavior/ordering is claimed; Phase 8 remains
   PARTIAL. **ARM64 hardware: NOT VERIFIED.**
 
+## 10p. Phase 8b — fixture redstone integration (2026-11-14)
+
+- **311/311** workspace tests; **10/10** samples-gated; **30/30** goldens;
+  Clippy/fmt clean.
+- Torch→wire→lamp turns on, removing the torch turns it off, second sync is a
+  no-op, insulators/unbound blocks are ignored, identical worlds match.
+- APK: 44-file BREAD-only asset audit; clean-room reproducible arm64
+  `b39251d9…`, x86_64 `51b80350…`; AVD harness 4/4; startup resolves 29/30
+  fixture states (air intentionally unresolved).
+- BREAD fixture circuit only; vanilla redstone behavior/order is UNKNOWN.
+  **ARM64 hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

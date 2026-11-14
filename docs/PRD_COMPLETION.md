@@ -2,7 +2,7 @@
 
 **Created:** 2026-11-14
 **Source of truth:** `docs/PRD.md` (664 lines) and `docs/MASTER_ENGINEERING_DIRECTIVE`
-**Latest accepted baseline:** `2154df43` (Phase 8a redstone foundation)
+**Latest accepted baseline:** `74d40a6c` (Phase 8b redstone fixture integration)
 **Status legend:** DONE = implemented + validated · PARTIAL = subset implemented ·
 MISSING = absent · BLOCKED = external dependency · UNVERIFIED = implemented but lacks
 required reference/hardware validation.
@@ -24,7 +24,7 @@ measurements, limitations, and requirements satisfied.
 | 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures + five specialized families done; remaining specialized families and water/transparency open |
 | 6 World & simulation foundations | PARTIAL | block states/collision, lifecycle + deterministic streaming/cold parking, BREADW01 persistence, entity store/event queue, update queue; entity behavior/updates and budgeted/background streaming missing |
 | 7 Gameplay integration | PARTIAL | first playable loop: controller/physics/touch, raycast break/place, nine-slot hotbar, crosshair/HUD; no break timing/drops, item icons, slot persistence or crafting |
-| 8 Redstone engine | PARTIAL | official component schemas, generic deterministic power graph, 4-case corpus runner; no vanilla component behavior/world wiring |
+| 8 Redstone engine | PARTIAL | official schemas, generic power graph/corpus, world-integrated BREAD fixture torch/wire/lamp sync; no vanilla component behavior/timing |
 
 ---
 
@@ -144,9 +144,9 @@ measurements, limitations, and requirements satisfied.
 | Entity updates | PARTIAL | deterministic EntityStore infrastructure | behavior/updates/persistence |
 | Simulation state management | PARTIAL | world/scheduler/entities/events stores | integrated tick consumer/redstone |
 | Deterministic testing | DONE | scheduler/queue tests | expand behavioral corpus |
-| Redstone components | PARTIAL | official state-schema catalog; generic producer/conductor/consumer/wire roles | vanilla component state transitions/world wiring |
-| Signal propagation/ordering | PARTIAL | deterministic generic graph: producer faces, strong/weak conductors, wire decay | Bedrock update order/delays UNKNOWN |
-| Power calculations/interactions | PARTIAL | consumer threshold, strong/weak power concepts | repeater/comparator/torch/piston/observer rules |
+| Redstone components | PARTIAL | official state-schema catalog; generic roles; BREAD fixture torch/wire/lamp world sync | vanilla component states/timings |
+| Signal propagation/ordering | PARTIAL | deterministic graph + world scan/sync: producer faces, strong/weak conductors, wire decay | Bedrock update order/delays UNKNOWN |
+| Power calculations/interactions | PARTIAL | consumer threshold + off/on lamp transitions in world | repeater/comparator/torch/piston/observer rules |
 | Bedrock-specific validation | PARTIAL | evidence-tagged 4-case corpus runner + samples-gated schema checks | reference captures/vanilla behavioral cases |
 
 ### 2.8 Android runtime (PRD §9)
@@ -220,8 +220,8 @@ Player controller/touch/collision (7a) — DONE increment
   └─ block interaction/inventory/HUD (7b) — DONE increment
       └─ break timing/drops, icons, slot persistence, crafting remain open
 
-Redstone engine (8) — PARTIAL (8a foundation)
-  ├─ dust/torch/repeater/comparator/observer/piston/block — generic roles only
+Redstone engine (8) — PARTIAL (8a foundation + 8b fixture circuit)
+  ├─ dust/torch/repeater/comparator/observer/piston/block — generic roles + BREAD fixture torch/wire/lamp
   ├─ Bedrock behavioral corpus (evidence) — runner + 4 spec-shape cases
   └─ simulation-performance optimization — not started
 
@@ -304,6 +304,10 @@ Water/translucency (5-remaining)
   producer/conductor/consumer graph and corpus runner. Vanilla component
   behavior, state transitions, delays, update ordering and world wiring remain
   open; exact vanilla semantics are UNKNOWN.
+- **8b — BREAD fixture circuit integration:** DONE increment (`74d40a6c`).
+  BREAD-authored torch/wire/lamp states/assets, deterministic world scan/sync,
+  lamp off/on transitions and remesh, redstone render golden. Still not a
+  vanilla redstone implementation; timings/order remain UNKNOWN.
 - DoD: behavioral tests against documented Bedrock semantics; performance budget;
   unresolved discrepancies documented as UNKNOWN/INFERRED.
 
@@ -346,3 +350,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `7dd96bfe` | Phase 7a | player AABB physics/collision, first-person camera, touch joystick/look/jump, shape-derived collision; 282 tests/28 goldens | PRD §7/§9 |
 | `2dc62ddf` | Phase 7b | raycast break/place, nine-slot inventory, HUD overlay, touch actions; 295 tests/29 goldens | PRD §7/§9 |
 | `2154df43` | Phase 8a | official redstone schemas, generic power graph, corpus runner; 306 tests | PRD §8.1 |
+| `74d40a6c` | Phase 8b | fixture torch/wire/lamp circuit, world sync/remesh, redstone golden; 311 tests/30 goldens | PRD §8.1/§8 |

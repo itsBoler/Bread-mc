@@ -359,6 +359,19 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - Vanilla component state transitions, delays, update order, piston/observer/
   torch behavior and world wiring remain open and UNKNOWN.
 
+## 8p. Phase 8b — fixture redstone circuit integration (DONE increment, 2026-11-14)
+
+**STATUS: DONE increment** (ADR-0021).
+- BREAD fixture states/assets: redstone torch, wire (cross), lamp off/on;
+  inventory exposes circuit components.
+- `RedstoneSystem` scans loaded sections deterministically, solves the generic
+  graph and toggles consumer states; `Game` syncs after edits and remeshes.
+- Redstone component golden; prior 29 goldens unchanged.
+- 311 workspace tests; 10/10 samples; 30/30 goldens; 44-file audit;
+  reproducible APKs; AVD 4/4.
+- Still no vanilla redstone component behavior/timing/order; performance and
+  ARM64 hardware validation remain open.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.
