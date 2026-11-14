@@ -81,7 +81,7 @@ build_abi() {
   mkdir -p "$STAGE/lib/$JNI_DIR" "$STAGE/assets/fixtures"
   cp "$SO" "$STAGE/lib/$JNI_DIR/libbread_android.so"
   # BREAD's own synthetic fixtures (no Mojang content in any BREAD APK).
-  cp "$REPO_ROOT"/tests/reference/assets/fixtures/*.png "$REPO_ROOT"/tests/reference/assets/fixtures/atlas.json "$STAGE/assets/fixtures/"
+  cp "$REPO_ROOT"/tests/reference/assets/fixtures/*.png "$REPO_ROOT"/tests/reference/assets/fixtures/*.json "$STAGE/assets/fixtures/"
 
   cat > "$STAGE/AndroidManifest.xml" <<'MANIFEST'
 <?xml version="1.0" encoding="utf-8"?>

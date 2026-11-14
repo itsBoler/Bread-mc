@@ -1,0 +1,40 @@
+{
+    "format_version": "1.0.0",
+    "blocks": {
+        "bread:stone": {
+            "geometry": "cube",
+            "occlusion": "full",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": "face_bottom"
+        },
+        "bread:dirt": {
+            "geometry": "cube",
+            "occlusion": "full",
+            "material": "opaque",
+            "sound": "gravel",
+            "textures": "face_side"
+        },
+        "bread:grass": {
+            "geometry": "cube",
+            "occlusion": "full",
+            "material": "opaque",
+            "sound": "grass",
+            "textures": { "up": "face_top", "side": "face_side", "down": "face_bottom" }
+        },
+        "bread:slab": {
+            "geometry": { "box": { "min": [0, 0, 0], "max": [16, 8, 16] } },
+            "occlusion": "none",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": "face_side"
+        },
+        "bread:glass": {
+            "geometry": "cube",
+            "occlusion": "none",
+            "material": "cutout",
+            "sound": "glass",
+            "textures": "missing"
+        }
+    }
+}

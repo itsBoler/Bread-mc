@@ -119,21 +119,34 @@ fn load_tile(path: &Path, key: &str) -> Result<(u32, u32, Vec<u8>), AtlasError> 
     image_bytes_to_rgba8(&bytes, key, &path.to_string_lossy())
 }
 
-/// Decode an RGBA8 image from in-memory bytes (PNG/TGA/...). Used for packs
-/// resolved entirely in memory — e.g. assets inside an APK. `path_hint` is
-/// used for error reporting only.
+/// Decode an RGBA8 image from in-memory bytes. Tries content-sniffed
+/// decoding first, then falls back to a TGA decoder for formats without
+/// magic bytes (TGA has none — `load_from_memory` cannot detect it).
+/// `path_hint` is used only for error reporting.
 pub fn image_bytes_to_rgba8(
     bytes: &[u8],
     key: &str,
     path_hint: &str,
 ) -> Result<(u32, u32, Vec<u8>), AtlasError> {
-    let img = image::load_from_memory(bytes)
-        .map_err(|e| AtlasError::TileLoad {
+    let decode = |f: &dyn Fn() -> Result<image::DynamicImage, image::ImageError>| {
+        f().map_err(|e| AtlasError::TileLoad {
             key: key.to_owned(),
             path: path_hint.into(),
             message: e.to_string(),
-        })?
-        .into_rgba8();
+        })
+    };
+    // Fast path: sniffed formats (PNG, etc.).
+    if let Ok(img) = image::load_from_memory(bytes) {
+        let img = img.into_rgba8();
+        let (w, h) = img.dimensions();
+        return Ok((w, h, img.into_raw()));
+    }
+    // Fallback: TGA (no magic bytes; cannot be sniffed).
+    let img = decode(&|| {
+        image::ImageReader::with_format(std::io::Cursor::new(bytes), image::ImageFormat::Tga)
+            .decode()
+    })?
+    .into_rgba8();
     let (w, h) = img.dimensions();
     Ok((w, h, img.into_raw()))
 }

@@ -91,7 +91,17 @@ Exact tests required to verify M1:
 3. Harness: `android-testing/scripts/run-all.sh out/bread-x86_64-debug.apk` → exit 0; `reports/test-report.txt` PASS; logcat free of `FATAL EXCEPTION|Fatal signal` for package `com.bread.engine`.
 4. Manual review artifact: screenshot of the presented frame + adapter info log line (`BREAD-render: adapter backend=Gl?/Vulkan device=… driver=…`) attached to the milestone report.
 
-## 6. Beyond Phase 3 (roadmap pointers, not commitments)
+## 7. Phase 4 — World rendering (DONE 2026-11-14)
+
+**STATUS: DONE 2026-11-14.** Results:
+- Chunk/section meshing from authoritative `bread-world` into `SectionMeshes{opaque, cutout}`; world-never-render-owned; renderer consumes read-only world snapshots.
+- `MeshStore` (GPU, explicit lifetime) replaces old buffers in place; incremental rebuilds; frustum culling (visible vs culled sections counted).
+- Fixture world (32×32 island) is the shared reference scene for lavapipe golden, APK demo and samples-world host render.
+- Samples-world test: real samples atlas (1940→2128 tiles), real blocks.json texture mappings; 0/57600 foreign atlas pixels. **Grass renders grayscale — the samples ship grayscale grass tinted at runtime by vanilla; tint is Phase 5+ work.**
+- TGA decode bug fixed (`image::load_from_memory` cannot sniff TGA magic; fallback to explicit TGA decoder). ~200 color textures incl. grass_side had been silently substituted with `missing`.
+- ADR-0004 committed (`docs/decisions/world-rendering.md`). Golden comparison: 1.0000. APK reproducible from scratch. arm64: NOT VERIFIED.
+
+## 8. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.
 - Phase 4 (world rendering): chunk meshing w/ neighbor culling; frustum culling property tests; samples-derived block set rendering under BREAD_SAMPLES_DIR.
@@ -99,7 +109,7 @@ Exact tests required to verify M1:
 - Phase 6–7: world + simulation; behavioral corpus seeded from Tier-1 block docs; redstone spec pulled from wiki.bedrock.dev + Cloudburst Data cross-check.
 - Phase 8–9: gameplay, then redstone (evidence-bound).
 
-## 7. Explicitly out of scope now
+## 9. Explicitly out of scope now
 
 - Menus/UI/title screens, inventory, gameplay mechanics.
 - Any shipping of Mojang assets in APKs.

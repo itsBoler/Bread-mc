@@ -91,7 +91,7 @@ impl BlockTextureMap {
     }
 }
 
-fn parse_texture_mapping(
+pub(crate) fn parse_texture_mapping(
     v: &Value,
     path_hint: &str,
     block: &str,

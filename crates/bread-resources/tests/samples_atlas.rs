@@ -48,6 +48,9 @@ fn samples_atlas_builds_with_known_anomalies() {
     assert_eq!(atlas.levels.len(), 4);
     assert_eq!(atlas.width, atlas.height);
 
+    for w in &atlas.warnings {
+        eprintln!("warning: {w}");
+    }
     let cake_subs = atlas
         .warnings
         .iter()

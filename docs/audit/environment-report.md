@@ -82,7 +82,17 @@ emulator -list-avds → bread_test
 - `Cargo.lock` is committed; NDK pinned to `ndk;28.2.13676358` (r28c) in `scripts/build-android.sh`; CI at `.github/workflows/ci.yml` (fmt, clippy -D warnings host + arm64 check-only, tests, headless smoke).
 - APK packaging is script-only (ADR-0001); no Gradle wrapper or Android Studio dependency.
 
-## 9. Phase 2 verification results (2026-11-14)
+## 9. Phase 4 verification results (2026-11-14)
+
+- Chunk-mesh build (4 fixture sections, 284,544 bytes): **~5.6–8.1 ms**
+- Samples atlas build (2128 tiles, 2048², 4 mips): **~0.9 s**
+- APK frame (SwiftShader, CPU): **~17 fps**, ~34–49 ms/frame; 4 visible sections, 6 draw calls, 10,944 verts, 5,472 tris
+- Lavapipe golden comparison: **1.0000 within tolerance**
+- APK reproducible: `rm -rf` rebuilds byte-identical (arm64 `22dc812c…`, x86_64 `644576be…`)
+- Samples-world host render passes all assertions (0/57600 foreign atlas pixels)
+- **arm64 APK: NEVER EXECUTED; device validation NOT VERIFIED**
+
+## 10. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.
 - Rust 1.100.0 stable. `bread-android` compiles for `aarch64-linux-android` and `x86_64-linux-android`; clippy `-D warnings` clean on both (check-only for arm64, no NDK link needed).
@@ -92,6 +102,6 @@ emulator -list-avds → bread_test
 - **arm64 APK: builds, packages and signature-verifies; it has never been executed.** It cannot install on the x86_64 AVD (`INSTALL_FAILED_NO_MATCHING_ABIS`). Physical ARM64 device validation remains **NOT VERIFIED**.
 - Emulator is RAM-fragile on this host: it died once under build load. Stop builds before launching the emulator, or expect to reboot it.
 
-## 10. Measured emulator facts worth reusing
+## 11. Measured emulator facts worth reusing
 
 From `android-testing/README.md` (measured 2026-11-14): cold boot ≈ 60–70 s; guest RAM ≈ 2475 MB; emulator RSS ≈ 2.6 GB; `run-all.sh` ≈ 2 min end-to-end; 5-test suite ≈ 15–17 s. AVD is recreated on each `setup.sh` (in-guest data wiped). Do not raise AVD RAM above 2560 MB.

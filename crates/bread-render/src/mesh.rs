@@ -142,48 +142,120 @@ fn quad(mesh: &mut Mesh, corners: [Vertex; 4], normal_hint: [f32; 3]) {
 pub fn cube(size: f32, faces: &FaceSet) -> Mesh {
     let h = size * 0.5;
 
-    // Corner offsets in (x, y, z) for each face, in a fixed call order.
-    let faces_def: [([f32; 3], [[f32; 3]; 4], FaceUv); 6] = [
-        // +Y top (v=0 edge toward -Z)
-        (
-            [0.0, 1.0, 0.0],
-            [[-h, h, -h], [h, h, -h], [h, h, h], [-h, h, h]],
-            faces.top,
-        ),
-        // -Y bottom (v=0 edge toward +Z)
-        (
-            [0.0, -1.0, 0.0],
-            [[-h, -h, h], [h, -h, h], [h, -h, -h], [-h, -h, -h]],
-            faces.bottom,
-        ),
-        // +X (v=0 toward -Z, u=0 toward +Z)
-        (
-            [1.0, 0.0, 0.0],
-            [[h, h, h], [h, h, -h], [h, -h, -h], [h, -h, h]],
-            faces.side,
-        ),
-        // -X (v=0 toward -Z, u=0 toward -Z)
-        (
-            [-1.0, 0.0, 0.0],
-            [[-h, h, -h], [-h, h, h], [-h, -h, h], [-h, -h, -h]],
-            faces.side,
-        ),
-        // +Z (v=0 toward +Y, u=0 toward -X)
-        (
-            [0.0, 0.0, 1.0],
-            [[-h, h, h], [h, h, h], [h, -h, h], [-h, -h, h]],
-            faces.side,
-        ),
-        // -Z (v=0 toward +Y, u=0 toward +X)
-        (
-            [0.0, 0.0, -1.0],
-            [[h, h, -h], [-h, h, -h], [-h, -h, -h], [h, -h, -h]],
-            faces.side,
-        ),
+    let face_uvs: [FaceUv; 6] = [
+        faces.top,    // up
+        faces.bottom, // down
+        faces.side,   // north
+        faces.side,   // south
+        faces.side,   // east
+        faces.side,   // west
     ];
 
     let mut mesh = Mesh::with_capacity(24, 36);
-    for (normal, corners, face_uv) in faces_def {
+    emit_box_faces(
+        &mut mesh,
+        [-h, -h, -h],
+        [h, h, h],
+        [0.0, 0.0, 0.0],
+        &face_uvs,
+        &[false; 6],
+    );
+    mesh
+}
+
+/// Emit the six faces of an axis-aligned box into `mesh`, skipping faces
+/// marked in `cull`. `origin` is added to every vertex (world/section origin).
+///
+/// Face order: 0=up(+Y), 1=down(-Y), 2=north(-Z), 3=south(+Z), 4=east(+X), 5=west(-X).
+/// Face UVs `[up, down, north, south, east, west]`.
+/// Winding is resolved numerically per face (outward = normal).
+pub(crate) fn emit_box_faces(
+    mesh: &mut Mesh,
+    min: [f32; 3],
+    max: [f32; 3],
+    origin: [f32; 3],
+    face_uvs: &[FaceUv; 6],
+    cull: &[bool; 6],
+) {
+    let (mn0, mn1, mn2) = (min[0] + origin[0], min[1] + origin[1], min[2] + origin[2]);
+    let (mx0, mx1, mx2) = (max[0] + origin[0], max[1] + origin[1], max[2] + origin[2]);
+
+    // Corner order per face follows the existing cube() convention exactly:
+    // viewed from OUTSIDE, u runs left→right and v runs top→bottom with v=0 up.
+    let faces_def: [(usize, [f32; 3], [[f32; 3]; 4]); 6] = [
+        // up (+Y): v=0 edge toward -Z, u toward +X
+        (
+            0,
+            [0.0, 1.0, 0.0],
+            [
+                [mn0, mx1, mn2],
+                [mx0, mx1, mn2],
+                [mx0, mx1, mx2],
+                [mn0, mx1, mx2],
+            ],
+        ),
+        // down (-Y): v=0 edge toward +Z, u toward +X
+        (
+            1,
+            [0.0, -1.0, 0.0],
+            [
+                [mn0, mn1, mx2],
+                [mx0, mn1, mx2],
+                [mx0, mn1, mn2],
+                [mn0, mn1, mn2],
+            ],
+        ),
+        // north (-Z): v=0 up, u=0 at +X edge (viewer faces +Z)
+        (
+            2,
+            [0.0, 0.0, -1.0],
+            [
+                [mx0, mx1, mn2],
+                [mn0, mx1, mn2],
+                [mn0, mn1, mn2],
+                [mx0, mn1, mn2],
+            ],
+        ),
+        // south (+Z): v=0 up, u=0 at -X edge (viewer faces -Z)
+        (
+            3,
+            [0.0, 0.0, 1.0],
+            [
+                [mn0, mx1, mx2],
+                [mx0, mx1, mx2],
+                [mx0, mn1, mx2],
+                [mn0, mn1, mx2],
+            ],
+        ),
+        // east (+X): v=0 up, u=0 at +Z edge (viewer faces -X)
+        (
+            4,
+            [1.0, 0.0, 0.0],
+            [
+                [mx0, mx1, mx2],
+                [mx0, mx1, mn2],
+                [mx0, mn1, mn2],
+                [mx0, mn1, mx2],
+            ],
+        ),
+        // west (-X): v=0 up, u=0 at -Z edge (viewer faces +X)
+        (
+            5,
+            [-1.0, 0.0, 0.0],
+            [
+                [mn0, mx1, mn2],
+                [mn0, mx1, mx2],
+                [mn0, mn1, mx2],
+                [mn0, mn1, mn2],
+            ],
+        ),
+    ];
+
+    for (idx, normal, corners) in faces_def {
+        if cull[idx] {
+            continue;
+        }
+        let face_uv = face_uvs[idx];
         let uvs = [
             [face_uv.u0, face_uv.v0],
             [face_uv.u1, face_uv.v0],
@@ -208,9 +280,8 @@ pub fn cube(size: f32, faces: &FaceSet) -> Mesh {
                 uv: uvs[3],
             },
         ];
-        quad(&mut mesh, verts, normal);
+        quad(mesh, verts, normal);
     }
-    mesh
 }
 
 impl Mesh {
@@ -258,13 +329,14 @@ mod tests {
     fn winding_produces_outward_normals() {
         let cube = cube(1.0, &test_faces());
         // 6 faces, 2 triangles each; first tri per face at indices 6*f, 6*f+1.
+        // New face order: up, down, north(-Z), south(+Z), east(+X), west(-X).
         let expected = [
             [0.0, 1.0, 0.0],
             [0.0, -1.0, 0.0],
+            [0.0, 0.0, -1.0],
+            [0.0, 0.0, 1.0],
             [1.0, 0.0, 0.0],
             [-1.0, 0.0, 0.0],
-            [0.0, 0.0, 1.0],
-            [0.0, 0.0, -1.0],
         ];
         for (f, want) in expected.iter().enumerate() {
             let a = cube.indices[f * 6] as usize;

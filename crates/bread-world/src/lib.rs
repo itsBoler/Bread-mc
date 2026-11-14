@@ -4,9 +4,12 @@
 //! chunk/section storage layout, and the block-state registry. It never sees
 //! GPU types, files, or Android. The renderer consumes read-only snapshots
 //! produced by `bread-runtime`; it does not mutate this state.
+//!
+//! `fixture_world` builds BREAD's shared fixture world (test/demo content).
 
 pub mod block;
 pub mod chunk;
+pub mod fixture_world;
 pub mod section;
 pub mod world;
 
@@ -14,5 +17,8 @@ mod error;
 pub use block::{BlockStateDef, StateId, StateRegistry};
 pub use chunk::Chunk;
 pub use error::WorldError;
+pub use fixture_world::{
+    FIXTURE_BLOCK_NAMES, build_fixture_world, fixture_registry, fixture_state,
+};
 pub use section::{Section, SectionDelta};
 pub use world::World;

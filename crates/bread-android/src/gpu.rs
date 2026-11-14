@@ -1,14 +1,12 @@
-//! Android graphics glue: window → wgpu surface → `RendererCore` → cube scene.
+//! Android graphics glue: APK assets → Game → RenderWorld → frame loop.
 //!
-//! Phase 3 scope: replace the Phase 2 triangle with the deterministic
-//! textured cube scene (camera, atlas-sampled material, depth testing). The
-//! scene content is loaded from the APK's own assets (`fixtures/`, BREAD's
-//! synthetic fixtures — the APK ships no Mojang content; see
-//! docs/decisions/android-runtime-decisions.md).
+//! Phase 4 scope: render the engine's fixture world — the real chunk-meshing
+//! path (world → mesher → MeshStore → frustum-culled draws), not a bespoke
+//! scene. APK ships only BREAD's synthetic fixtures (assets/fixtures/).
 //!
-//! Decisions (ADR-0002/0003): Vulkan only; Fifo present; surface created on
-//! InitWindow, dropped on TerminateWindow; fatal failures logged at FATAL and
-//! returned to the glue (no silent black screens).
+//! Decisions (ADR-0002/0003/0004): Vulkan only; FIFO present; surface created
+//! on InitWindow, dropped on TerminateWindow; fatal failures logged at FATAL
+//! and returned to the glue (no silent black screens).
 
 use std::ffi::CString;
 use std::io::Read as _;
@@ -21,8 +19,11 @@ use raw_window_handle::{
     WindowHandle,
 };
 
-use bread_render::{FrameDiagnostics, GpuScene, RendererCore, Scene, SurfaceRenderer};
-use bread_resources::{AtlasOptions, TextureAtlas, build_atlas_with, image_bytes_to_rgba8};
+use bread_render::{FrameDiagnostics, RenderWorld, RendererCore, SurfaceRenderer};
+use bread_resources::{
+    AtlasOptions, BlockTable, TextureAtlas, build_atlas_with, image_bytes_to_rgba8,
+};
+use bread_runtime::game::Game;
 
 /// Owned carrier for the raw handles wgpu needs; owns the `ANativeWindow`
 /// reference clone so the surface may be held arbitrarily long.
@@ -62,13 +63,17 @@ pub enum AndroidError {
         source: std::io::Error,
     },
 
-    /// Resource layer failure (atlas parse/pack).
+    /// Resource layer failure (block table / atlas parse/pack).
     #[error(transparent)]
     Resource(#[from] bread_resources::ResourceError),
 
     /// Atlas packing failure.
     #[error(transparent)]
     Atlas(#[from] bread_resources::AtlasError),
+
+    /// Runtime layer failure (fixture world/art build).
+    #[error(transparent)]
+    Runtime(#[from] bread_runtime::RuntimeError),
 
     /// Renderer failure.
     #[error(transparent)]
@@ -91,10 +96,17 @@ fn read_asset(assets: &AssetManager, path: &str) -> Result<Vec<u8>, AndroidError
     Ok(bytes)
 }
 
-/// Load the embedded fixture atlas from APK assets. The APK ships only
-/// BREAD's own synthetic fixtures; the loading path is exactly what a real
-/// resource pack would use, minus the files.
-fn load_fixture_atlas(assets: &AssetManager) -> Result<bread_resources::AtlasImage, AndroidError> {
+/// Load the embedded fixture assets from APK assets: block table, atlas
+/// description, tile images. The APK ships only BREAD's synthetic fixtures;
+/// the loading path is exactly what a real resource pack would use.
+fn load_fixture_assets(
+    assets: &AssetManager,
+) -> Result<(BlockTable, bread_resources::AtlasImage), AndroidError> {
+    let table_src = read_asset(assets, "fixtures/block_table.json")?;
+    let table_src = String::from_utf8(table_src)
+        .map_err(|e| AndroidError::Asset(format!("fixtures/block_table.json is not UTF-8: {e}")))?;
+    let table = BlockTable::from_str(&table_src, "fixtures/block_table.json")?;
+
     let desc_src = read_asset(assets, "fixtures/atlas.json")?;
     let desc_src = String::from_utf8(desc_src)
         .map_err(|e| AndroidError::Asset(format!("fixtures/atlas.json is not UTF-8: {e}")))?;
@@ -109,7 +121,6 @@ fn load_fixture_atlas(assets: &AssetManager) -> Result<bread_resources::AtlasIma
         },
         &|frame| {
             let path = |p: &str| format!("fixtures/{p}");
-            // Paths in the pack omit the extension; fixtures are PNGs.
             let rel = if std::path::Path::new(&frame.path).extension().is_some() {
                 path(&frame.path)
             } else {
@@ -134,26 +145,28 @@ fn load_fixture_atlas(assets: &AssetManager) -> Result<bread_resources::AtlasIma
         size = atlas.width,
         "fixture atlas packed"
     );
-    Ok(atlas)
+    Ok((table, atlas))
 }
 
-/// Everything the activity needs to draw the cube scene.
+/// Everything the activity needs to draw the fixture world.
 pub struct AndroidRenderer {
     core: RendererCore,
     surface: SurfaceRenderer,
-    gpu_scene: GpuScene,
+    game: Game,
+    render_world: RenderWorld,
     diagnostics: FrameDiagnostics,
 }
 
 impl AndroidRenderer {
-    /// Full bootstrap: assets → atlas → instance/surface/adapter/device →
-    /// scene upload. Any failure is an error; the caller logs FATAL.
+    /// Full bootstrap: assets → table/atlas → instance/surface/device →
+    /// world mesh → scene upload. Any failure is an error; the caller logs FATAL.
     pub fn new(window: NativeWindow, assets: &AssetManager) -> Result<Self, AndroidError> {
         let width = window.width().max(0) as u32;
         let height = window.height().max(0) as u32;
 
-        // Load and pack the fixture atlas before touching the GPU.
-        let atlas_image = load_fixture_atlas(assets)?;
+        // Load fixture assets and build the authoritative world.
+        let (table, atlas_image) = load_fixture_assets(assets)?;
+        let mut game = Game::new(&table, &atlas_image)?;
 
         // Surface first (wgpu requires adapter/surface compatibility).
         let mut instance_desc = wgpu::InstanceDescriptor::new_without_display_handle();
@@ -165,16 +178,32 @@ impl AndroidRenderer {
             .map_err(|e| bread_render::RenderError::Texture(format!("create_surface: {e}")))?;
 
         let core = RendererCore::with_surface(instance, &surface)?;
-        let atlas = core.upload_atlas("bread-fixture-atlas", &atlas_image)?;
-        let faces = Scene::fixture_faceset(&atlas_image);
-        let scene = Scene::cube_fixture(width as f32 / height.max(1) as f32, faces);
-        let gpu_scene = core.upload_scene(&scene, &atlas);
+
+        let clear = game.clear_color();
+        let clear = wgpu::Color {
+            r: clear[0],
+            g: clear[1],
+            b: clear[2],
+            a: clear[3],
+        };
+        let mut render_world = RenderWorld::new(&core, &atlas_image, clear)?;
+
+        let updates = game.frame_update();
+        let stats = render_world.replace_meshes(&core, updates);
+        tracing::info!(
+            sections_rebuilt = stats.sections_rebuilt,
+            bytes_uploaded = stats.bytes_uploaded,
+            mesh_ms = format_args!("{:.2}", stats.elapsed.as_secs_f64() * 1000.0),
+            "initial world meshes uploaded"
+        );
+
         let surface = SurfaceRenderer::new(surface, &core, width.max(1), height.max(1));
 
         Ok(Self {
             core,
             surface,
-            gpu_scene,
+            game,
+            render_world,
             diagnostics: FrameDiagnostics::new(),
         })
     }
@@ -191,15 +220,41 @@ impl AndroidRenderer {
     /// (target `BREAD-frame`).
     pub fn render(&mut self) -> bool {
         let start = Instant::now();
-        let ok =
-            self.surface
-                .render_frame(&self.core, &self.gpu_scene, &mut self.diagnostics, start);
-        if let Some((frame, fps, avg_ms)) = self.diagnostics.one_second_report() {
+
+        // Re-mesh dirty sections; usually zero work after the first frame.
+        let updates = self.game.frame_update();
+        if !updates.is_empty() {
+            let stats = self.render_world.replace_meshes(&self.core, updates);
+            tracing::debug!(
+                sections_rebuilt = stats.sections_rebuilt,
+                bytes_uploaded = stats.bytes_uploaded,
+                "world re-meshed"
+            );
+        }
+
+        let (w, h) = self.surface.size();
+        let aspect = w as f32 / h.max(1) as f32;
+        let view_projection = self.game.view_projection(aspect);
+        self.render_world.set_camera(&self.core, view_projection);
+
+        let ok = self.surface.render_frame(
+            &self.core,
+            &self.render_world,
+            view_projection,
+            &mut self.diagnostics,
+            start,
+        );
+        if let Some((frame, fps, avg_ms, stats)) = self.diagnostics.one_second_report() {
             tracing::info!(
                 target: "BREAD-frame",
                 frame,
                 fps = format_args!("{fps:.1}"),
                 avg_frame_ms = format_args!("{avg_ms:.2}"),
+                visible = stats.visible_sections,
+                culled = stats.culled_sections,
+                draw_calls = stats.draw_calls,
+                verts = stats.vertices,
+                tris = stats.indices / 3,
                 "frame report"
             );
         }

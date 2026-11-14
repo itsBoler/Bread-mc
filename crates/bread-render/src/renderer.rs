@@ -8,17 +8,20 @@
 //!   on-screen path; the surface must outlive nothing here, the returned
 //!   [`SurfaceRenderer`] binds it for its own lifetime.
 //!
-//! Frame flow: clear depth+color → for each draw in the `GpuScene`: set
-//! pipeline → set group 0 (atlas) → group 1 (camera) → vertex/index buffers
-//! → draw_indexed → submit → present (FIFO).
+//! Frame flow: clear depth+color → for each visible section (frustum-culled
+//! AABB): opaque pipelines first, then cutout → submit → present (FIFO).
 
 use std::time::Instant;
 
+use bread_core::grid::SectionPos;
 use bread_resources::AtlasImage;
+use glam::Mat4;
 
+use crate::chunk::SectionMeshes;
 use crate::error::RenderError;
+use crate::frustum::{Aabb, Frustum};
 use crate::material::MaterialSystem;
-use crate::scene::{GpuScene, Scene};
+use crate::mesh::MeshBuffers;
 use crate::texture::Texture2D;
 
 /// Depth attachment format, fixed for the whole renderer.
@@ -175,22 +178,229 @@ impl RendererCore {
             bind_group,
         })
     }
+}
 
-    /// Upload a [`Scene`] into GPU-resident form (meshes, camera uniform,
-    /// bind groups). The returned [`GpuScene`] is what render passes consume.
-    pub fn upload_scene(&self, scene: &Scene, atlas: &AtlasUpload) -> GpuScene {
-        GpuScene::upload(&self.device, &self.materials, &atlas.texture, scene)
+/// Depth texture + view for `width`×`height`.
+fn create_depth(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("bread-depth"),
+        size: wgpu::Extent3d {
+            width: width.max(1),
+            height: height.max(1),
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: DEPTH_FORMAT,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    })
+}
+
+/// Uploaded section mesh: GPU buffers + world-space AABB for culling.
+/// `opaque`/`cutout` are `None` when the section emitted nothing for that
+/// material.
+pub struct StoredSection {
+    pub key: SectionPos,
+    pub opaque: Option<MeshBuffers>,
+    pub cutout: Option<MeshBuffers>,
+    pub aabb: Aabb,
+    pub index_count: u32,
+    pub vertex_count: u32,
+}
+
+/// Statistics from one [`MeshStore::replace_batch`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct MeshStoreUpdate {
+    pub sections_rebuilt: u32,
+    pub bytes_uploaded: u64,
+    pub elapsed: std::time::Duration,
+}
+
+/// Persistent GPU mesh store: one entry per section, replaced in place when
+/// the section is re-meshed. Culling is per-section AABB vs frustum.
+pub struct MeshStore {
+    entries: std::collections::HashMap<SectionPos, StoredSection>,
+    pub total_sections_uploaded: u64,
+    pub total_bytes_uploaded: u64,
+}
+
+impl Default for MeshStore {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl MeshStore {
+    pub fn new() -> Self {
+        Self {
+            entries: std::collections::HashMap::new(),
+            total_sections_uploaded: 0,
+            total_bytes_uploaded: 0,
+        }
     }
 
-    /// Render `scene` into a fresh RGBA8 texture and read back tight bytes.
-    /// Used by golden tests and CI — never on the frame path.
+    /// Replace the meshes of `updates` (sections re-meshed this tick).
+    /// Old buffers are dropped (GPU memory freed by wgpu).
+    pub fn replace_batch(
+        &mut self,
+        device: &wgpu::Device,
+        updates: Vec<(SectionPos, SectionMeshes)>,
+    ) -> MeshStoreUpdate {
+        let start = std::time::Instant::now();
+        let mut stats = MeshStoreUpdate::default();
+        for (pos, meshes) in updates {
+            let vertex_count = (meshes.opaque.vertices.len() + meshes.cutout.vertices.len()) as u32;
+            let index_count = (meshes.opaque.index_count() + meshes.cutout.index_count()) as u32;
+            let bytes = (meshes.opaque.vertices.len() + meshes.cutout.vertices.len()) as u64 * 20
+                + index_count as u64 * 4;
+            let opaque = (meshes.opaque.index_count() > 0).then(|| meshes.opaque.to_gpu(device));
+            let cutout = (meshes.cutout.index_count() > 0).then(|| meshes.cutout.to_gpu(device));
+            let origin = glam::Vec3::new(
+                (pos.x * 16) as f32,
+                (pos.y * 16) as f32,
+                (pos.z * 16) as f32,
+            );
+            self.entries.insert(
+                pos,
+                StoredSection {
+                    key: pos,
+                    opaque,
+                    cutout,
+                    aabb: Aabb::new(origin, origin + glam::Vec3::splat(16.0)),
+                    index_count,
+                    vertex_count,
+                },
+            );
+            stats.sections_rebuilt += 1;
+            stats.bytes_uploaded += bytes;
+        }
+        stats.elapsed = start.elapsed();
+        self.total_sections_uploaded += stats.sections_rebuilt as u64;
+        self.total_bytes_uploaded += stats.bytes_uploaded;
+        stats
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// All sections whose AABB intersects `frustum`, in stable key order.
+    pub fn visible_sections(&self, frustum: &Frustum) -> Vec<&StoredSection> {
+        let mut v: Vec<&StoredSection> = self
+            .entries
+            .values()
+            .filter(|s| frustum.intersects_aabb(&s.aabb))
+            .collect();
+        v.sort_by_key(|s| (s.key.x, s.key.y, s.key.z));
+        v
+    }
+
+    /// Total sections (visible or not) currently held.
+    pub fn total_sections(&self) -> usize {
+        self.entries.len()
+    }
+}
+
+/// Per-frame render-pass statistics (diagnostics counters).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FrameRenderStats {
+    pub visible_sections: u32,
+    pub culled_sections: u32,
+    pub draw_calls: u32,
+    pub vertices: u32,
+    pub indices: u32,
+}
+
+/// The GPU world: mesh store + atlas + shared camera buffer. Owned by the
+/// caller (Android app owns one; tests own one).
+pub struct RenderWorld {
+    pub store: MeshStore,
+    pub atlas_texture: Texture2D,
+    pub atlas_bind_group: wgpu::BindGroup,
+    camera_buffer: wgpu::Buffer,
+    camera_bind_group: wgpu::BindGroup,
+    clear_color: wgpu::Color,
+    opaque_pipeline: wgpu::RenderPipeline,
+    cutout_pipeline: wgpu::RenderPipeline,
+}
+
+impl RenderWorld {
+    /// Upload the atlas and create the shared camera buffer.
+    pub fn new(
+        core: &RendererCore,
+        atlas: &AtlasImage,
+        clear_color: wgpu::Color,
+    ) -> Result<Self, RenderError> {
+        let atlas_texture = Texture2D::from_atlas(&core.device, &core.queue, "bread-atlas", atlas)?;
+        let atlas_bind_group = core
+            .materials
+            .atlas_bind_group(&core.device, &atlas_texture);
+        let camera_buffer = core.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("bread-camera-uniform"),
+            size: std::mem::size_of::<crate::material::CameraUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let camera_bind_group = core
+            .materials
+            .camera_bind_group(&core.device, &camera_buffer);
+        let opaque_pipeline = core
+            .materials
+            .pipeline(crate::material::MATERIAL_OPAQUE)
+            .expect("opaque material is always registered")
+            .clone();
+        let cutout_pipeline = core
+            .materials
+            .pipeline(crate::material::MATERIAL_CUTOUT)
+            .expect("cutout material is always registered")
+            .clone();
+        Ok(Self {
+            store: MeshStore::new(),
+            atlas_texture,
+            atlas_bind_group,
+            camera_buffer,
+            camera_bind_group,
+            clear_color,
+            opaque_pipeline,
+            cutout_pipeline,
+        })
+    }
+
+    /// Write the camera uniform for this frame.
+    pub fn set_camera(&self, core: &RendererCore, view_projection: Mat4) {
+        core.queue.write_buffer(
+            &self.camera_buffer,
+            0,
+            bytemuck::bytes_of(&crate::material::CameraUniform {
+                view_proj: view_projection.to_cols_array_2d(),
+            }),
+        );
+    }
+
+    /// Upload re-meshed sections into the store.
+    pub fn replace_meshes(
+        &mut self,
+        core: &RendererCore,
+        updates: Vec<(SectionPos, SectionMeshes)>,
+    ) -> MeshStoreUpdate {
+        self.store.replace_batch(&core.device, updates)
+    }
+
+    /// Render the world into a fresh RGBA8 texture (golden tests).
     pub fn render_to_texture(
         &self,
-        gpu_scene: &GpuScene,
+        core: &RendererCore,
+        view_projection: Mat4,
         width: u32,
         height: u32,
     ) -> Result<Vec<u8>, RenderError> {
-        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+        let texture = core.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("bread-golden-target"),
             size: wgpu::Extent3d {
                 width,
@@ -205,19 +415,21 @@ impl RendererCore {
             view_formats: &[],
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let depth = create_depth(&self.device, width, height);
+        let depth = create_depth(&core.device, width, height);
         let depth_view = depth.create_view(&wgpu::TextureViewDescriptor::default());
 
-        let mut encoder = self
+        let mut stats = FrameRenderStats::default();
+        let mut encoder = core
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("bread-golden-encoder"),
             });
-        draw_scene(&mut encoder, &view, &depth_view, gpu_scene);
+        let frustum = Frustum::from_view_projection(view_projection);
+        draw_store(&mut encoder, &view, &depth_view, self, &frustum, &mut stats);
 
         // COPY_BYTES_PER_ROW_ALIGNMENT = 256 for buffer copies.
         let padded = (width * 4 + 255) & !255;
-        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+        let buffer = core.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("bread-golden-readback"),
             size: (padded * height) as u64,
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
@@ -244,14 +456,14 @@ impl RendererCore {
                 depth_or_array_layers: 1,
             },
         );
-        self.queue.submit(Some(encoder.finish()));
+        core.queue.submit(Some(encoder.finish()));
 
         let slice = buffer.slice(..);
         let (tx, rx) = std::sync::mpsc::channel();
         slice.map_async(wgpu::MapMode::Read, move |result| {
             let _ = tx.send(result);
         });
-        self.device
+        core.device
             .poll(wgpu::PollType::Wait {
                 submission_index: None,
                 timeout: None,
@@ -275,39 +487,28 @@ impl RendererCore {
     }
 }
 
-/// Depth texture + view for `width`×`height`.
-fn create_depth(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Texture {
-    device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("bread-depth"),
-        size: wgpu::Extent3d {
-            width: width.max(1),
-            height: height.max(1),
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: DEPTH_FORMAT,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-        view_formats: &[],
-    })
-}
-
-/// Record one render pass drawing `gpu_scene`.
-fn draw_scene(
+/// Record one render pass drawing every visible section (opaque first, then
+/// cutout).
+fn draw_store(
     encoder: &mut wgpu::CommandEncoder,
     color_view: &wgpu::TextureView,
     depth_view: &wgpu::TextureView,
-    gpu_scene: &GpuScene,
+    world: &RenderWorld,
+    frustum: &Frustum,
+    stats: &mut FrameRenderStats,
 ) {
+    let visible = world.store.visible_sections(frustum);
+    stats.visible_sections = visible.len() as u32;
+    stats.culled_sections = (world.store.total_sections() - visible.len()) as u32;
+
     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some("bread-scene-pass"),
+        label: Some("bread-world-pass"),
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
             view: color_view,
             depth_slice: None,
             resolve_target: None,
             ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(gpu_scene.clear_color),
+                load: wgpu::LoadOp::Clear(world.clear_color),
                 store: wgpu::StoreOp::Store,
             },
         })],
@@ -324,17 +525,40 @@ fn draw_scene(
         multiview_mask: None,
     });
 
-    for draw in &gpu_scene.draws {
-        pass.set_pipeline(&draw.pipeline);
-        pass.set_bind_group(0, &gpu_scene.atlas_bind_group, &[]);
-        pass.set_bind_group(1, &gpu_scene.camera_bind_group, &[]);
-        pass.set_vertex_buffer(0, draw.buffers.vertex_buffer.slice(..));
-        pass.set_index_buffer(
-            draw.buffers.index_buffer.slice(..),
-            wgpu::IndexFormat::Uint32,
-        );
-        pass.draw_indexed(0..draw.buffers.index_count, 0, 0..1);
+    // Opaque pass first, then cutout (inside one render pass; cutout needs
+    // depth-tested coverage, blended translucent will be a separate pass in Phase 5).
+    for section in &visible {
+        let Some(buffers) = section.opaque.as_ref() else {
+            continue;
+        };
+        pass.set_pipeline(&world.opaque_pipeline);
+        pass.set_bind_group(0, &world.atlas_bind_group, &[]);
+        pass.set_bind_group(1, &world.camera_bind_group, &[]);
+        pass.set_vertex_buffer(0, buffers.vertex_buffer.slice(..));
+        pass.set_index_buffer(buffers.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+        pass.draw_indexed(0..buffers.index_count, 0, 0..1);
+        stats.draw_calls += 1;
+        stats.indices += buffers.index_count;
     }
+    for section in &visible {
+        let Some(buffers) = section.cutout.as_ref() else {
+            continue;
+        };
+        pass.set_pipeline(&world.cutout_pipeline);
+        pass.set_bind_group(0, &world.atlas_bind_group, &[]);
+        pass.set_bind_group(1, &world.camera_bind_group, &[]);
+        pass.set_vertex_buffer(0, buffers.vertex_buffer.slice(..));
+        pass.set_index_buffer(buffers.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+        pass.draw_indexed(0..buffers.index_count, 0, 0..1);
+        stats.draw_calls += 1;
+        stats.indices += buffers.index_count;
+    }
+    // Vertices: count once per section with any visible geometry.
+    stats.vertices = visible
+        .iter()
+        .filter(|s| s.opaque.is_some() || s.cutout.is_some())
+        .map(|s| s.vertex_count)
+        .sum();
 }
 
 /// On-screen renderer bound to a surface. Owns the swapchain + depth
@@ -401,12 +625,13 @@ impl SurfaceRenderer {
         tracing::info!(width, height, "surface reconfigured after resize");
     }
 
-    /// Render one frame. Returns false when the frame was skipped
-    /// (timeout/occlusion/loss) so callers can yield the thread.
+    /// Render one frame of the given world. Returns false when the frame was
+    /// skipped (timeout/occlusion/loss) so callers can yield the thread.
     pub fn render_frame(
         &mut self,
         core: &RendererCore,
-        gpu_scene: &GpuScene,
+        world: &RenderWorld,
+        view_projection: Mat4,
         diagnostics: &mut FrameDiagnostics,
         frame_start: Instant,
     ) -> bool {
@@ -441,11 +666,20 @@ impl SurfaceRenderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("bread-frame-encoder"),
             });
-        draw_scene(&mut encoder, &view, &self.depth_view, gpu_scene);
+        let frustum = Frustum::from_view_projection(view_projection);
+        let mut stats = FrameRenderStats::default();
+        draw_store(
+            &mut encoder,
+            &view,
+            &self.depth_view,
+            world,
+            &frustum,
+            &mut stats,
+        );
+        diagnostics.tick_with_world_stats(frame_start, stats);
         core.queue.submit(Some(encoder.finish()));
         core.queue.present(frame);
 
-        diagnostics.tick(frame_start);
         true
     }
 
@@ -461,6 +695,7 @@ pub struct FrameDiagnostics {
     report_window_start: Option<Instant>,
     frames_in_window: u32,
     frame_ms_ema: f64,
+    last_world_stats: FrameRenderStats,
 }
 
 impl FrameDiagnostics {
@@ -470,29 +705,36 @@ impl FrameDiagnostics {
             report_window_start: None,
             frames_in_window: 0,
             frame_ms_ema: 16.7,
+            last_world_stats: FrameRenderStats::default(),
         }
     }
 
-    /// Account one completed frame; call after queue present.
-    pub fn tick(&mut self, frame_start: Instant) {
+    /// Account one completed frame with world stats from the draw pass.
+    pub fn tick_with_world_stats(&mut self, frame_start: Instant, world: FrameRenderStats) {
         self.frame += 1;
         let frame_ms = frame_start.elapsed().as_secs_f64() * 1000.0;
         self.frame_ms_ema = self.frame_ms_ema * 0.95 + frame_ms * 0.05;
         self.frames_in_window += 1;
+        self.last_world_stats = world;
         if self.report_window_start.is_none() {
             self.report_window_start = Some(Instant::now());
         }
     }
 
-    /// Returns `Some((frame, fps, avg_frame_ms))` roughly once per second.
-    pub fn one_second_report(&mut self) -> Option<(u64, f64, f64)> {
+    /// Account one completed frame.
+    pub fn tick(&mut self, frame_start: Instant) {
+        self.tick_with_world_stats(frame_start, self.last_world_stats);
+    }
+
+    /// Returns `Some((frame, fps, avg_frame_ms, world_stats))` roughly once per second.
+    pub fn one_second_report(&mut self) -> Option<(u64, f64, f64, FrameRenderStats)> {
         let start = self.report_window_start?;
         let window = start.elapsed();
         if window.as_secs_f64() < 1.0 {
             return None;
         }
         let fps = self.frames_in_window as f64 / window.as_secs_f64();
-        let report = (self.frame, fps, self.frame_ms_ema);
+        let report = (self.frame, fps, self.frame_ms_ema, self.last_world_stats);
         self.report_window_start = Some(Instant::now());
         self.frames_in_window = 0;
         Some(report)

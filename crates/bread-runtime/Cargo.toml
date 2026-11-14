@@ -12,9 +12,18 @@ bread-core = { path = "../bread-core" }
 bread-world = { path = "../bread-world" }
 bread-resources = { path = "../bread-resources" }
 bread-simulation = { path = "../bread-simulation" }
+bread-render = { path = "../bread-render" }
 thiserror.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
+glam.workspace = true
+
+[dev-dependencies]
+# Samples render test needs a direct wgpu handle for clear colors.
+wgpu = { version = "30", default-features = false, features = ["std", "vulkan", "wgsl"] }
+# Artifact writing in the samples render test.
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde_json.workspace = true
 
 [[bin]]
 name = "bread-headless"
