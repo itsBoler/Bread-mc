@@ -1,0 +1,19 @@
+{
+  "id": "weak_conductor",
+  "version": "1.26.60.5",
+  "evidence_class": "COMMUNITY_DOCUMENTED",
+  "source": "https://wiki.bedrock.dev/blocks/redstone-components (accessed 2026-11-14): weakly powered conductors connect adjacent components but not adjacent dust",
+  "note": "Concept documented; BREAD's weak-power level propagation is INFERRED.",
+  "nodes": [
+    {"pos": [0, 0, 0], "role": "producer", "power": 15, "faces": ["east"], "strong_face": "up"},
+    {"pos": [1, 0, 0], "role": "wire"},
+    {"pos": [1, 1, 0], "role": "conductor"},
+    {"pos": [1, 2, 0], "role": "consumer", "min_power": 15},
+    {"pos": [2, 1, 0], "role": "wire"}
+  ],
+  "expected": [
+    {"pos": [1, 1, 0], "level": 15},
+    {"pos": [1, 2, 0], "level": 15, "lit": true},
+    {"pos": [2, 1, 0], "level": 0}
+  ]
+}

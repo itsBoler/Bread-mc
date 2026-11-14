@@ -11,3 +11,6 @@ rust-version.workspace = true
 bread-core = { path = "../bread-core" }
 thiserror.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

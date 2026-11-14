@@ -18,6 +18,7 @@ pub mod jsonc;
 pub mod lighting;
 pub mod pack;
 pub mod pbr_atlas;
+pub mod redstone;
 pub mod texture_atlas;
 pub mod texture_set;
 
@@ -46,6 +47,7 @@ pub use lighting::{
 };
 pub use pack::{BlockTextureEntry, BlockTextureMap, PackManifest, ResourcePack, TextureMapping};
 pub use pbr_atlas::build_data_atlas;
+pub use redstone::{RedstoneCatalog, RedstoneComponentSchema, RedstoneKind};
 pub use texture_atlas::{AtlasEntry, AtlasFrame, TextureAtlas};
 pub use texture_set::{
     CpuImage, LayerValue, LoadedTextureSet, MER_CHANNELS, MerChannel, TextureSet, load_texture_sets,

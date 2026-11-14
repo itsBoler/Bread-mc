@@ -1,0 +1,24 @@
+{
+  "id": "wire_decay",
+  "version": "1.26.60.5",
+  "evidence_class": "INFERRED",
+  "source": "https://wiki.bedrock.dev/blocks/redstone-components (accessed 2026-11-14); producer power 0-15 and producer/consumer concepts are COMMUNITY_DOCUMENTED, wire decay is BREAD-inferred",
+  "note": "Spec-shape case for the generic graph; not a Bedrock parity claim.",
+  "nodes": [
+    {"pos": [0, 0, 0], "role": "producer", "power": 15, "faces": ["east"], "strong_face": "up"},
+    {"pos": [1, 0, 0], "role": "wire"},
+    {"pos": [2, 0, 0], "role": "wire"},
+    {"pos": [3, 0, 0], "role": "wire"},
+    {"pos": [4, 0, 0], "role": "wire"},
+    {"pos": [5, 0, 0], "role": "wire"},
+    {"pos": [6, 0, 0], "role": "consumer", "min_power": 10}
+  ],
+  "expected": [
+    {"pos": [1, 0, 0], "level": 15},
+    {"pos": [2, 0, 0], "level": 14},
+    {"pos": [3, 0, 0], "level": 13},
+    {"pos": [4, 0, 0], "level": 12},
+    {"pos": [5, 0, 0], "level": 11},
+    {"pos": [6, 0, 0], "level": 11, "lit": true}
+  ]
+}
