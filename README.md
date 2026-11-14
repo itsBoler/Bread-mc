@@ -43,6 +43,12 @@ fidelity against the Bedrock reference; not a voxel demo.
   comparisons. 205 workspace tests; AVD harness 4/4. **BREAD sky/fog are not Bedrock
   parity.**
   **ARM64 device validation remains NOT VERIFIED.**
+- **Phase 5 slice 5 — sky/fog performance hardening:** done — isolated the slice-4
+  regression to the fullscreen sky fragment pass (≈65–71 ms/frame on SwiftShader;
+  fog ≈3.5–9 ms) using a diagnostic `sky.enabled` toggle; adopted output-identical
+  fog near-field and sun-glow-pow early-outs (AVD effect within noise, goldens
+  unchanged); documented rejected visual-changing optimizations. 208 workspace tests;
+  AVD harness 4/4. **ARM64 hardware performance remains NOT VERIFIED.**
 - **Phase 5 — later slices (water, translucent rendering):** not started.
 
 ## Documentation map

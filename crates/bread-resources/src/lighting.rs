@@ -29,6 +29,8 @@ use crate::error::ResourceError;
 /// BREAD sky configuration (sRGB colours; linearized by the renderer).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SkySettings {
+    /// Benchmark/diagnostic switch: skip the sky pass when false.
+    pub enabled: bool,
     pub zenith_color: Rgb,
     pub horizon_color: Rgb,
     pub sun_glow_color: Rgb,
@@ -181,6 +183,7 @@ pub fn parse_world_lighting(src: &str, path: &str) -> Result<WorldLightingSettin
             "emissive_desaturation",
         )?,
         sky: SkySettings {
+            enabled: sky.get("enabled").and_then(Value::as_bool).unwrap_or(true),
             zenith_color: hex(required(sky, "zenith_color", path)?, "sky.zenith_color")?,
             horizon_color: hex(required(sky, "horizon_color", path)?, "sky.horizon_color")?,
             sun_glow_color: hex(required(sky, "sun_glow_color", path)?, "sky.sun_glow_color")?,
@@ -626,6 +629,7 @@ mod tests {
             "emissive_strength": 2.5,
             "emissive_desaturation": 0.0,
             "sky": {
+                "enabled": true,
                 "zenith_color": "#5B87C8",
                 "horizon_color": "#BFD7F0",
                 "sun_glow_color": "#FFF2D0",
@@ -675,6 +679,19 @@ mod tests {
             "\"emissive_desaturation\": 2.0",
         );
         assert!(parse_world_lighting(&desat, "l.json").is_err());
+        let fog = FIXTURE.replace("\"density\": 0.55", "\"density\": 1.5");
+        assert!(parse_world_lighting(&fog, "l.json").is_err());
+        let power = FIXTURE.replace("\"sun_glow_power\": 48.0", "\"sun_glow_power\": 0.0");
+        assert!(parse_world_lighting(&power, "l.json").is_err());
+    }
+
+    #[test]
+    fn sky_enabled_flag_is_optional_and_parsed() {
+        let parsed = parse_world_lighting(FIXTURE, "lighting.json").unwrap();
+        assert!(parsed.sky.enabled);
+        let disabled = FIXTURE.replace("\"enabled\": true", "\"enabled\": false");
+        let parsed = parse_world_lighting(&disabled, "lighting.json").unwrap();
+        assert!(!parsed.sky.enabled);
     }
 
     #[test]

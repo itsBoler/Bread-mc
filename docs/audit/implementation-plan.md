@@ -216,6 +216,22 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
   (arm64 `b591c2bf…`, x86_64 `81fbab98…`).
   **ARM64 hardware validation remains NOT VERIFIED.**
 
+## 8e. Phase 5 slice 5 — sky/fog performance hardening (DONE 2026-11-14)
+
+**STATUS: DONE 2026-11-14** (ADR-0010).
+- Isolated the AVD regression with four fixture variants (sky/fog on/off): sky
+  **~65–71 ms/frame**, fog **~3.5–9 ms**, base scene ~71 ms. The fullscreen sky
+  fragment pass is the bottleneck, not fog or upload/sync.
+- Adopted output-identical optimizations: fog squared-distance early-out and a
+  precomputed sun-glow pow threshold; both goldens unchanged. AVD effect was
+  within noise (7.03 → 6.92 fps), documented honestly.
+- Rejected visual-changing or non-general options (exp2/log2 no gain; polynomial/
+  LUT/half-res change output; static-sky cache only helps a fixed camera).
+- Host release breakdown (lavapipe 320×180): classic 1.46/1.64 ms fog off/on,
+  PBR 1.10/1.23, full 1.61/1.71, sky-only 1.11 vs 0.25 disabled.
+- 208 workspace tests; goldens 17/17; harness 4/4; reproducible APKs
+  (arm64 `681deb21…`, x86_64 `f5a40957…`); **ARM64 hardware performance NOT VERIFIED**.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

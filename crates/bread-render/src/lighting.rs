@@ -47,6 +47,8 @@ pub struct AmbientLight {
 /// Sky gradient + sun-glow configuration (linear RGB).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SkyLighting {
+    /// Skip the sky pass entirely when false (benchmark/diagnostic).
+    pub enabled: bool,
     pub zenith: [f32; 3],
     pub horizon: [f32; 3],
     pub sun_glow: [f32; 3],
@@ -98,6 +100,7 @@ impl Default for WorldLighting {
             emissive_strength: 2.5,
             emissive_desaturation: 0.0,
             sky: SkyLighting {
+                enabled: true,
                 zenith: srgb_to_linear([0x5B, 0x87, 0xC8]),
                 horizon: srgb_to_linear([0xBF, 0xD7, 0xF0]),
                 sun_glow: srgb_to_linear([0xFF, 0xF2, 0xD0]),
@@ -129,6 +132,7 @@ fn srgb_to_linear(c: [u8; 3]) -> [f32; 3] {
 
 fn sky_from(settings: &SkySettings) -> SkyLighting {
     SkyLighting {
+        enabled: settings.enabled,
         zenith: srgb_to_linear([
             settings.zenith_color.r,
             settings.zenith_color.g,
@@ -270,7 +274,14 @@ impl WorldLighting {
                 self.sky.horizon[0],
                 self.sky.horizon[1],
                 self.sky.horizon[2],
-                0.0,
+                // Precomputed cut-off below which glow is < 1e-4 (0 after
+                // 8-bit output). Lets the shader skip the expensive pow for
+                // most sky pixels without changing the image.
+                if self.sky.glow_intensity > 0.0 {
+                    ((1e-4 / self.sky.glow_intensity).ln() / self.sky.glow_power).exp()
+                } else {
+                    1.0
+                },
             ],
             sky_sun_glow: [
                 self.sky.sun_glow[0],
@@ -331,6 +342,7 @@ mod tests {
             emissive_strength: 2.0,
             emissive_desaturation: 0.25,
             sky: SkySettings {
+                enabled: true,
                 zenith_color: bread_resources::Rgb {
                     r: 0x5B,
                     g: 0x87,

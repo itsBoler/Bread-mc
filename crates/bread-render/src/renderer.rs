@@ -681,11 +681,13 @@ fn draw_store(
     }
     // Sky last: depth-equal against the cleared far plane means only
     // background pixels are shaded. It uses no world state and is never fogged.
-    pass.set_pipeline(&world.sky_pipeline);
-    pass.set_bind_group(0, &world.atlas_bind_group, &[]);
-    pass.set_bind_group(1, &world.camera_bind_group, &[]);
-    pass.draw(0..3, 0..1);
-    stats.draw_calls += 1;
+    if world.lighting.sky.enabled {
+        pass.set_pipeline(&world.sky_pipeline);
+        pass.set_bind_group(0, &world.atlas_bind_group, &[]);
+        pass.set_bind_group(1, &world.camera_bind_group, &[]);
+        pass.draw(0..3, 0..1);
+        stats.draw_calls += 1;
+    }
 
     // Vertices: count once per section with any visible geometry.
     stats.vertices = visible

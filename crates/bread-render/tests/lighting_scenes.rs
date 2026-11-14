@@ -1004,3 +1004,31 @@ fn pbr_materials_and_lighting_compose_with_fog() {
         "fog must compose with a changed directional light ({lighting_diff:.2})"
     );
 }
+
+/// `sky.enabled = false` must skip the sky pass and leave the clear colour.
+#[test]
+fn disabling_sky_skips_the_sky_pass() {
+    let core = headless_core();
+    let registry = fixture_registry();
+    let atlas = fixture_atlas();
+    let art = fixture_art(&registry, &atlas);
+    let world = World::new(StateId(0));
+    let camera = showcase_camera();
+
+    let mut clear = lighting();
+    clear.sky.enabled = false;
+    let empty = render(&core, &atlas, None, None, clear, &world, &art, &camera);
+    // `render` clears to black; with no geometry and no sky every pixel is black.
+    assert!(
+        empty
+            .chunks_exact(4)
+            .all(|p| p[0] == 0 && p[1] == 0 && p[2] == 0),
+        "sky-disabled empty scene must be exactly the clear colour"
+    );
+
+    let mut sky = lighting();
+    sky.sky.zenith = [0.10, 0.20, 0.55];
+    sky.sky.horizon = [0.55, 0.72, 0.95];
+    let with_sky = render(&core, &atlas, None, None, sky, &world, &art, &camera);
+    assert_ne!(empty, with_sky, "enabling sky must change the background");
+}

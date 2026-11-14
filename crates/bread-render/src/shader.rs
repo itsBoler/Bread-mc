@@ -111,8 +111,12 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
     var color = mix(lighting.sky_horizon.rgb, lighting.sky_zenith.rgb, pow(up, 0.45));
     let sun_dir = normalize(lighting.sun_direction.xyz);
     let sun_dot = max(dot(dir, sun_dir), 0.0);
-    let glow = pow(sun_dot, max(lighting.sky_sun_glow.w, 1.0))
-        * lighting.sky_zenith.w;
+    // skip the expensive pow where the contribution is below 8-bit
+    var glow = 0.0;
+    if (sun_dot > lighting.sky_horizon.w) {
+        glow = pow(sun_dot, max(lighting.sky_sun_glow.w, 1.0))
+            * lighting.sky_zenith.w;
+    }
     color += lighting.sky_sun_glow.rgb * glow;
     // Small sun disk for visual orientation (BREAD visual aid).
     let disk = smoothstep(0.9990, 0.9997, sun_dot);
@@ -127,9 +131,15 @@ fn apply_fog(color: vec3<f32>, world_pos: vec3<f32>) -> vec3<f32> {
     if (density <= 0.0) {
         return color;
     }
-    let dist = length(world_pos - camera.camera_pos.xyz);
-    let span = max(lighting.fog_params.y - lighting.fog_params.x, 1e-4);
-    let factor = clamp((dist - lighting.fog_params.x) / span, 0.0, 1.0) * density;
+    let delta = world_pos - camera.camera_pos.xyz;
+    let dist2 = dot(delta, delta);
+    let start = lighting.fog_params.x;
+    if (dist2 <= start * start) {
+        return color;
+    }
+    let dist = sqrt(dist2);
+    let span = max(lighting.fog_params.y - start, 1e-4);
+    let factor = clamp((dist - start) / span, 0.0, 1.0) * density;
     return mix(color, lighting.fog_color.rgb, factor);
 }
 

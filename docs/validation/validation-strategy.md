@@ -85,6 +85,10 @@ Every claim lives in a reference record (`docs/references/<domain>-reference.md`
   cutout-fog goldens; quantitative sky determinism, fog density monotonicity, fog-colour,
   fog-geometry, sky-unaffected-by-fog and fog+lighting checks; samples-gated ingestion of
   17 atmosphere + 80 fog documents.
+- Phase 5 slice 5: host release cost breakdown (`tests/performance.rs`) for sky-only,
+  classic, PBR, and fog on/off; AVD isolation builds toggling `sky.enabled` and fog
+  density; golden suite unchanged (output-preserving optimizations); regression
+  evidence and rejected optimizations recorded in ADR-0010.
 - Phase 5 later: water/translucency scenes; each decision carries an evidence class.
 - Phase 6+: behavioral corpus seeded from Tier-1 block docs; world-engine golden saves.
 - Phase 9: redstone corpus with per-case evidence records.

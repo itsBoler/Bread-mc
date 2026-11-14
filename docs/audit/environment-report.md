@@ -183,6 +183,27 @@ emulator -list-avds → bread_test
   byte-identical: arm64 `b591c2bf…`, x86_64 `81fbab98…` (warm and clean agree).
 - **arm64 APK: NEVER EXECUTED; device validation NOT VERIFIED.**
 
+## 10e. Phase 5 slice 5 — sky/fog performance hardening (2026-11-14)
+
+- AVD isolation (x86_64 SwiftShader, last 8 reports): sky off/fog off **12.59 fps
+  (71.13 ms)**; sky off/fog on **12.10 fps (74.61 ms)**; sky on/fog off **6.66 fps
+  (136.63 ms)**; sky on/fog on **6.39 fps (145.85 ms)**. Sky ≈65–71 ms/frame; fog
+  ≈3.5–9 ms. The fullscreen sky fragment pass dominates.
+- Pre-optimization vs post (same fixture, both on): **7.03 fps / 132.78 ms** vs
+  **6.92 fps / 137.53 ms** — within noise; no visual-changing optimization adopted.
+- Host release (lavapipe 320×180): classic fog off/on **1.46/1.64 ms**, PBR
+  **1.10/1.23 ms**, full **1.61/1.71 ms**, sky-only **1.11 ms** vs **0.25 ms** disabled.
+- All 17 goldens unchanged; 208 workspace tests; samples-gated tests unchanged.
+- Final optimized APK on AVD: **6.6–7.6 fps** (≈7.0 avg), 8 draw calls, 11,436
+  verts, 5,718 tris; harness **4/4 PASS (20 s)**; screenshot
+  `docs/validation/phase5-slice5-avd.png`.
+- Reproducibility: clean-room rebuild byte-identical to warm builds —
+  arm64 `681deb21…`, x86_64 `f5a40957…`; 36-file BREAD-only asset audit.
+- `sky.enabled` diagnostic toggle added (default true); fog squared-distance and
+  sun-glow threshold early-outs are output-identical.
+- Reproducibility and AVD harness verified in the final gate run below.
+- **ARM64 hardware performance: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.
