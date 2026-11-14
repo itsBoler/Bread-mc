@@ -186,7 +186,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
 | Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
-| Regression tests | PARTIAL | 295 tests, 29 goldens (incl. HUD) | redstone/behavioral corpora |
+| Regression tests | PARTIAL | 326 tests, 30 goldens (incl. HUD/redstone) | live-client behavioral corpus |
 
 ---
 
