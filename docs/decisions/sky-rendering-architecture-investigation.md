@@ -234,5 +234,9 @@ Limits:
 6. Stop after the investigation; do not start water/translucency or new
    atmospheric features until this proposal is reviewed.
 
+**Benchmark readiness:** the reproducible physical-ARM64 protocol, variant APKs,
+metric definitions and decision gates are in
+`docs/validation/arm64-benchmark-readiness.md`.
+
 **Deliverable status:** investigation and proposal only; production rendering,
 goldens, and commit `ac9dc50a` remain unchanged.

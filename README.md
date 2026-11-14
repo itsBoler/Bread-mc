@@ -61,6 +61,7 @@ fidelity against the Bedrock reference; not a voxel demo.
 | `docs/decisions/` | Technical decision records (graphics backend TDR-0001, packaging ADR-0001) |
 | `docs/architecture/engine-architecture.md` | Crate boundaries and data-flow rules |
 | `docs/validation/validation-strategy.md` | Visual + behavioral validation, evidence classes |
+| `docs/validation/arm64-benchmark-readiness.md` | Physical ARM64 benchmark protocol, variants, metrics and gates |
 | `docs/references/reference-source-inventory.md` | Bedrock reference source hierarchy |
 | `docs/references/asset-provenance.md` | Asset provenance/licensing boundary (APK contains BREAD fixtures only) |
 | `android-testing/` | Headless x86_64 AVD + Appium harness (BREAD app testing entry point) |
