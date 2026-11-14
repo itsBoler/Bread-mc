@@ -120,6 +120,6 @@ Measured:
    composition order is unknown.
 4. No smooth block-light propagation, coloured light, or face dimming.
 5. No AO for translucent/water materials (none rendered yet).
-6. The pre-existing west-face quad defect remains unfixed to preserve goldens;
-   it needs a separate corrective milestone.
+6. The pre-existing west-face quad defect was corrected in the separate
+   ADR-0012 corrective slice; three goldens necessarily changed.
 7. ARM64 hardware validation is **NOT VERIFIED**.

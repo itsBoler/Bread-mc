@@ -251,6 +251,19 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - Pre-existing west-face quad defect found and documented; not fixed to preserve
   goldens.
 
+## 8g. Phase 5 corrective — west-face geometry (DONE 2026-11-14)
+
+**STATUS: DONE 2026-11-14** (ADR-0012).
+- Corrected the duplicated final corner in the west (−X) face; both triangles
+  are now non-degenerate.
+- Added six-face tests for distinct/coplanar corners, UV order, outward winding
+  of both triangles, translation invariance at section boundaries, and a
+  boundary-cube six-face test.
+- Only three goldens changed (`shapes`, `lighting_sun_high`, `lighting_sun_low`)
+  — the only cameras exposing west faces; all other 19 goldens remain identical.
+- No vertex-format, pipeline, draw-call, or per-frame change.
+- 225 workspace tests; sky/fog optimization remains hardware-blocked.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

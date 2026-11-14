@@ -225,6 +225,24 @@ emulator -list-avds → bread_test
 - A pre-existing west-face quad corner duplicate was discovered; it changes
   goldens if fixed and is deferred to a separate corrective slice.
 
+## 10g. Phase 5 corrective — west-face geometry (2026-11-14)
+
+- Fixed the duplicated west-face corner; both triangles now non-degenerate.
+- Six-face tests added: distinct/coplanar corners, UV order, outward winding for
+  both triangles, section-boundary translation invariance, and a boundary-cube
+  six-face test.
+- Golden changes limited to cameras exposing west faces: `shapes` (457 px),
+  `lighting_sun_high` and `lighting_sun_low` (2,073 px each); the other 19 goldens
+  are pixel-identical.
+- Workspace tests **225/225**; samples-gated **9/9**; golden suite **22/22**;
+  Clippy/formatting clean.
+- arm64/x86_64 builds succeed; **36-file** BREAD-only asset audit; clean-room
+  reproducibility arm64 `494ad475…`, x86_64 `177d1489…`.
+- AVD harness **4/4 PASS (19 s)**, 8 draw calls, 11,436 verts, 5,718 tris;
+  screenshot `docs/validation/phase5-westface-avd.png`. SwiftShader is software
+  rendering, not hardware performance. **ARM64 hardware: NOT VERIFIED.**
+- No vertex-format/pipeline/draw changes; sky/fog optimization remains hardware-blocked.
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

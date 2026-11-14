@@ -368,7 +368,7 @@ fn faces_def(r#box: &VoxelBox) -> [([f32; 3], [[f32; 3]; 4]); 6] {
             [
                 [mn0, mx1, mn2],
                 [mn0, mx1, mx2],
-                [mn0, mn1, mn2],
+                [mn0, mn1, mx2],
                 [mn0, mn1, mn2],
             ],
         ),
@@ -391,6 +391,105 @@ mod tests {
 
     fn unit_box(origin: [f32; 3]) -> VoxelBox {
         VoxelBox::full_cell(origin, [red_uv(); 6])
+    }
+
+    fn uv_box() -> VoxelBox {
+        let uv = FaceUv {
+            u0: 0.1,
+            v0: 0.2,
+            u1: 0.6,
+            v1: 0.7,
+        };
+        VoxelBox::full_cell([0.0, 0.0, 0.0], [uv; 6])
+    }
+
+    #[test]
+    fn all_six_faces_have_four_distinct_coplanar_corners() {
+        let r#box = uv_box();
+        for face in 0..6 {
+            let (axis, sign, t0, t1) = face_axes(face);
+            let corners = face_corners(&r#box, face);
+            let mut unique = corners.to_vec();
+            unique.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            unique.dedup();
+            assert_eq!(unique.len(), 4, "face {face} must have 4 distinct corners");
+            let plane = if sign > 0 { 1.0 } else { 0.0 };
+            for c in corners {
+                assert!((c[axis] - plane).abs() < 1e-6, "face {face} corner {c:?}");
+                for t in [t0, t1] {
+                    assert!(
+                        (c[t] - 0.0).abs() < 1e-6 || (c[t] - 1.0).abs() < 1e-6,
+                        "face {face} corner off tangent: {c:?}"
+                    );
+                }
+            }
+            for t in [t0, t1] {
+                assert!(corners.iter().any(|c| (c[t] - 0.0).abs() < 1e-6));
+                assert!(corners.iter().any(|c| (c[t] - 1.0).abs() < 1e-6));
+            }
+        }
+    }
+
+    #[test]
+    fn all_six_faces_wind_outward_with_correct_uvs() {
+        let r#box = uv_box();
+        let mut mesh = Mesh::new();
+        emit_boxes(&mut mesh, &[r#box]);
+        assert_eq!(mesh.vertex_count(), 24);
+        assert_eq!(mesh.index_count(), 36);
+        let expected_uv = [[0.1, 0.2], [0.6, 0.2], [0.6, 0.7], [0.1, 0.7]];
+        for face in 0..6 {
+            let (axis, sign, _, _) = face_axes(face);
+            let mut normal = [0.0; 3];
+            normal[axis] = sign as f32;
+            let base = face * 4;
+            for i in 0..4 {
+                assert_eq!(
+                    mesh.vertices[base + i].uv,
+                    expected_uv[i],
+                    "face {face} UV {i}"
+                );
+            }
+            for tri in 0..2 {
+                let idx = &mesh.indices[face * 6 + tri * 3..face * 6 + tri * 3 + 3];
+                let p = [
+                    Vec3::from(mesh.vertices[idx[0] as usize].position),
+                    Vec3::from(mesh.vertices[idx[1] as usize].position),
+                    Vec3::from(mesh.vertices[idx[2] as usize].position),
+                ];
+                let n = (p[1] - p[0]).cross(p[2] - p[0]);
+                assert!(
+                    n.length_squared() > 1e-8,
+                    "face {face} tri {tri} degenerate"
+                );
+                assert!(
+                    n.normalize().dot(Vec3::from(normal)) > 0.99,
+                    "face {face} tri {tri} winds inward"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn face_geometry_is_translation_invariant_at_section_boundaries() {
+        let interior = uv_box();
+        let boundary = uv_box();
+        let boundary_origin = Vec3::new(15.0, 15.0, 15.0);
+        let mut boundary_box = boundary;
+        for i in 0..3 {
+            boundary_box.min[i] += boundary_origin[i];
+            boundary_box.max[i] += boundary_origin[i];
+        }
+        for face in 0..6 {
+            let a = face_corners(&interior, face);
+            let b = face_corners(&boundary_box, face);
+            for i in 0..4 {
+                assert!(
+                    (Vec3::from(b[i]) - Vec3::from(a[i]) - boundary_origin).length() < 1e-6,
+                    "face {face} corner {i} is not translation-invariant"
+                );
+            }
+        }
     }
 
     #[test]

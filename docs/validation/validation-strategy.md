@@ -96,6 +96,9 @@ Every claim lives in a reference record (`docs/references/<domain>-reference.md`
 - Phase 5 slice 6: AO corner-level/exponent tests, internal/external corners, cross-section
   seams, non-occluder and determinism tests; AO-on/off and classic/cutout/PBR goldens;
   prior goldens unchanged; mesh CPU cost and vertex-size/draw-count checks.
+- Phase 5 corrective: six-face corner/UV/winding tests (both triangles), coplanarity,
+  section-boundary translation invariance, and a boundary-cube face-count test; only
+  goldens showing the corrected west faces are regenerated (documented).
 - Phase 5 later: water/translucency/animated/specialized scenes; each decision carries an
   evidence class.
 - Phase 6+: behavioral corpus seeded from Tier-1 block docs; world-engine golden saves.

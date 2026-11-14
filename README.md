@@ -57,6 +57,11 @@ fidelity against the Bedrock reference; not a voxel demo.
   221 workspace tests; AVD harness 4/4. **BREAD AO kernel is INFERRED, not Bedrock
   parity.**
   **ARM64 device validation remains NOT VERIFIED.**
+- **Phase 5 corrective — west-face geometry:** done — the duplicated west-face
+  corner that made half of every west face degenerate is corrected; six-face
+  winding/UV/position/coplanarity and section-boundary tests added. Only the three
+  goldens whose cameras expose west faces were regenerated (`shapes`, sun high/low);
+  the other 19 remain pixel-identical. 225 workspace tests.
 - **Phase 5 — later slices (water, translucency, animated textures, specialized blocks):**
   not started.
 

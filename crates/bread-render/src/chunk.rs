@@ -908,6 +908,18 @@ mod tests {
     }
 
     #[test]
+    fn section_boundary_cube_keeps_all_six_faces() {
+        let registry = test_registry();
+        let atlas = fixture_atlas();
+        let art = fixture_art(&atlas, &registry);
+        let world = world_with(&registry, &[(15, 0, 15, "bread:stone")]);
+        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        assert_eq!(stats.faces_emitted, 6);
+        assert_eq!(meshes.opaque.vertex_count(), 24);
+        assert_eq!(meshes.opaque.index_count(), 36);
+    }
+
+    #[test]
     fn adjacent_full_cubes_cull_shared_faces() {
         let registry = test_registry();
         let atlas = fixture_atlas();
