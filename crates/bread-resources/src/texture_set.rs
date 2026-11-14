@@ -135,6 +135,9 @@ impl CpuImage {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LoadedTextureSet {
     pub source: String,
+    /// Texture name of the colour layer (the atlas tile key); `None` when the
+    /// colour layer was a uniform value.
+    pub color_name: Option<String>,
     pub color: CpuImage,
     pub mer: Option<CpuImage>,
     pub normal: Option<CpuImage>,
@@ -306,6 +309,11 @@ impl TextureSet {
 
         Ok(LoadedTextureSet {
             source: self.source.clone(),
+            color_name: self
+                .color
+                .as_ref()
+                .and_then(|l| l.texture_name())
+                .map(str::to_owned),
             color,
             mer,
             normal,

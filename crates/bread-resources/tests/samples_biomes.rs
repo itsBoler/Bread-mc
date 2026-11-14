@@ -157,6 +157,67 @@ fn samples_colormaps_load_and_resolve_every_referenced_map() {
     );
 }
 
+/// The documented climate → colormap coordinates, checked across real biome
+/// climates against the official maps. Expected colours are the wiki's
+/// community-documented values; measured error is recorded per case.
+#[test]
+fn samples_colormaps_match_documented_biome_colours() {
+    let Some(dir) = samples_dir() else {
+        eprintln!("BREAD_SAMPLES_DIR not set; skipping samples colormap-colour test");
+        return;
+    };
+    let maps =
+        ColormapLibrary::load_from_dir(&dir.join("textures/colormap")).expect("colour maps load");
+    let grass = maps.get("grass").expect("grass map");
+    let foliage = maps.get("foliage").expect("foliage map");
+    let climate = ColormapIndexing::default();
+
+    // (biome, temperature, downfall, documented colour)
+    let grass_cases = [
+        ("plains", 0.8, 0.4, [145, 189, 89]),
+        ("forest", 0.7, 0.8, [121, 192, 90]),
+        ("birch_forest", 0.6, 0.6, [136, 183, 103]),
+        ("desert", 2.0, 0.0, [191, 183, 85]),
+        ("taiga", 0.25, 0.8, [134, 183, 131]),
+        ("jungle", 0.95, 0.9, [89, 201, 60]),
+        ("savanna", 1.2, 0.0, [191, 183, 85]),
+        ("ocean", 0.5, 0.5, [142, 185, 113]),
+    ];
+    for (name, t, d, expected) in grass_cases {
+        let got = grass.sample_climate(t, d, climate);
+        let got = [got.r as i32, got.g as i32, got.b as i32];
+        let err: i32 = got
+            .iter()
+            .zip(expected.iter())
+            .map(|(a, b)| (a - b).abs())
+            .sum();
+        assert!(
+            err <= 6,
+            "grass colour for {name} at ({t}, {d}): got {got:?}, documented {expected:?}, L1={err}"
+        );
+    }
+
+    let foliage_cases = [
+        ("plains", 0.8, 0.4, [119, 171, 47]),
+        ("forest", 0.7, 0.8, [89, 174, 48]),
+        ("desert", 2.0, 0.0, [174, 164, 42]),
+        ("taiga", 0.25, 0.8, [104, 163, 98]),
+    ];
+    for (name, t, d, expected) in foliage_cases {
+        let got = foliage.sample_climate(t, d, climate);
+        let got = [got.r as i32, got.g as i32, got.b as i32];
+        let err: i32 = got
+            .iter()
+            .zip(expected.iter())
+            .map(|(a, b)| (a - b).abs())
+            .sum();
+        assert!(
+            err <= 6,
+            "foliage colour for {name} at ({t}, {d}): got {got:?}, documented {expected:?}, L1={err}"
+        );
+    }
+}
+
 #[test]
 fn samples_texture_sets_parse_and_resolve() {
     let Some(dir) = samples_dir() else {

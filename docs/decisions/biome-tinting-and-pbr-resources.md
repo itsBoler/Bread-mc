@@ -1,8 +1,9 @@
 # ADR-0006 — Biome colormap tinting and PBR/MER resource pipeline (Phase 5, slice 1)
 
 **Date:** 2026-11-14
-**Status:** ACCEPTED (host tests + samples validation + lavapipe goldens + AVD harness green; ARM64 hardware NOT VERIFIED)
-**Scope:** Phase 5 slice 1 only. Lighting, fog, sky, water, and shader-sampled PBR are **out of scope** and not started.
+**Status:** ACCEPTED (host tests + samples validation + lavapipe goldens + AVD harness green; ARM64 hardware NOT VERIFIED).
+**Superseded in part by ADR-0007:** the colormap indexing rule and the “MER/normal parsed + uploaded, not shader-sampled” status were superseded in Phase 5 slice 2. This ADR remains the slice-1 record.
+**Scope:** Phase 5 slice 1 only. Lighting, fog, sky, water, and shader-sampled PBR were **out of scope** for this slice.
 
 This ADR records evidence classes for every claim, the chosen data/ownership model, and the
 measured validation results. Terms follow the directive's hierarchy: VERIFIED_OFFICIAL >

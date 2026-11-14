@@ -1,0 +1,8 @@
+{
+    "format_version": "1.21.30",
+    "minecraft:texture_set": {
+        "color": "pbr_normal",
+        "metalness_emissive_roughness_subsurface": "pbr_normal_mers",
+        "normal": "pbr_normal_normal"
+    }
+}

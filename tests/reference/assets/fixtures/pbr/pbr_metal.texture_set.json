@@ -1,0 +1,7 @@
+{
+    "format_version": "1.21.30",
+    "minecraft:texture_set": {
+        "color": "pbr_metal",
+        "metalness_emissive_roughness_subsurface": "pbr_metal_mers"
+    }
+}

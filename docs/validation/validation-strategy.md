@@ -72,6 +72,11 @@ Every claim lives in a reference record (`docs/references/<domain>-reference.md`
   foliage-tinted masks), colormap/palette unit tests, samples-gated validation of all 8 real
   colour maps + all client biomes + all 3,130 texture sets, byte-exact GPU readback proving
   MER/normal stay linear, and an AVD log assertion that PBR is resident but not shader-sampled.
+- Phase 5 slice 2: corrected colormap-index tests (formula, clamping, 8 grass + 4
+  foliage real-map colours); real-samples grass-block tint test; PBR data-atlas
+  pixel/rect tests; GPU linear readback + neutral fallbacks; independent
+  metal/rough/emissive/normal response measurements; PBR golden; mandatory APK
+  asset-provenance audit.
 - Phase 5 later: fog/sky/AO scenes; lighting decisions each carry evidence class.
 - Phase 6+: behavioral corpus seeded from Tier-1 block docs; world-engine golden saves.
 - Phase 9: redstone corpus with per-case evidence records.

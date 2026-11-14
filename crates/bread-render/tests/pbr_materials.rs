@@ -1,12 +1,13 @@
 //! GPU-side PBR material-resource tests (headless Vulkan / lavapipe).
 //!
-//! These verify the property that matters for correctness at this stage:
-//! MER/normal data is uploaded **verbatim** as linear `Rgba8Unorm` (never
-//! sRGB-decoded), deduplicated by content, while albedo stays sRGB. No shader
-//! consumes the data yet.
+//! Verifies the properties that matter for correctness:
+//! - data atlases upload verbatim as linear `Rgba8Unorm` (never sRGB-decoded),
+//! - neutral fallbacks are exactly the documented values,
+//! - albedo remains sRGB,
+//! - the PBR pipelines are the consumers (`shader_samples_pbr() == true`).
 
-use bread_render::{MaterialResources, MaterialUploadStats, RendererCore, Texture2D};
-use bread_resources::{CpuImage, LoadedTextureSet};
+use bread_render::{MaterialResources, NEUTRAL_MER, NEUTRAL_NORMAL, RendererCore, Texture2D};
+use bread_resources::{AtlasImage, CpuImage};
 
 fn headless_core() -> RendererCore {
     match RendererCore::headless() {
@@ -20,34 +21,23 @@ fn headless_core() -> RendererCore {
     }
 }
 
-fn loaded_set(seed: u8) -> LoadedTextureSet {
-    let mer_pixels: Vec<u8> = (0..4 * 4 * 4)
-        .map(|i| match i % 4 {
-            0 => seed,                     // metalness
-            1 => 0,                        // emissive
-            2 => 200u8.wrapping_add(seed), // roughness
-            _ => 0,                        // subsurface
-        })
-        .collect();
-    let normal_pixels = [128, 128, 255, 255].repeat(4 * 4);
-    LoadedTextureSet {
-        source: "fixtures/pbr/fixture.texture_set.json".into(),
-        color: CpuImage {
-            width: 1,
-            height: 1,
-            pixels: vec![255, 255, 255, 255],
-        },
-        mer: Some(CpuImage {
-            width: 4,
-            height: 4,
-            pixels: mer_pixels,
-        }),
-        normal: Some(CpuImage {
-            width: 4,
-            height: 4,
-            pixels: normal_pixels,
-        }),
-        heightmap: None,
+/// A 4×4 data atlas with distinct texels for byte-exact readback.
+fn data_atlas(seed: u8) -> AtlasImage {
+    let mut pixels = Vec::with_capacity(4 * 4 * 4);
+    for i in 0..4 * 4 {
+        pixels.extend_from_slice(&[
+            seed.wrapping_add(i as u8),
+            (i * 3) as u8,
+            (i * 7) as u8,
+            (i % 2) as u8,
+        ]);
+    }
+    AtlasImage {
+        levels: vec![(4, 4, pixels)],
+        tiles: Default::default(),
+        warnings: vec![],
+        width: 4,
+        height: 4,
     }
 }
 
@@ -114,73 +104,37 @@ fn read_texture(core: &RendererCore, texture: &Texture2D) -> Vec<u8> {
 }
 
 #[test]
-fn pbr_data_uploads_verbatim_as_linear_and_dedupes() {
+fn data_atlases_upload_verbatim_as_linear_textures() {
     let core = headless_core();
-    let mut materials = MaterialResources::new();
+    let mer = data_atlas(10);
+    let normal = data_atlas(100);
+    let resources =
+        MaterialResources::new(&core, Some(&mer), Some(&normal)).expect("upload data atlases");
+
     assert!(
-        !materials.shader_samples_pbr(),
-        "this slice must not claim PBR shading"
+        resources.shader_samples_pbr(),
+        "the PBR pipelines consume MER/normal"
     );
+    assert_eq!(resources.mer.format, wgpu::TextureFormat::Rgba8Unorm);
+    assert_eq!(resources.normal.format, wgpu::TextureFormat::Rgba8Unorm);
+    assert_eq!((resources.mer.width, resources.mer.height), (4, 4));
+    assert_eq!(
+        read_texture(&core, &resources.mer),
+        mer.levels[0].2,
+        "MER bytes must survive upload without gamma conversion"
+    );
+    assert_eq!(read_texture(&core, &resources.normal), normal.levels[0].2);
+}
 
-    let set = loaded_set(10);
-    let stats = materials
-        .upload_set(&core, "fixtures/pbr/fixture", &set)
-        .expect("upload");
-    assert_eq!(
-        stats,
-        MaterialUploadStats {
-            uploaded: 2,
-            reused: 0
-        }
-    );
-    assert_eq!(materials.image_count(), 2);
-    assert_eq!(materials.set_count(), 1);
-
-    let mer_key = materials
-        .set("fixtures/pbr/fixture")
-        .unwrap()
-        .mer
-        .clone()
-        .unwrap();
-    let mer = materials.texture(&mer_key).unwrap();
-    assert_eq!(
-        mer.format,
-        wgpu::TextureFormat::Rgba8Unorm,
-        "MER channels are data, not sRGB colour"
-    );
-    assert_eq!((mer.width, mer.height), (4, 4));
-    assert_eq!(
-        read_texture(&core, mer),
-        set.mer.as_ref().unwrap().pixels,
-        "GPU bytes must equal CPU bytes (no gamma conversion)"
-    );
-
-    let normal_key = materials
-        .set("fixtures/pbr/fixture")
-        .unwrap()
-        .normal
-        .clone()
-        .unwrap();
-    let normal = materials.texture(&normal_key).unwrap();
-    assert_eq!(normal.format, wgpu::TextureFormat::Rgba8Unorm);
-    assert_eq!(
-        read_texture(&core, normal),
-        set.normal.as_ref().unwrap().pixels
-    );
-
-    // A second set referencing content-identical images uploads nothing.
-    let stats = materials
-        .upload_set(&core, "fixtures/pbr/duplicate", &set)
-        .expect("upload duplicate");
-    assert_eq!(
-        stats,
-        MaterialUploadStats {
-            uploaded: 0,
-            reused: 2
-        }
-    );
-    assert_eq!(materials.image_count(), 2, "no duplicate GPU textures");
-    assert_eq!(materials.set_count(), 2);
+#[test]
+fn absent_layers_use_neutral_one_by_one_data() {
+    let core = headless_core();
+    let resources = MaterialResources::new(&core, None, None).expect("neutral data");
+    assert_eq!(resources.mer.format, wgpu::TextureFormat::Rgba8Unorm);
+    assert_eq!((resources.mer.width, resources.mer.height), (1, 1));
+    assert_eq!(read_texture(&core, &resources.mer), NEUTRAL_MER);
+    assert_eq!(read_texture(&core, &resources.normal), NEUTRAL_NORMAL);
+    assert!(resources.shader_samples_pbr());
 }
 
 #[test]
@@ -201,4 +155,18 @@ fn albedo_textures_stay_srgb() {
         wgpu::TextureFormat::Rgba8UnormSrgb,
         "existing albedo path is unchanged"
     );
+}
+
+#[test]
+fn cpu_image_upload_is_linear() {
+    let core = headless_core();
+    let image = CpuImage {
+        width: 2,
+        height: 2,
+        pixels: [0, 128, 255, 0].repeat(4),
+    };
+    let texture =
+        Texture2D::from_cpu_image(&core.device, &core.queue, "linear-test", &image).unwrap();
+    assert_eq!(texture.format, wgpu::TextureFormat::Rgba8Unorm);
+    assert_eq!(read_texture(&core, &texture), image.pixels);
 }

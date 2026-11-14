@@ -26,12 +26,18 @@ use crate::vertex::vertex_buffer_layout;
 
 pub const MATERIAL_OPAQUE: &str = "opaque-textured";
 pub const MATERIAL_CUTOUT: &str = "alpha-cutout";
+/// PBR-shaded opaque geometry (samples MER + normal in addition to albedo).
+pub const MATERIAL_PBR_OPAQUE: &str = "pbr-opaque";
+/// PBR-shaded alpha-cutout geometry.
+pub const MATERIAL_PBR_CUTOUT: &str = "pbr-cutout";
 
-/// Camera uniform block (view·projection). Written once per scene upload.
+/// Camera uniform block. `view_proj` transforms world → clip; `camera_pos`
+/// is the world-space eye needed by the PBR shading model's view vector.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct CameraUniform {
     pub view_proj: [[f32; 4]; 4],
+    pub camera_pos: [f32; 4],
 }
 
 /// Registry of material pipelines + the shared bind group layouts.
@@ -50,8 +56,9 @@ impl MaterialSystem {
         let camera_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("bread-camera-layout"),
             entries: &[wgpu::BindGroupLayoutEntry {
+                // The PBR fragment shader needs the eye position.
                 binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
                     has_dynamic_offset: false,
@@ -61,25 +68,31 @@ impl MaterialSystem {
             }],
         });
 
+        let texture_entry = |binding: u32| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        };
         let atlas_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("bread-atlas-layout"),
             entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
+                // 0 albedo, 1 shared sampler, 2 MER data, 3 normal data.
+                // Classic pipelines ignore 2/3; the layout is shared so one
+                // bind group serves every material.
+                texture_entry(0),
                 wgpu::BindGroupLayoutEntry {
                     binding: 1,
                     visibility: wgpu::ShaderStages::FRAGMENT,
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                texture_entry(2),
+                texture_entry(3),
             ],
         });
 
@@ -139,6 +152,14 @@ impl MaterialSystem {
         let mut pipelines = HashMap::new();
         pipelines.insert(MATERIAL_OPAQUE, make("bread-material-opaque", "fs_opaque")?);
         pipelines.insert(MATERIAL_CUTOUT, make("bread-material-cutout", "fs_cutout")?);
+        pipelines.insert(
+            MATERIAL_PBR_OPAQUE,
+            make("bread-material-pbr-opaque", "fs_opaque_pbr")?,
+        );
+        pipelines.insert(
+            MATERIAL_PBR_CUTOUT,
+            make("bread-material-pbr-cutout", "fs_cutout_pbr")?,
+        );
 
         Ok(Self {
             camera_layout,
@@ -163,11 +184,13 @@ impl MaterialSystem {
         })
     }
 
-    /// Bind group for an atlas texture + sampler (shared across draws).
+    /// Bind group for albedo + MER + normal textures (shared across draws).
     pub fn atlas_bind_group(
         &self,
         device: &wgpu::Device,
-        atlas: &crate::texture::Texture2D,
+        albedo: &crate::texture::Texture2D,
+        mer: &crate::texture::Texture2D,
+        normal: &crate::texture::Texture2D,
     ) -> wgpu::BindGroup {
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("bread-atlas-bg"),
@@ -175,11 +198,19 @@ impl MaterialSystem {
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&atlas.view),
+                    resource: wgpu::BindingResource::TextureView(&albedo.view),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&atlas.sampler),
+                    resource: wgpu::BindingResource::Sampler(&albedo.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(&mer.view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&normal.view),
                 },
             ],
         })
@@ -201,5 +232,7 @@ mod tests {
     fn material_names_are_stable() {
         assert_eq!(MATERIAL_OPAQUE, "opaque-textured");
         assert_eq!(MATERIAL_CUTOUT, "alpha-cutout");
+        assert_eq!(MATERIAL_PBR_OPAQUE, "pbr-opaque");
+        assert_eq!(MATERIAL_PBR_CUTOUT, "pbr-cutout");
     }
 }

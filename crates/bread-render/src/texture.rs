@@ -174,7 +174,31 @@ impl Texture2D {
         )
     }
 
-    /// Upload a [`AtlasImage`] (all levels) with NEAREST filtering and
+    /// Upload a data [`AtlasImage`] (single or multi-level) as **linear**
+    /// channels (`Rgba8Unorm`): MER/normal values are data, not colour.
+    pub fn from_atlas_linear(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        label: &str,
+        atlas: &AtlasImage,
+    ) -> Result<Self, RenderError> {
+        let levels: Vec<(u32, u32, Vec<u8>)> = atlas
+            .levels
+            .iter()
+            .map(|(w, h, px)| (*w, *h, px.clone()))
+            .collect();
+        Self::from_rgba8_levels_with_format(
+            device,
+            queue,
+            label,
+            &levels,
+            wgpu::TextureFormat::Rgba8Unorm,
+            wgpu::FilterMode::Nearest,
+            wgpu::AddressMode::ClampToEdge,
+        )
+    }
+
+    /// Upload a colour [`AtlasImage`] (all levels) with NEAREST filtering and
     /// CLAMP_TO_EDGE addressing.
     pub fn from_atlas(
         device: &wgpu::Device,

@@ -32,9 +32,7 @@ pub use chunk::{
 pub use error::RenderError;
 pub use frustum::{Aabb, Frustum, Plane};
 pub use material::{CameraUniform, MATERIAL_CUTOUT, MATERIAL_OPAQUE, MaterialSystem};
-pub use material_resources::{
-    MaterialResources, MaterialTextureSet, MaterialUploadStats, TextureKey,
-};
+pub use material_resources::{MaterialResources, NEUTRAL_MER, NEUTRAL_NORMAL};
 pub use mesh::{FaceUv, Mesh, MeshBuffers};
 pub use renderer::{
     AtlasUpload, DEPTH_FORMAT, FrameDiagnostics, FrameRenderStats, MeshStore, MeshStoreUpdate,

@@ -65,6 +65,8 @@ pub struct BlockVisual {
     pub face_tiles: [FaceUv; 6],
     /// Per-face biome tint slots (colour data lives in the resource layer).
     pub tint: bread_resources::FaceTint,
+    /// Render through the PBR shader path (MER + normal sampling).
+    pub pbr: bool,
 }
 
 /// Registry × block table × atlas → per-state visuals.
@@ -156,6 +158,7 @@ fn resolve_one(
         material,
         face_tiles,
         tint: def.tint,
+        pbr: def.pbr,
     })
 }
 
@@ -223,10 +226,33 @@ fn resolve_face_map(
     }
 }
 
-/// One section's mesh split by material path (both always present; may be empty).
+/// One section's mesh split by material path and shading path.
+///
+/// Classic and PBR geometry are separate buckets so the PBR shader is an
+/// incremental opt-in (`"pbr": true` in the block table) and the classic
+/// pipelines remain untouched for blocks without material data.
+#[derive(Default)]
 pub struct SectionMeshes {
     pub opaque: Mesh,
     pub cutout: Mesh,
+    pub opaque_pbr: Mesh,
+    pub cutout_pbr: Mesh,
+}
+
+impl SectionMeshes {
+    pub fn vertex_count(&self) -> usize {
+        self.opaque.vertices.len()
+            + self.cutout.vertices.len()
+            + self.opaque_pbr.vertices.len()
+            + self.cutout_pbr.vertices.len()
+    }
+
+    pub fn index_count(&self) -> usize {
+        self.opaque.index_count()
+            + self.cutout.index_count()
+            + self.opaque_pbr.index_count()
+            + self.cutout_pbr.index_count()
+    }
 }
 
 /// Section meshing statistics.
@@ -472,6 +498,8 @@ pub fn mesh_section(
     let mut stats = MeshBuildStats::default();
     let mut opaque = Mesh::new();
     let mut cutout = Mesh::new();
+    let mut opaque_pbr = Mesh::new();
+    let mut cutout_pbr = Mesh::new();
 
     for y in 0..SECTION_SIZE as usize {
         for x in 0..SECTION_SIZE as usize {
@@ -487,10 +515,11 @@ pub fn mesh_section(
                 };
 
                 let geometry = cell_geometry(world, art, pos, visual, tint);
-                let mesh = if visual.material == MaterialKind::Opaque {
-                    &mut opaque
-                } else {
-                    &mut cutout
+                let mesh = match (visual.material, visual.pbr) {
+                    (MaterialKind::Opaque, false) => &mut opaque,
+                    (MaterialKind::Opaque, true) => &mut opaque_pbr,
+                    (MaterialKind::Cutout, false) => &mut cutout,
+                    (MaterialKind::Cutout, true) => &mut cutout_pbr,
                 };
                 let faces_before = mesh.indices.len();
                 emit_boxes(mesh, &geometry.boxes);
@@ -516,10 +545,16 @@ pub fn mesh_section(
         }
     }
 
-    stats.vertices = (opaque.vertices.len() + cutout.vertices.len()) as u32;
-    stats.indices = (opaque.indices.len() + cutout.indices.len()) as u32;
+    let meshes = SectionMeshes {
+        opaque,
+        cutout,
+        opaque_pbr,
+        cutout_pbr,
+    };
+    stats.vertices = meshes.vertex_count() as u32;
+    stats.indices = meshes.index_count() as u32;
     stats.elapsed = start.elapsed();
-    (SectionMeshes { opaque, cutout }, stats)
+    (meshes, stats)
 }
 
 /// Cached section meshes with incremental rebuild support.
@@ -633,7 +668,8 @@ mod tests {
             "bread:fence": { "geometry": "fence", "occlusion": "none", "material": "opaque", "textures": "face_side" },
             "bread:fence_gate_north": { "geometry": "fence_gate_north", "occlusion": "none", "material": "opaque", "textures": "face_side" },
             "bread:plant": { "geometry": "cross", "occlusion": "none", "material": "cutout", "textures": "face_top" },
-            "bread:grass": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": { "up": "face_top", "side": "face_side", "down": "face_bottom" }, "tint": { "up": "grass" } }
+            "bread:grass": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": { "up": "face_top", "side": "face_side", "down": "face_bottom" }, "tint": { "up": "grass" } },
+            "bread:dry": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "face_top", "tint": "dry_foliage" }
         }
     }"#;
 
@@ -703,6 +739,7 @@ mod tests {
             "bread:fence_gate_north",
             "bread:plant",
             "bread:grass",
+            "bread:dry",
         ] {
             registry.register(name).unwrap();
         }
@@ -740,6 +777,11 @@ mod tests {
         assert_eq!(meshes.opaque.vertex_count(), 24);
         assert_eq!(meshes.opaque.index_count(), 36);
         assert_eq!(meshes.cutout.index_count(), 0);
+        assert_eq!(
+            meshes.opaque_pbr.index_count(),
+            0,
+            "blocks without the pbr flag stay on the classic path"
+        );
     }
 
     #[test]
@@ -879,6 +921,62 @@ mod tests {
                 .vertices
                 .iter()
                 .all(|v| v.tint == crate::mesh::NO_TINT)
+        );
+    }
+
+    #[test]
+    fn dry_foliage_tint_slot_resolves_through_the_palette() {
+        use bread_resources::{
+            BiomePalette, ClientBiome, ColormapIndexing, ColormapLibrary, TintSource,
+        };
+        use bread_world::BiomeRegistry;
+
+        let registry = test_registry();
+        let atlas = fixture_atlas();
+        let art = fixture_art(&atlas, &registry);
+        let mut world = world_with(&registry, &[(0, 0, 0, "bread:dry")]);
+        let mut biomes = BiomeRegistry::new();
+        let biome = biomes.register("test:dry");
+        world.set_biome_column(0, 0, biome);
+
+        let dry = bread_resources::Rgb {
+            r: 0x8c,
+            g: 0x3a,
+            b: 0x04,
+        };
+        let mut client = std::collections::BTreeMap::new();
+        client.insert(
+            "test:dry".to_owned(),
+            ClientBiome {
+                identifier: "test:dry".to_owned(),
+                grass: Some(TintSource::Color(dry)),
+                foliage: Some(TintSource::Color(dry)),
+                dry_foliage: Some(dry),
+                grass_is_shaded: false,
+            },
+        );
+        let palette = BiomePalette::resolve(
+            &client,
+            &std::collections::BTreeMap::new(),
+            &ColormapLibrary::default(),
+            ColormapIndexing::default(),
+        )
+        .unwrap();
+        let resolver = TintResolver {
+            biomes: &biomes,
+            palette: &palette,
+        };
+        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, Some(&resolver));
+        let tint = [dry.r, dry.g, dry.b, 255];
+        assert_eq!(
+            meshes
+                .opaque
+                .vertices
+                .iter()
+                .filter(|v| v.tint == tint)
+                .count(),
+            24,
+            "dry_foliage applies to every face of the declared block"
         );
     }
 

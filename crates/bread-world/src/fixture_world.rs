@@ -22,7 +22,7 @@ use crate::world::World;
 /// Registration order of fixture states (append-only): air is always id 0.
 /// Matches the alphabetical order in
 /// `tests/reference/assets/fixtures/block_table.json`.
-pub const FIXTURE_BLOCK_NAMES: [&str; 17] = [
+pub const FIXTURE_BLOCK_NAMES: [&str; 21] = [
     "minecraft:air",
     "bread:dirt",
     "bread:fence",
@@ -42,6 +42,11 @@ pub const FIXTURE_BLOCK_NAMES: [&str; 17] = [
     // Untinted grayscale-mask control for the biome-tint golden (append-only:
     // state ids above are pinned by tests).
     "bread:mask",
+    // PBR material showcase (one effect per block).
+    "bread:pbr_metal",
+    "bread:pbr_rough",
+    "bread:pbr_emissive",
+    "bread:pbr_normal",
 ];
 
 /// Build the fixture registry: air + the fixture blocks.
@@ -77,6 +82,10 @@ pub fn build_fixture_world(world: &mut World, registry: &StateRegistry) {
     let wall = fixture_state(registry, "bread:wall");
     let grass_tinted = fixture_state(registry, "bread:grass_tinted");
     let leaves = fixture_state(registry, "bread:leaves");
+    let pbr_metal = fixture_state(registry, "bread:pbr_metal");
+    let pbr_rough = fixture_state(registry, "bread:pbr_rough");
+    let pbr_emissive = fixture_state(registry, "bread:pbr_emissive");
+    let pbr_normal = fixture_state(registry, "bread:pbr_normal");
     let fence = fixture_state(registry, "bread:fence");
     let plant = fixture_state(registry, "bread:plant");
 
@@ -142,6 +151,16 @@ pub fn build_fixture_world(world: &mut World, registry: &StateRegistry) {
     }
     for (x, y, z) in [(25, 6, 21), (26, 6, 21), (25, 6, 22), (25, 7, 21)] {
         world.set_block(BlockPos::new(x, y, z), leaves).unwrap();
+    }
+
+    // PBR material showcase row (metal, rough, emissive, normal-mapped).
+    for (i, state) in [pbr_metal, pbr_rough, pbr_emissive, pbr_normal]
+        .into_iter()
+        .enumerate()
+    {
+        world
+            .set_block(BlockPos::new(18 + i as i32, 5, 18), state)
+            .unwrap();
     }
 }
 

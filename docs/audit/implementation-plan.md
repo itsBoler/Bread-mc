@@ -156,6 +156,25 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
   client biomes, all 3,130 texture sets; AVD harness 4/4; APK rebuilt byte-identically.
   **ARM64 device validation remains NOT VERIFIED.**
 
+## 8b. Phase 5 slice 2 — tint correctness & actual PBR shading (DONE 2026-11-14)
+
+**STATUS: DONE 2026-11-14** (ADR-0007).
+- **Colormap indexing corrected**: triangular rule `x=(1−t)`, `y=(1−d·t)`;
+  evidence COMMUNITY_DOCUMENTED + VERIFIED_IMPLEMENTATION (8 grass colours L1 ≤ 3;
+  4 foliage cases). Not promoted to VERIFIED_OFFICIAL.
+- **Real-asset tint test**: samples grass block textured with the real `grass_top`
+  and `grass_side`, tinted from the real map; top + 4 sides tinted, bottom neutral.
+- **PBR shading**: `pbr-opaque`/`pbr-cutout` pipelines sample MER + normal data
+  atlases sharing albedo UVs; GGX metalness/roughness, emissive and normal mapping.
+  Measured isolated responses: metalness 46.93 mean/105 max, roughness 132.05/197,
+  emissive 60.64/124, normal 4.98/23; full metal/rough 103.87. BREAD model, not
+  Bedrock parity.
+- **APK audit**: 32 asset files, all BREAD-authored, byte-identical; enforced on
+  every build (`scripts/verify-apk-assets.sh`). Samples never packaged.
+- **Measured**: 167 workspace tests; 6 samples-gated tests; 7 draw calls,
+  11,428 verts on AVD (14.7–16.1 fps SwiftShader); harness 4/4.
+  **ARM64 device validation remains NOT VERIFIED.**
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

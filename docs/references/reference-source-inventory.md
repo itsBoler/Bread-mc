@@ -26,6 +26,11 @@
   `behavior_pack/biomes/*.biome.json` (`minecraft:climate`), and the 3,130
   `textures/**/*.texture_set.json` files. The **colour-map sampling coordinates are UNKNOWN**
   in all official material; ADR-0006 records the INFERRED rule and its swappable alternative.
+- Phase 5 slice 2 used the Minecraft Wiki “Biome colors” page (community-documented) for
+  the triangular indexing rule and the Wiki grass/foliage colour tables for empirical
+  validation. The rule is COMMUNITY_DOCUMENTED + VERIFIED_IMPLEMENTATION, not
+  VERIFIED_OFFICIAL; see ADR-0007. Packaging/licensing boundaries are recorded in
+  `docs/references/asset-provenance.md`.
 
 ### T1.3 Mojang GitHub — bedrock-samples repository
 

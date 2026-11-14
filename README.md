@@ -20,13 +20,16 @@ fidelity against the Bedrock reference; not a voxel demo.
   fences, fence gates and plants render as real geometry with correct partial-geometry
   culling; 128 workspace tests; goldens for the island and a shape showcase.
   **ARM64 device validation remains NOT VERIFIED.**
-- **Phase 5 slice 1 — biome tinting & PBR resources:** done — colormap-driven
-  grass/foliage tinting (grayscale mask × biome colour), client-biome/climate parsing,
-  3,130 texture-set validation against the samples, MER/normal decoded and uploaded as
-  linear GPU textures (parsed + resident, **not yet shader-sampled**). 152 workspace
-  tests; tint golden + byte-exact GPU readback; AVD harness 4/4.
+- **Phase 5 slice 1 — biome tinting & PBR resources:** done — client-biome/climate
+  parsing, 3,130 texture-set validation, linear MER/normal uploads, tint golden.
+- **Phase 5 slice 2 — tint correctness & actual PBR shading:** done — corrected
+  community-documented triangular colormap indexing (validated against 8 real biome
+  colours), per-face grass/foliage tint on real samples textures, PBR pipelines
+  sampling MER/normal (GGX metalness/roughness, emissive, normal mapping), PBR golden,
+  automated APK asset-provenance audit (32 files, all BREAD-authored). 167 workspace
+  tests; samples-gated suite green; AVD harness 4/4. **BREAD PBR is not Bedrock parity.**
   **ARM64 device validation remains NOT VERIFIED.**
-- **Phase 5 — later slices (lighting, fog, sky, water, translucent, shader PBR):** not started.
+- **Phase 5 — later slices (fog, sky, water, translucent, advanced lighting):** not started.
 
 ## Documentation map
 
@@ -39,6 +42,7 @@ fidelity against the Bedrock reference; not a voxel demo.
 | `docs/architecture/engine-architecture.md` | Crate boundaries and data-flow rules |
 | `docs/validation/validation-strategy.md` | Visual + behavioral validation, evidence classes |
 | `docs/references/reference-source-inventory.md` | Bedrock reference source hierarchy |
+| `docs/references/asset-provenance.md` | Asset provenance/licensing boundary (APK contains BREAD fixtures only) |
 | `android-testing/` | Headless x86_64 AVD + Appium harness (BREAD app testing entry point) |
 
 ## Build & test

@@ -12,6 +12,7 @@ use bread_core::grid::{BlockPos, SectionPos};
 use bread_render::{BlockArt, PerspectiveCamera, SectionMesher, SectionMeshes, TintResolver};
 use bread_resources::{
     AtlasImage, BiomePalette, BlockTable, ClientBiome, Climate, ColormapLibrary, LoadedTextureSet,
+    build_data_atlas,
 };
 use bread_world::{
     BiomeRegistry, StateId, StateRegistry, World, build_fixture_world, fixture_registry,
@@ -47,9 +48,12 @@ pub struct Game {
     pub biomes: BiomeRegistry,
     /// Biome colours (resource data), resolved once at startup.
     pub palette: BiomePalette,
-    /// Decoded PBR texture sets (CPU memory, owned until the platform uploads
-    /// them; the renderer does not sample them yet).
+    /// Decoded PBR texture sets (CPU memory).
     pub pbr_sets: std::collections::BTreeMap<String, LoadedTextureSet>,
+    /// MER data atlas sharing the albedo atlas's UV rects (CPU).
+    pub mer_atlas: AtlasImage,
+    /// Normal data atlas sharing the albedo atlas's UV rects (CPU).
+    pub normal_atlas: AtlasImage,
     art: BlockArt,
     mesher: SectionMesher,
     camera_eye: Vec3,
@@ -102,6 +106,32 @@ impl Game {
             "biome palette resolved"
         );
 
+        // PBR data atlases: one layer image per albedo tile key. Tiles with
+        // no texture set keep the neutral fallback.
+        let mut mer_sources = std::collections::BTreeMap::new();
+        let mut normal_sources = std::collections::BTreeMap::new();
+        for set in pbr_sets.values() {
+            let Some(key) = set.color_name.as_ref() else {
+                continue;
+            };
+            if let Some(mer) = &set.mer {
+                mer_sources.insert(key.clone(), mer.clone());
+            }
+            if let Some(normal) = &set.normal {
+                normal_sources.insert(key.clone(), normal.clone());
+            }
+        }
+        let mer_atlas = build_data_atlas(&atlas, &mer_sources, [0, 0, 255, 0])?;
+        let normal_atlas = build_data_atlas(&atlas, &normal_sources, [128, 128, 255, 255])?;
+        tracing::info!(
+            sets = pbr_sets.len(),
+            mer_tiles = mer_sources.len(),
+            normal_tiles = normal_sources.len(),
+            mer_warnings = mer_atlas.warnings.len(),
+            normal_warnings = normal_atlas.warnings.len(),
+            "PBR data atlases built (CPU)"
+        );
+
         let mut warnings = Vec::new();
         let art = BlockArt::resolve(&registry, &table, &atlas, &mut warnings);
         for warning in &warnings {
@@ -129,6 +159,8 @@ impl Game {
             biomes,
             palette,
             pbr_sets,
+            mer_atlas,
+            normal_atlas,
             art,
             mesher,
             // AVD view: south-east of the island looking across it, so the

@@ -142,6 +142,8 @@ MANIFEST
 
   echo "=== [$ABI] verify ==="
   "$APKSIGNER" verify --verbose "$FINAL" | sed 's/^/    /'
+  echo "=== [$ABI] asset provenance audit ==="
+  "$REPO_ROOT/scripts/verify-apk-assets.sh" "$FINAL" | sed 's/^/    /'
   echo "    badging: $("$AAPT2" dump badging "$FINAL" | head -1)"
   echo "    native-code: $("$AAPT2" dump badging "$FINAL" | grep -o "native-code:[^)]*)" | head -1)"
   echo "[$ABI] sha256: $(sha256sum "$FINAL" | cut -d' ' -f1)  $FINAL"

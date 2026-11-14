@@ -4,11 +4,35 @@
     "padding": 2,
     "num_mip_levels": 4,
     "texture_data": {
-        "face_top": { "textures": "face_top" },
-        "face_side": { "textures": "face_side" },
-        "face_bottom": { "textures": "face_bottom" },
-        "face_grass_tint": { "textures": "face_grass_tint" },
-        "face_leaves_tint": { "textures": "face_leaves_tint" },
-        "missing": { "textures": "missing_texture" }
+        "face_top": {
+            "textures": "face_top"
+        },
+        "face_side": {
+            "textures": "face_side"
+        },
+        "face_bottom": {
+            "textures": "face_bottom"
+        },
+        "face_grass_tint": {
+            "textures": "face_grass_tint"
+        },
+        "face_leaves_tint": {
+            "textures": "face_leaves_tint"
+        },
+        "missing": {
+            "textures": "missing_texture"
+        },
+        "pbr_metal": {
+            "textures": "pbr_metal"
+        },
+        "pbr_rough": {
+            "textures": "pbr_rough"
+        },
+        "pbr_emissive": {
+            "textures": "pbr_emissive"
+        },
+        "pbr_normal": {
+            "textures": "pbr_normal"
+        }
     }
 }

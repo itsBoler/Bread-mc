@@ -114,6 +114,29 @@ emulator -list-avds → bread_test
   SwiftShader numbers are not hardware performance.
 - **arm64 APK: NEVER EXECUTED; device validation NOT VERIFIED.**
 
+## 10b. Phase 5 slice 2 — tint correctness & PBR shading (2026-11-14)
+
+- Workspace tests: **167/167** host; with `BREAD_SAMPLES_DIR` all **6** samples-gated
+  tests execute (atlas, 3 biome/map tests, real-texture grass tint, samples world).
+- Colormap index validation: 8 documented grass colours within **L1 ≤ 3**; 4 foliage
+  cases within L1 ≤ 3 on the official 256×256 maps.
+- PBR response (lavapipe, content pixels): isolated channels — metalness **46.93**
+  mean / **105** max, roughness **132.05** / **197**, emissive **60.64** / **124**,
+  normal **4.98** / **23**; full metal/rough **103.87**, emissive/rough **35.20**;
+  emissive luma **132.71** vs the same material without emission **58.94**.
+  GPU readback is byte-exact (`Rgba8Unorm` data, `Rgba8UnormSrgb` albedo).
+- AVD (x86_64, SwiftShader): harness **4/4 PASS (14 s)** (after keeping the AVD
+  display awake); **11.8–14.0 fps** steady, 7 draw calls, 11,428 verts, 5,714 tris,
+  4 visible sections; log `shader_samples_pbr=true`, 5 texture sets → 5 MER + 2 normal
+  tiles. Screenshot `docs/validation/phase5-slice2-avd.png`. SwiftShader is CPU
+  rendering — not hardware performance. An earlier harness screenshot was black while
+  frames advanced: emulator display sleep, not an engine fault.
+- APK asset audit: **32 files, all BREAD-authored, byte-identical**, enforced by
+  `scripts/verify-apk-assets.sh` on every build.
+- APK reproducibility: from-scratch build after deleting `target/{aarch64,x86_64}-linux-android/release`
+  is byte-identical: arm64 `f31880dd…`, x86_64 `d665de83…` (warm and clean builds agree).
+- **arm64 APK: NEVER EXECUTED; device validation NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

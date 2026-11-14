@@ -23,8 +23,8 @@ use bread_render::{
     BlockArt, PerspectiveCamera, RenderWorld, RendererCore, SectionMesher, TintResolver,
 };
 use bread_resources::{
-    AtlasOptions, BiomePalette, BlockTable, ColormapLibrary, build_atlas, parse_client_biome,
-    parse_climate,
+    AtlasOptions, BiomePalette, BlockTable, ColormapLibrary, TextureSet, build_atlas,
+    build_data_atlas, parse_client_biome, parse_climate,
 };
 use bread_world::{
     BiomeRegistry, StateId, StateRegistry, World, build_fixture_world, fixture_registry,
@@ -52,7 +52,7 @@ fn load_fixture_atlas() -> bread_resources::AtlasImage {
         &root,
         AtlasOptions {
             padding: 2,
-            max_size: 64,
+            max_size: 128,
             mip_levels: 4,
         },
     )
@@ -70,6 +70,49 @@ fn fixture_block_art(registry: &StateRegistry, atlas: &bread_resources::AtlasIma
         "fixture block art must resolve without substitutions, got: {warnings:?}"
     );
     art
+}
+
+/// Build MER and normal data atlases from the authored fixture texture sets.
+fn fixture_pbr_maps() -> (
+    std::collections::BTreeMap<String, bread_resources::CpuImage>,
+    std::collections::BTreeMap<String, bread_resources::CpuImage>,
+) {
+    let dir = PathBuf::from(FIXTURES).join("pbr");
+    let mut mer = std::collections::BTreeMap::new();
+    let mut normal = std::collections::BTreeMap::new();
+    let mut names: Vec<_> = std::fs::read_dir(&dir)
+        .expect("pbr dir")
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.to_string_lossy().ends_with(".texture_set.json"))
+        .collect();
+    names.sort();
+    for path in names {
+        let src = std::fs::read_to_string(&path).expect("texture set readable");
+        let set = TextureSet::parse(&src, &path.to_string_lossy()).expect("texture set parses");
+        let loaded = set.load_images_from_dir(&dir).expect("layers decode");
+        let key = loaded
+            .color_name
+            .clone()
+            .expect("fixture sets reference a tile");
+        if let Some(image) = loaded.mer {
+            mer.insert(key.clone(), image);
+        }
+        if let Some(image) = loaded.normal {
+            normal.insert(key, image);
+        }
+    }
+    (mer, normal)
+}
+
+fn fixture_pbr_atlases(
+    base: &bread_resources::AtlasImage,
+) -> (bread_resources::AtlasImage, bread_resources::AtlasImage) {
+    let (mer, normal) = fixture_pbr_maps();
+    (
+        build_data_atlas(base, &mer, [0, 0, 255, 0]).expect("MER atlas"),
+        build_data_atlas(base, &normal, [128, 128, 255, 255]).expect("normal atlas"),
+    )
 }
 
 fn headless_core() -> RendererCore {
@@ -430,4 +473,256 @@ fn biome_tint_showcase_matches_golden() {
         .expect("tint scene renders");
     assert_scene_content(&pixels, "tint showcase");
     compare_or_update_golden("tint_320x180.png", &pixels);
+}
+
+/// PBR material showcase: metal, rough dielectric, emissive and normal-mapped
+/// blocks rendered through the PBR pipelines with the authored data atlases.
+#[test]
+fn pbr_showcase_matches_golden() {
+    let core = headless_core();
+    let registry = fixture_registry();
+    let mut world = World::new(StateId(0));
+
+    for x in 0..5 {
+        for z in 0..5 {
+            world
+                .set_block(
+                    BlockPos::new(x, 0, z),
+                    registry.find("bread:stone").unwrap(),
+                )
+                .unwrap();
+        }
+    }
+    for (x, z, name) in [
+        (1, 1, "bread:pbr_metal"),
+        (3, 1, "bread:pbr_rough"),
+        (1, 3, "bread:pbr_emissive"),
+        (3, 3, "bread:pbr_normal"),
+    ] {
+        world
+            .set_block(BlockPos::new(x, 1, z), registry.find(name).unwrap())
+            .unwrap();
+    }
+
+    let atlas_image = load_fixture_atlas();
+    let art = fixture_block_art(&registry, &atlas_image);
+    let (mer_atlas, normal_atlas) = fixture_pbr_atlases(&atlas_image);
+    let sections = [SectionPos::new(0, 0, 0)];
+
+    let mut mesher = SectionMesher::new();
+    mesher.mark_all_dirty(sections);
+    let updates = mesher.mesh_dirty(&world, &art, None);
+    assert_eq!(updates.len(), 1);
+    assert!(
+        updates[0].1.opaque_pbr.index_count() > 0,
+        "PBR blocks must land in the PBR bucket"
+    );
+
+    let mut render_world = RenderWorld::new_with_pbr(
+        &core,
+        &atlas_image,
+        Some(&mer_atlas),
+        Some(&normal_atlas),
+        wgpu::Color {
+            r: 0.055,
+            g: 0.075,
+            b: 0.14,
+            a: 1.0,
+        },
+    )
+    .expect("PBR render world");
+    render_world.replace_meshes(&core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
+
+    let camera = PerspectiveCamera::look_at(
+        Vec3::new(2.5, 4.6, 7.6),
+        Vec3::new(2.5, 1.0, 2.0),
+        45.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        100.0,
+    )
+    .expect("camera");
+    let view_projection = camera.view_projection();
+    render_world.set_camera(&core, view_projection);
+    let pixels = render_world
+        .render_to_texture(&core, view_projection, WIDTH, HEIGHT)
+        .expect("PBR scene renders");
+    assert_scene_content(&pixels, "PBR showcase");
+    compare_or_update_golden("pbr_320x180.png", &pixels);
+}
+
+/// Each material response must measurably differ from the others, and the
+/// normal map must change shading versus the neutral (flat) normal.
+#[test]
+fn pbr_materials_produce_distinct_responses() {
+    let core = headless_core();
+    let registry = fixture_registry();
+    let atlas_image = load_fixture_atlas();
+    let art = fixture_block_art(&registry, &atlas_image);
+    let (mer_atlas, normal_atlas) = fixture_pbr_atlases(&atlas_image);
+
+    // View roughly mirrored from the key light across the top face, so the
+    // specular lobe is visible and roughness has a measurable effect.
+    let camera = PerspectiveCamera::look_at(
+        // Mirror of the key-light direction about +Y, so the top-face
+        // specular lobe is centred and roughness is measurable.
+        Vec3::new(-1.26, 4.32, -0.86),
+        Vec3::new(0.5, 0.5, 0.5),
+        45.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        100.0,
+    )
+    .unwrap();
+    let vp = camera.view_projection();
+
+    let (mer_sources, _) = fixture_pbr_maps();
+    // Isolate one channel at a time: same albedo, same other channels.
+    let with_mer = |tile: &str, channel: usize, value: u8| {
+        let mut sources = mer_sources.clone();
+        let image = sources.get_mut(tile).expect("fixture MER source");
+        for px in image.pixels.chunks_exact_mut(4) {
+            px[channel] = value;
+        }
+        build_data_atlas(&atlas_image, &sources, [0, 0, 255, 0]).expect("control MER atlas")
+    };
+    let metal_control = with_mer("pbr_metal", 0, 0); // metalness 230 -> 0
+    // Use the metal block for the roughness probe: metal specular responds
+    // strongly to roughness, while a rough dielectric is mostly diffuse.
+    let rough_control = with_mer("pbr_metal", 2, 240); // roughness 60 -> 240
+    let emissive_control = with_mer("pbr_emissive", 1, 0); // emissive 255 -> 0
+
+    let render_block = |name: &str,
+                        mer: Option<&bread_resources::AtlasImage>,
+                        normal: Option<&bread_resources::AtlasImage>|
+     -> Vec<u8> {
+        let mut world = World::new(StateId(0));
+        world
+            .set_block(BlockPos::new(0, 0, 0), registry.find(name).unwrap())
+            .unwrap();
+        let mut mesher = SectionMesher::new();
+        mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
+        let updates = mesher.mesh_dirty(&world, &art, None);
+        assert!(
+            updates[0].1.opaque_pbr.index_count() > 0,
+            "{name} must use the PBR path"
+        );
+        let mut render_world = match (mer, normal) {
+            (None, None) => RenderWorld::new(&core, &atlas_image, wgpu::Color::BLACK).unwrap(),
+            (m, n) => {
+                RenderWorld::new_with_pbr(&core, &atlas_image, m, n, wgpu::Color::BLACK).unwrap()
+            }
+        };
+        render_world.replace_meshes(&core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
+        render_world.set_camera(&core, vp);
+        render_world
+            .render_to_texture(&core, vp, WIDTH, HEIGHT)
+            .unwrap()
+    };
+
+    let metal = render_block("bread:pbr_metal", Some(&mer_atlas), Some(&normal_atlas));
+    let metal_without_metalness =
+        render_block("bread:pbr_metal", Some(&metal_control), Some(&normal_atlas));
+    let rough = render_block("bread:pbr_rough", Some(&mer_atlas), Some(&normal_atlas));
+    let metal_with_high_roughness =
+        render_block("bread:pbr_metal", Some(&rough_control), Some(&normal_atlas));
+    let emissive = render_block("bread:pbr_emissive", Some(&mer_atlas), Some(&normal_atlas));
+    let emissive_without_emission = render_block(
+        "bread:pbr_emissive",
+        Some(&emissive_control),
+        Some(&normal_atlas),
+    );
+    let normal = render_block("bread:pbr_normal", Some(&mer_atlas), Some(&normal_atlas));
+    // Same MER, neutral normal only: isolates the normal map.
+    let normal_neutral = render_block("bread:pbr_normal", Some(&mer_atlas), None);
+
+    let luma = |p: &[u8]| 0.2126 * p[0] as f64 + 0.7152 * p[1] as f64 + 0.0722 * p[2] as f64;
+    // Compare only pixels covered by geometry in either render (black
+    // background would otherwise dilute the material-response signal).
+    let mean_abs_diff = |a: &[u8], b: &[u8]| -> f64 {
+        let mut sum = 0u64;
+        let mut count = 0u64;
+        for (pa, pb) in a.chunks_exact(4).zip(b.chunks_exact(4)) {
+            if luma(pa) <= 10.0 && luma(pb) <= 10.0 {
+                continue;
+            }
+            sum += (0..3)
+                .map(|c| (pa[c] as i32 - pb[c] as i32).unsigned_abs() as u64)
+                .sum::<u64>();
+            count += 3;
+        }
+        if count == 0 {
+            0.0
+        } else {
+            sum as f64 / count as f64
+        }
+    };
+    let mean_luma = |px: &[u8]| -> f64 {
+        let content: Vec<f64> = px.chunks_exact(4).map(luma).filter(|l| *l > 10.0).collect();
+        content.iter().sum::<f64>() / content.len().max(1) as f64
+    };
+    let max_abs_diff = |a: &[u8], b: &[u8]| -> u8 {
+        a.chunks_exact(4)
+            .zip(b.chunks_exact(4))
+            .flat_map(|(pa, pb)| {
+                (0..3).map(move |c| (pa[c] as i32 - pb[c] as i32).unsigned_abs() as u8)
+            })
+            .max()
+            .unwrap_or(0)
+    };
+
+    assert!(
+        mean_abs_diff(&metal, &metal_without_metalness) > 5.0
+            || max_abs_diff(&metal, &metal_without_metalness) > 30,
+        "metalness must change response with roughness/albedo fixed (mean {:.2}, max {})",
+        mean_abs_diff(&metal, &metal_without_metalness),
+        max_abs_diff(&metal, &metal_without_metalness)
+    );
+    assert!(
+        mean_abs_diff(&metal, &metal_with_high_roughness) > 1.0
+            && max_abs_diff(&metal, &metal_with_high_roughness) > 20,
+        "roughness must change response with metalness/albedo fixed (mean {:.2}, max {})",
+        mean_abs_diff(&metal, &metal_with_high_roughness),
+        max_abs_diff(&metal, &metal_with_high_roughness)
+    );
+    assert!(
+        mean_abs_diff(&metal, &rough) > 2.0,
+        "metal vs rough must differ (got {:.2})",
+        mean_abs_diff(&metal, &rough)
+    );
+    assert!(
+        mean_abs_diff(&emissive, &emissive_without_emission) > 5.0,
+        "emissive channel must change response with all else fixed (got {:.2})",
+        mean_abs_diff(&emissive, &emissive_without_emission)
+    );
+    assert!(
+        mean_luma(&emissive) > mean_luma(&emissive_without_emission) + 5.0,
+        "emissive must brighten the same material ({:.2} vs {:.2})",
+        mean_luma(&emissive),
+        mean_luma(&emissive_without_emission)
+    );
+    assert!(
+        mean_abs_diff(&emissive, &rough) > 2.0,
+        "emissive vs rough must differ (got {:.2})",
+        mean_abs_diff(&emissive, &rough)
+    );
+    assert!(
+        mean_abs_diff(&normal, &normal_neutral) > 1.0,
+        "normal map must change shading versus the flat neutral normal (got {:.2})",
+        mean_abs_diff(&normal, &normal_neutral)
+    );
+    eprintln!(
+        "PBR responses: metalness-only mean={:.2} max={}, roughness-only mean={:.2} max={}, emissive-only mean={:.2} max={}, normal-only mean={:.2} max={}; full metal/rough={:.2}, emissive luma {:.2} vs {:.2}",
+        mean_abs_diff(&metal, &metal_without_metalness),
+        max_abs_diff(&metal, &metal_without_metalness),
+        mean_abs_diff(&metal, &metal_with_high_roughness),
+        max_abs_diff(&metal, &metal_with_high_roughness),
+        mean_abs_diff(&emissive, &emissive_without_emission),
+        max_abs_diff(&emissive, &emissive_without_emission),
+        mean_abs_diff(&normal, &normal_neutral),
+        max_abs_diff(&normal, &normal_neutral),
+        mean_abs_diff(&metal, &rough),
+        mean_luma(&emissive),
+        mean_luma(&emissive_without_emission)
+    );
 }

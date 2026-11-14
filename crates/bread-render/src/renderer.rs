@@ -21,7 +21,8 @@ use crate::chunk::SectionMeshes;
 use crate::error::RenderError;
 use crate::frustum::{Aabb, Frustum};
 use crate::material::MaterialSystem;
-use crate::mesh::MeshBuffers;
+use crate::material_resources::MaterialResources;
+use crate::mesh::{Mesh, MeshBuffers};
 use crate::texture::Texture2D;
 
 /// Depth attachment format, fixed for the whole renderer.
@@ -39,9 +40,10 @@ pub struct RendererCore {
     pub alpha_mode: wgpu::CompositeAlphaMode,
 }
 
-/// Atlas texture + ready-to-draw bind group, uploaded once.
+/// Albedo + data textures and their ready-to-draw bind group, uploaded once.
 pub struct AtlasUpload {
     pub texture: Texture2D,
+    pub materials: MaterialResources,
     pub bind_group: wgpu::BindGroup,
 }
 
@@ -165,16 +167,23 @@ impl RendererCore {
         Self::build(instance, Some(surface), color_format, alpha_mode)
     }
 
-    /// Upload an atlas image for use in a scene.
+    /// Upload an atlas image with neutral PBR data for use in a scene.
     pub fn upload_atlas(
         &self,
         label: &str,
         atlas: &AtlasImage,
     ) -> Result<AtlasUpload, RenderError> {
         let texture = Texture2D::from_atlas(&self.device, &self.queue, label, atlas)?;
-        let bind_group = self.materials.atlas_bind_group(&self.device, &texture);
+        let materials = MaterialResources::new(self, None, None)?;
+        let bind_group = self.materials.atlas_bind_group(
+            &self.device,
+            &texture,
+            &materials.mer,
+            &materials.normal,
+        );
         Ok(AtlasUpload {
             texture,
+            materials,
             bind_group,
         })
     }
@@ -205,6 +214,8 @@ pub struct StoredSection {
     pub key: SectionPos,
     pub opaque: Option<MeshBuffers>,
     pub cutout: Option<MeshBuffers>,
+    pub opaque_pbr: Option<MeshBuffers>,
+    pub cutout_pbr: Option<MeshBuffers>,
     pub aabb: Aabb,
     pub index_count: u32,
     pub vertex_count: u32,
@@ -251,12 +262,15 @@ impl MeshStore {
         let start = std::time::Instant::now();
         let mut stats = MeshStoreUpdate::default();
         for (pos, meshes) in updates {
-            let vertex_count = (meshes.opaque.vertices.len() + meshes.cutout.vertices.len()) as u32;
-            let index_count = (meshes.opaque.index_count() + meshes.cutout.index_count()) as u32;
-            let bytes = (meshes.opaque.vertices.len() + meshes.cutout.vertices.len()) as u64 * 20
+            let vertex_count = meshes.vertex_count() as u32;
+            let index_count = meshes.index_count() as u32;
+            let bytes = vertex_count as u64 * std::mem::size_of::<crate::vertex::Vertex>() as u64
                 + index_count as u64 * 4;
-            let opaque = (meshes.opaque.index_count() > 0).then(|| meshes.opaque.to_gpu(device));
-            let cutout = (meshes.cutout.index_count() > 0).then(|| meshes.cutout.to_gpu(device));
+            let upload = |mesh: Mesh| (mesh.index_count() > 0).then(|| mesh.to_gpu(device));
+            let opaque = upload(meshes.opaque);
+            let cutout = upload(meshes.cutout);
+            let opaque_pbr = upload(meshes.opaque_pbr);
+            let cutout_pbr = upload(meshes.cutout_pbr);
             let origin = glam::Vec3::new(
                 (pos.x * 16) as f32,
                 (pos.y * 16) as f32,
@@ -268,6 +282,8 @@ impl MeshStore {
                     key: pos,
                     opaque,
                     cutout,
+                    opaque_pbr,
+                    cutout_pbr,
                     aabb: Aabb::new(origin, origin + glam::Vec3::splat(16.0)),
                     index_count,
                     vertex_count,
@@ -322,25 +338,46 @@ pub struct FrameRenderStats {
 pub struct RenderWorld {
     pub store: MeshStore,
     pub atlas_texture: Texture2D,
+    /// MER/normal data textures sampled by the PBR pipelines.
+    pub materials: MaterialResources,
     pub atlas_bind_group: wgpu::BindGroup,
     camera_buffer: wgpu::Buffer,
     camera_bind_group: wgpu::BindGroup,
     clear_color: wgpu::Color,
     opaque_pipeline: wgpu::RenderPipeline,
     cutout_pipeline: wgpu::RenderPipeline,
+    opaque_pbr_pipeline: wgpu::RenderPipeline,
+    cutout_pbr_pipeline: wgpu::RenderPipeline,
 }
 
 impl RenderWorld {
-    /// Upload the atlas and create the shared camera buffer.
+    /// Upload the atlas with neutral PBR data and create the shared camera
+    /// buffer. Blocks marked `pbr` render with a matte rough dielectric.
     pub fn new(
         core: &RendererCore,
         atlas: &AtlasImage,
         clear_color: wgpu::Color,
     ) -> Result<Self, RenderError> {
+        Self::new_with_pbr(core, atlas, None, None, clear_color)
+    }
+
+    /// Upload an atlas plus MER/normal data atlases (same UV rects as the
+    /// albedo atlas). `None` binds neutral 1×1 data textures.
+    pub fn new_with_pbr(
+        core: &RendererCore,
+        atlas: &AtlasImage,
+        mer_atlas: Option<&AtlasImage>,
+        normal_atlas: Option<&AtlasImage>,
+        clear_color: wgpu::Color,
+    ) -> Result<Self, RenderError> {
         let atlas_texture = Texture2D::from_atlas(&core.device, &core.queue, "bread-atlas", atlas)?;
-        let atlas_bind_group = core
-            .materials
-            .atlas_bind_group(&core.device, &atlas_texture);
+        let materials = MaterialResources::new(core, mer_atlas, normal_atlas)?;
+        let atlas_bind_group = core.materials.atlas_bind_group(
+            &core.device,
+            &atlas_texture,
+            &materials.mer,
+            &materials.normal,
+        );
         let camera_buffer = core.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("bread-camera-uniform"),
             size: std::mem::size_of::<crate::material::CameraUniform>() as u64,
@@ -360,25 +397,43 @@ impl RenderWorld {
             .pipeline(crate::material::MATERIAL_CUTOUT)
             .expect("cutout material is always registered")
             .clone();
+        let opaque_pbr_pipeline = core
+            .materials
+            .pipeline(crate::material::MATERIAL_PBR_OPAQUE)
+            .expect("PBR opaque material is always registered")
+            .clone();
+        let cutout_pbr_pipeline = core
+            .materials
+            .pipeline(crate::material::MATERIAL_PBR_CUTOUT)
+            .expect("PBR cutout material is always registered")
+            .clone();
         Ok(Self {
             store: MeshStore::new(),
             atlas_texture,
+            materials,
             atlas_bind_group,
             camera_buffer,
             camera_bind_group,
             clear_color,
             opaque_pipeline,
             cutout_pipeline,
+            opaque_pbr_pipeline,
+            cutout_pbr_pipeline,
         })
     }
 
     /// Write the camera uniform for this frame.
     pub fn set_camera(&self, core: &RendererCore, view_projection: Mat4) {
+        // Camera world position = inverse(view_proj) applied to the origin.
+        let inverse = view_projection.inverse();
+        let eye = inverse * glam::Vec4::new(0.0, 0.0, 0.0, 1.0);
+        let eye = eye.truncate() / eye.w;
         core.queue.write_buffer(
             &self.camera_buffer,
             0,
             bytemuck::bytes_of(&crate::material::CameraUniform {
                 view_proj: view_projection.to_cols_array_2d(),
+                camera_pos: [eye.x, eye.y, eye.z, 1.0],
             }),
         );
     }
@@ -527,11 +582,25 @@ fn draw_store(
 
     // Opaque pass first, then cutout (inside one render pass; cutout needs
     // depth-tested coverage, blended translucent will be a separate pass in Phase 5).
+    // Draw order: all opaque (classic then PBR), then all cutout.
     for section in &visible {
         let Some(buffers) = section.opaque.as_ref() else {
             continue;
         };
         pass.set_pipeline(&world.opaque_pipeline);
+        pass.set_bind_group(0, &world.atlas_bind_group, &[]);
+        pass.set_bind_group(1, &world.camera_bind_group, &[]);
+        pass.set_vertex_buffer(0, buffers.vertex_buffer.slice(..));
+        pass.set_index_buffer(buffers.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+        pass.draw_indexed(0..buffers.index_count, 0, 0..1);
+        stats.draw_calls += 1;
+        stats.indices += buffers.index_count;
+    }
+    for section in &visible {
+        let Some(buffers) = section.opaque_pbr.as_ref() else {
+            continue;
+        };
+        pass.set_pipeline(&world.opaque_pbr_pipeline);
         pass.set_bind_group(0, &world.atlas_bind_group, &[]);
         pass.set_bind_group(1, &world.camera_bind_group, &[]);
         pass.set_vertex_buffer(0, buffers.vertex_buffer.slice(..));
@@ -553,10 +622,28 @@ fn draw_store(
         stats.draw_calls += 1;
         stats.indices += buffers.index_count;
     }
+    for section in &visible {
+        let Some(buffers) = section.cutout_pbr.as_ref() else {
+            continue;
+        };
+        pass.set_pipeline(&world.cutout_pbr_pipeline);
+        pass.set_bind_group(0, &world.atlas_bind_group, &[]);
+        pass.set_bind_group(1, &world.camera_bind_group, &[]);
+        pass.set_vertex_buffer(0, buffers.vertex_buffer.slice(..));
+        pass.set_index_buffer(buffers.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+        pass.draw_indexed(0..buffers.index_count, 0, 0..1);
+        stats.draw_calls += 1;
+        stats.indices += buffers.index_count;
+    }
     // Vertices: count once per section with any visible geometry.
     stats.vertices = visible
         .iter()
-        .filter(|s| s.opaque.is_some() || s.cutout.is_some())
+        .filter(|s| {
+            s.opaque.is_some()
+                || s.cutout.is_some()
+                || s.opaque_pbr.is_some()
+                || s.cutout_pbr.is_some()
+        })
         .map(|s| s.vertex_count)
         .sum();
 }

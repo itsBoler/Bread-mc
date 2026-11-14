@@ -19,9 +19,7 @@ use raw_window_handle::{
     WindowHandle,
 };
 
-use bread_render::{
-    FrameDiagnostics, MaterialResources, RenderWorld, RendererCore, SurfaceRenderer,
-};
+use bread_render::{FrameDiagnostics, RenderWorld, RendererCore, SurfaceRenderer};
 use bread_resources::{
     AtlasOptions, BlockTable, ClientBiome, Climate, ColormapLibrary, LoadedTextureSet,
     TextureAtlas, TextureSet, build_atlas_with, image_bytes_to_rgba8, parse_client_biome,
@@ -119,7 +117,7 @@ fn load_fixture_assets(assets: &AssetManager) -> Result<GameAssets, AndroidError
         &desc,
         AtlasOptions {
             padding: 2,
-            max_size: 64,
+            max_size: 128,
             mip_levels: 4,
         },
         &|frame| {
@@ -187,24 +185,36 @@ fn load_fixture_assets(assets: &AssetManager) -> Result<GameAssets, AndroidError
 fn load_pbr_sets(
     assets: &AssetManager,
 ) -> Result<std::collections::BTreeMap<String, LoadedTextureSet>, AndroidError> {
+    // APK fixtures are BREAD-authored and fixed; list them explicitly (the
+    // asset API offers no recursive directory walk on every API level).
+    const SETS: [&str; 5] = [
+        "face_top",
+        "pbr_metal",
+        "pbr_rough",
+        "pbr_emissive",
+        "pbr_normal",
+    ];
     let mut sets = std::collections::BTreeMap::new();
-    let path = "fixtures/pbr/face_top.texture_set.json";
-    let Ok(src) = read_asset(assets, path) else {
-        return Ok(sets);
-    };
-    let src = String::from_utf8(src)
-        .map_err(|e| AndroidError::Asset(format!("{path} is not UTF-8: {e}")))?;
-    let set = TextureSet::parse(&src, path)?;
-    let loaded =
-        set.load_images_with(|name| read_asset(assets, &format!("fixtures/pbr/{name}.png")).ok())?;
-    tracing::info!(
-        set = path,
-        color = loaded.color.width,
-        mer = ?loaded.mer.as_ref().map(|m| (m.width, m.height)),
-        normal = ?loaded.normal.as_ref().map(|n| (n.width, n.height)),
-        "texture set decoded (CPU)"
-    );
-    sets.insert("fixtures/pbr/face_top".to_owned(), loaded);
+    for name in SETS {
+        let path = format!("fixtures/pbr/{name}.texture_set.json");
+        let Ok(src) = read_asset(assets, &path) else {
+            continue; // optional fixture set
+        };
+        let src = String::from_utf8(src)
+            .map_err(|e| AndroidError::Asset(format!("{path} is not UTF-8: {e}")))?;
+        let set = TextureSet::parse(&src, &path)?;
+        let loaded = set.load_images_with(|texture| {
+            read_asset(assets, &format!("fixtures/pbr/{texture}.png")).ok()
+        })?;
+        tracing::info!(
+            set = %path,
+            color = loaded.color.width,
+            mer = ?loaded.mer.as_ref().map(|m| (m.width, m.height)),
+            normal = ?loaded.normal.as_ref().map(|n| (n.width, n.height)),
+            "texture set decoded (CPU)"
+        );
+        sets.insert(format!("fixtures/pbr/{name}"), loaded);
+    }
     Ok(sets)
 }
 
@@ -238,8 +248,6 @@ pub struct AndroidRenderer {
     surface: SurfaceRenderer,
     game: Game,
     render_world: RenderWorld,
-    /// PBR data textures resident on the GPU (uploaded, not shader-sampled).
-    materials: MaterialResources,
     diagnostics: FrameDiagnostics,
 }
 
@@ -266,25 +274,6 @@ impl AndroidRenderer {
 
         let core = RendererCore::with_surface(instance, &surface)?;
 
-        // Upload PBR data textures once, after the device exists. Nothing is
-        // sampled by the classic shaders yet; this proves the resource path.
-        let mut materials = MaterialResources::new();
-        for (name, set) in &game.pbr_sets {
-            let stats = materials.upload_set(&core, name, set)?;
-            tracing::info!(
-                set = name,
-                uploaded = stats.uploaded,
-                reused = stats.reused,
-                "PBR texture set resident"
-            );
-        }
-        tracing::info!(
-            sets = materials.set_count(),
-            textures = materials.image_count(),
-            shader_samples_pbr = materials.shader_samples_pbr(),
-            "PBR resources uploaded (not sampled by shaders in this slice)"
-        );
-
         let clear = game.clear_color();
         let clear = wgpu::Color {
             r: clear[0],
@@ -292,7 +281,20 @@ impl AndroidRenderer {
             b: clear[2],
             a: clear[3],
         };
-        let mut render_world = RenderWorld::new(&core, &atlas_image, clear)?;
+        let mut render_world = RenderWorld::new_with_pbr(
+            &core,
+            &atlas_image,
+            Some(&game.mer_atlas),
+            Some(&game.normal_atlas),
+            clear,
+        )?;
+        tracing::info!(
+            sets = game.pbr_sets.len(),
+            mer = ?(game.mer_atlas.width, game.mer_atlas.height),
+            normal = ?(game.normal_atlas.width, game.normal_atlas.height),
+            shader_samples_pbr = render_world.materials.shader_samples_pbr(),
+            "PBR data atlases bound to the shading pipelines"
+        );
 
         let updates = game.frame_update();
         let stats = render_world.replace_meshes(&core, updates);
@@ -310,7 +312,6 @@ impl AndroidRenderer {
             surface,
             game,
             render_world,
-            materials,
             diagnostics: FrameDiagnostics::new(),
         })
     }
@@ -321,12 +322,6 @@ impl AndroidRenderer {
 
     pub fn size(&self) -> (u32, u32) {
         self.surface.size()
-    }
-
-    /// Resident PBR material resources (uploaded but not sampled by the
-    /// classic shaders yet).
-    pub fn materials(&self) -> &MaterialResources {
-        &self.materials
     }
 
     /// Render one frame; false when skipped. Logs the 1 Hz stats line itself

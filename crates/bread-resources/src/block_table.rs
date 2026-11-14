@@ -202,6 +202,11 @@ pub struct BlockDef {
     /// Biome colour applied to faces (biome data is kept separate from the
     /// base texture data).
     pub tint: FaceTint,
+    /// Sample PBR materials (MER + normal) in the shader for this block.
+    ///
+    /// Only meaningful when the block's texture set supplies data; without
+    /// it the neutral fallback produces a matte rough dielectric.
+    pub pbr: bool,
 }
 
 /// Parsed block table.
@@ -311,6 +316,7 @@ fn parse_block_def(name: &str, v: &Value, path_hint: &str) -> Result<BlockDef, R
         .transpose()?;
 
     let tint = parse_tint(obj.get("tint"), name, path_hint)?;
+    let pbr = obj.get("pbr").and_then(Value::as_bool).unwrap_or(false);
 
     Ok(BlockDef {
         name: name.to_owned(),
@@ -320,6 +326,7 @@ fn parse_block_def(name: &str, v: &Value, path_hint: &str) -> Result<BlockDef, R
         sound,
         textures,
         tint,
+        pbr,
     })
 }
 

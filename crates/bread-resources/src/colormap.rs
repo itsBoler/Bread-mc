@@ -88,12 +88,26 @@ pub enum TintSource {
 /// How a colour map is sampled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum ColormapIndexing {
-    /// Classic Java-style grid: x = temperature, y = downfall, both scaled to
-    /// the map size. **INFERRED** — the samples never document the rule.
+    /// The Minecraft biome-colour algorithm: the colormap's bottom-right
+    /// corner is (temperature 0, downfall 0); adjusted temperature increases
+    /// along X and **adjusted downfall = clamp(downfall) * clamp(temperature)**
+    /// increases along Y, which confines lookups to the lower-left triangle.
+    ///
+    /// ```text
+    /// x = floor((1 - clamp(t)) * (width - 1))
+    /// y = floor((1 - clamp(d) * clamp(t)) * (height - 1))
+    /// ```
+    ///
+    /// Evidence: **COMMUNITY_DOCUMENTED** (Minecraft Wiki "Biome colors" +
+    /// community tint tools) and **VERIFIED_IMPLEMENTATION** against the
+    /// official maps: sampling produces the documented colours for plains,
+    /// forest, birch forest, desert, taiga, jungle, savanna and ocean with
+    /// L1 error ≤ 3 per RGB triple. It is still not a Mojang-published rule,
+    /// so it must not be labelled VERIFIED_OFFICIAL.
     #[default]
-    TemperatureDownfall,
+    ClimateTriangular,
     /// Direct UV lookup (u, v in 0..1). Provided so the rule can be swapped
-    /// once evidence for Bedrock's actual indexing is found.
+    /// if a different indexing rule is evidenced later.
     Identity,
 }
 
@@ -138,9 +152,13 @@ impl Colormap {
         indexing: ColormapIndexing,
     ) -> Rgb {
         match indexing {
-            ColormapIndexing::TemperatureDownfall => {
-                let x = (temperature.clamp(0.0, 1.0) * (self.width - 1) as f32).round() as u32;
-                let y = (downfall.clamp(0.0, 1.0) * (self.height - 1) as f32).round() as u32;
+            ColormapIndexing::ClimateTriangular => {
+                let t = temperature.clamp(0.0, 1.0);
+                let d = downfall.clamp(0.0, 1.0);
+                let humidity = d * t;
+                // Truncation (not rounding) matches the documented algorithm.
+                let x = ((1.0 - t) * (self.width - 1) as f32) as u32;
+                let y = ((1.0 - humidity) * (self.height - 1) as f32) as u32;
                 self.texel(x, y)
             }
             ColormapIndexing::Identity => self.sample_uv(temperature, downfall),
@@ -538,12 +556,46 @@ mod tests {
         assert_eq!(map.texel(1, 2), Rgb { r: 255, g: 0, b: 0 });
         // nearest sampling at the texel centre
         assert_eq!(map.sample_uv(0.375, 0.625), Rgb { r: 255, g: 0, b: 0 });
-        // climate indexing: temperature -> x, downfall -> y (INFERRED rule)
-        let c = map.sample_climate(0.375, 0.625, ColormapIndexing::TemperatureDownfall);
+        // climate indexing: x=1 for t=0.5; y=2 for adjusted downfall 0.25
+        let c = map.sample_climate(0.5, 0.5, ColormapIndexing::ClimateTriangular);
         assert_eq!(c, Rgb { r: 255, g: 0, b: 0 });
         // out-of-range coordinates clamp to the last texel (deterministic)
         assert_eq!(map.texel(99, 99), map.texel(3, 3));
         assert_eq!(map.texel(99, 99), Rgb { r: 0, g: 0, b: 0 });
+    }
+
+    #[test]
+    fn climate_triangular_indexing_matches_the_documented_formula() {
+        // 16x16 probe map: paint the texel the documented formula selects for
+        // plains (t=0.8, d=0.4) -> x=floor(0.2*15)=2, y=floor(0.68*15)=10.
+        let mut pixels = vec![0u8; 16 * 16 * 4];
+        let mark = |pixels: &mut Vec<u8>, x: u32, y: u32, rgb: [u8; 3]| {
+            let i = ((y * 16 + x) * 4) as usize;
+            pixels[i..i + 4].copy_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
+        };
+        mark(&mut pixels, 2, 10, [1, 2, 3]);
+        mark(&mut pixels, 0, 0, [9, 9, 9]);
+        mark(&mut pixels, 15, 15, [7, 7, 7]);
+        let map = Colormap {
+            name: "probe".into(),
+            width: 16,
+            height: 16,
+            pixels,
+        };
+        assert_eq!(
+            map.sample_climate(0.8, 0.4, ColormapIndexing::ClimateTriangular),
+            Rgb { r: 1, g: 2, b: 3 }
+        );
+        // Clamping: hot + wet -> t=1,d=1 -> (0,0).
+        assert_eq!(
+            map.sample_climate(3.0, 2.0, ColormapIndexing::ClimateTriangular),
+            Rgb { r: 9, g: 9, b: 9 }
+        );
+        // Cold + dry -> t=0,d=0 -> (15,15).
+        assert_eq!(
+            map.sample_climate(-1.0, -1.0, ColormapIndexing::ClimateTriangular),
+            Rgb { r: 7, g: 7, b: 7 }
+        );
     }
 
     #[test]

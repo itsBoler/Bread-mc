@@ -13,6 +13,7 @@ pub mod block_table;
 pub mod colormap;
 pub mod jsonc;
 pub mod pack;
+pub mod pbr_atlas;
 pub mod texture_atlas;
 pub mod texture_set;
 
@@ -31,6 +32,7 @@ pub use colormap::{
 };
 pub use error::ResourceError;
 pub use pack::{BlockTextureEntry, BlockTextureMap, PackManifest, ResourcePack, TextureMapping};
+pub use pbr_atlas::build_data_atlas;
 pub use texture_atlas::{AtlasEntry, AtlasFrame, TextureAtlas};
 pub use texture_set::{
     CpuImage, LayerValue, LoadedTextureSet, MER_CHANNELS, MerChannel, TextureSet, load_texture_sets,

@@ -125,6 +125,72 @@ def face_top_normal():
     return Image.new("RGBA", (16, 16), (128, 128, 255, 255))
 
 
+def _checker(base, alt, size=16, step=4):
+    img = Image.new("RGBA", (size, size), base)
+    for y in range(size):
+        for x in range(size):
+            if ((x // step) + (y // step)) % 2 == 0:
+                img.putpixel((x, y), alt)
+    return img
+
+
+def pbr_metal():
+    return _checker((150, 150, 155, 255), (120, 120, 128, 255))
+
+
+def pbr_rough():
+    return _checker((196, 164, 118, 255), (176, 142, 96, 255))
+
+
+def pbr_emissive():
+    img = Image.new("RGBA", (16, 16), (40, 70, 40, 255))
+    for y in range(16):
+        for x in range(16):
+            if (x * 5 + y * 3) % 11 < 4:
+                img.putpixel((x, y), (70, 120, 70, 255))
+    return img
+
+
+def pbr_normal_albedo():
+    return _checker((170, 170, 175, 255), (140, 140, 148, 255), step=2)
+
+
+def pbr_metal_mers():
+    return Image.new("RGBA", (16, 16), (230, 0, 60, 0))
+
+
+def pbr_rough_mers():
+    return Image.new("RGBA", (16, 16), (0, 0, 240, 0))
+
+
+def pbr_emissive_mers():
+    return Image.new("RGBA", (16, 16), (0, 255, 220, 0))
+
+
+def pbr_normal_mers():
+    return Image.new("RGBA", (16, 16), (0, 0, 200, 0))
+
+
+def pbr_normal_map():
+    """Deterministic bumpy tangent-space normal map (OpenGL +Y convention)."""
+    img = Image.new("RGBA", (16, 16), (128, 128, 255, 255))
+    for y in range(16):
+        for x in range(16):
+            nx = ((x % 4) - 1.5) / 3.5
+            ny = ((y % 4) - 1.5) / 3.5
+            nz = max(0.05, (1.0 - nx * nx - ny * ny) ** 0.5)
+            img.putpixel(
+                (x, y),
+                (
+                    int(round(128 + nx * 127)),
+                    int(round(128 + ny * 127)),
+                    int(round(nz * 255)),
+                    255,
+                ),
+            )
+    return img
+
+
 def colormap_grass():
     """BREAD-authored 16x16 colour map (dry -> lush green ramp).
 
@@ -153,6 +219,20 @@ def main():
     save(face_top(), "pbr/face_top.png")
     save(face_top_mers(), "pbr/face_top_mers.png")
     save(face_top_normal(), "pbr/face_top_normal.png")
+    save(pbr_metal(), "pbr_metal.png")
+    save(pbr_rough(), "pbr_rough.png")
+    save(pbr_emissive(), "pbr_emissive.png")
+    save(pbr_normal_albedo(), "pbr_normal.png")
+    # Texture sets live in `pbr/`; their colour layers resolve next to them.
+    save(pbr_metal(), "pbr/pbr_metal.png")
+    save(pbr_rough(), "pbr/pbr_rough.png")
+    save(pbr_emissive(), "pbr/pbr_emissive.png")
+    save(pbr_normal_albedo(), "pbr/pbr_normal.png")
+    save(pbr_metal_mers(), "pbr/pbr_metal_mers.png")
+    save(pbr_rough_mers(), "pbr/pbr_rough_mers.png")
+    save(pbr_emissive_mers(), "pbr/pbr_emissive_mers.png")
+    save(pbr_normal_mers(), "pbr/pbr_normal_mers.png")
+    save(pbr_normal_map(), "pbr/pbr_normal_normal.png")
     save(colormap_grass(), "colormap/grass.png")
 
 

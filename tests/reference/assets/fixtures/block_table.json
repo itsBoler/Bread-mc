@@ -124,6 +124,38 @@
             "material": "opaque",
             "sound": "grass",
             "textures": "face_grass_tint"
+        },
+        "bread:pbr_metal": {
+            "geometry": "cube",
+            "occlusion": "full",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": "pbr_metal",
+            "pbr": true
+        },
+        "bread:pbr_rough": {
+            "geometry": "cube",
+            "occlusion": "full",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": "pbr_rough",
+            "pbr": true
+        },
+        "bread:pbr_emissive": {
+            "geometry": "cube",
+            "occlusion": "full",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": "pbr_emissive",
+            "pbr": true
+        },
+        "bread:pbr_normal": {
+            "geometry": "cube",
+            "occlusion": "full",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": "pbr_normal",
+            "pbr": true
         }
     }
 }
