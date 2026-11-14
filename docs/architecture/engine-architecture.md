@@ -64,6 +64,8 @@ Phase 1 activates: `bread-core`, `bread-resources` (skeleton + loader core), `br
 
 **Phase 6b/6c (2026-11-14, ADR-0015):** `bread-world::snapshot` provides deterministic `BREADW01` persistence (canonical state/biome tables, RLE sections, sorted chunks, validation); `World` exposes explicit load/unload/eviction; `Engine::save_world/restore_world` round-trips. `bread-world::EntityStore` and `bread-simulation::EventQueue` add deterministic entity/event infrastructure. Automatic streaming, entity behavior, and redstone consumers remain.
 
+**Phase 5 slice 8 (2026-11-14, ADR-0016):** `GeometrySpec` gained state-driven `Door`, `Trapdoor`, `Pane`, `Composter` and `Cake` families. `BlockTable::get_for_state` falls back to the base block name; `BlockArt` pre-resolves boxes from canonical state properties; collision uses the same boxes. Composter/cake geometry is official sample data; door/trapdoor/pane placement is explicitly INFERRED. No new pipeline/vertex path; remaining specialized families stay tracked.
+
 **Phase 2 implemented state (2026-11-14, ADR-0002):** `bread-android` exists and is the only Android-aware crate: NativeActivity entry (`android_main`), ANativeWindow→wgpu surface lifecycle, Vulkan-only bootstrap, FIFO frame loop, rotating-triangle smoke scene, oscillating clear, logcat diagnostics, FATAL-marker failure policy. `app/android` was not created — packaging is script-only (`scripts/build-android.sh`, ADR-0001): aapt2 + zipalign + apksigner, no Gradle. `bread-runtime` is still not linked from the Android app (nothing to drive yet — the wiring lands in Phase 4+). APK artifacts live in `out/` (gitignored).
 
 **Phase 1 amendments (accepted with Phase 1 approval):**

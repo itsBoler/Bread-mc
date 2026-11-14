@@ -21,7 +21,7 @@ measurements, limitations, and requirements satisfied.
 | 2 Android runtime | DONE (x86_64 AVD) | native APK, Vulkan, harness; ARM64 hardware NOT VERIFIED |
 | 3 Rendering foundation | DONE | camera, pipelines, atlas, goldens |
 | 4 World rendering | DONE | chunk meshing/culling, fixture + samples, goldens |
-| 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures done; specialized blocks missing; water/transparency BLOCKED |
+| 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures + five specialized families done; remaining specialized families and water/transparency open |
 | 6 World & simulation foundations | PARTIAL | storage/scheduler/update queue primitives; block properties, chunk lifecycle, persistence, entity layer missing |
 | 7 Gameplay integration | MISSING | no player, collision, interaction, inventory, touch UI |
 | 8 Redstone engine | MISSING | no components, propagation, behavioral corpus |
@@ -85,7 +85,7 @@ measurements, limitations, and requirements satisfied.
 | Shader pipelines | DONE | 5 entries, no unnecessary variants | none |
 | Dynamic environmental effects | PARTIAL | sky/fog, static | water/weather blocked; time-of-day not implemented |
 | Animated textures | DONE (single-variant hard-switch) | parser + mip-aware frame-slot animator + goldens; 83 official entries validated | blend/replicate/variants deferred; fluid animation out of scope |
-| Block-specific geometry | PARTIAL | slabs/stairs/walls/fences/plants | doors/trapdoors/panes/etc. Slice 8 |
+| Block-specific geometry | PARTIAL | slabs/stairs/walls/fences/plants + doors/trapdoors/panes/composters/cake | beds/lanterns/chains/candles/anvils/hoppers/brew stands/coral/etc. |
 | Custom block models | PARTIAL | shape vocabulary, not generic .geo voxel models | resource-driven models |
 | Camera projection | DONE | perspective camera tests | player camera control Phase 7 |
 | Fog | DONE | uniform fog, goldens | exact Bedrock curves unknown |
@@ -320,3 +320,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `55f470b3` | Phase 5 S7 | animated textures; 235 tests; 25 goldens | PRD §5.2/§6/Phase 5 |
 | `46ebcfff` | Phase 6 foundation | canonical states, collision metadata, block update queue; 241 tests | PRD §7.1, §8 |
 | `9c2407a1` | Phase 6b/6c | snapshots, lifecycle, entities, events; 247 tests | PRD §7.2/§8 |
+| `_S8_` | Phase 5 S8 | doors, trapdoors, panes, composters, cake; 252 tests/28 goldens | PRD §5.2/§12 Phase 5 |

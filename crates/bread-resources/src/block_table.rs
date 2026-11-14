@@ -70,6 +70,19 @@ pub enum GeometrySpec {
     },
     /// Plant cross (two diagonal alpha-cutout planes).
     Cross,
+    /// Door panel; orientation/open/hinge/upper derive from state properties.
+    /// Geometry is **INFERRED** (no door geometry ships in the samples).
+    Door,
+    /// Trapdoor panel; orientation/open/top derive from state properties.
+    /// Geometry is **INFERRED**.
+    Trapdoor,
+    /// Glass-style pane; connection arms derive from state properties.
+    /// Geometry is **INFERRED**.
+    Pane,
+    /// Composter; fill level selects the official sample box stack.
+    Composter,
+    /// Cake; bite counter selects the official sample box.
+    Cake,
 }
 
 /// Bedrock `vertical_half` state (evidenced in the samples, property type).
@@ -145,6 +158,13 @@ impl TintSlot {
 pub enum TintFamily {
     Grass,
     Foliage,
+}
+
+/// An axis-aligned shape box in 1/16 block units.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StateBox {
+    pub min: [f32; 3],
+    pub max: [f32; 3],
 }
 
 /// One collision box in 1/16 block units.
@@ -252,18 +272,227 @@ pub struct BlockDef {
 }
 
 impl BlockDef {
-    /// Effective collision boxes in 1/16 block units.
+    /// Effective collision boxes in 1/16 block units for a state.
     pub fn collision_boxes(&self) -> Vec<CollisionBox> {
+        self.collision_boxes_for(&BTreeMap::new())
+    }
+
+    pub fn collision_boxes_for(&self, props: &BTreeMap<String, String>) -> Vec<CollisionBox> {
         match &self.collision {
             BlockCollision::None => Vec::new(),
             BlockCollision::Boxes(boxes) => boxes.clone(),
-            BlockCollision::Auto => match self.geometry {
-                GeometrySpec::Cross => Vec::new(),
-                _ => vec![CollisionBox {
+            BlockCollision::Auto => {
+                if let Some(Ok(boxes)) = self.special_boxes(props) {
+                    return boxes
+                        .into_iter()
+                        .map(|b| CollisionBox {
+                            min: b.min,
+                            max: b.max,
+                        })
+                        .collect();
+                }
+                match self.geometry {
+                    GeometrySpec::Cross => Vec::new(),
+                    _ => vec![CollisionBox {
+                        min: [0.0, 0.0, 0.0],
+                        max: [16.0, 16.0, 16.0],
+                    }],
+                }
+            }
+        }
+    }
+
+    /// State-driven boxes for specialized families. `None` for ordinary
+    /// geometries; `Err` for malformed state properties (the renderer falls
+    /// back to a full cube with a warning).
+    pub fn special_boxes(
+        &self,
+        props: &BTreeMap<String, String>,
+    ) -> Option<Result<Vec<StateBox>, String>> {
+        let prop = |names: &[&str]| -> Option<&str> {
+            names.iter().find_map(|n| props.get(*n).map(String::as_str))
+        };
+        let bool_prop = |names: &[&str], default: bool| -> Result<bool, String> {
+            match prop(names) {
+                None => Ok(default),
+                Some("true") | Some("1") => Ok(true),
+                Some("false") | Some("0") => Ok(false),
+                Some(v) => Err(format!("invalid boolean `{v}` for {names:?}")),
+            }
+        };
+        let int_prop = |names: &[&str], default: i32| -> Result<i32, String> {
+            match prop(names) {
+                None => Ok(default),
+                Some(v) => v
+                    .parse::<i32>()
+                    .map_err(|_| format!("invalid integer `{v}` for {names:?}")),
+            }
+        };
+        let facing = || -> Result<CardinalDirection, String> {
+            match prop(&["minecraft:cardinal_direction", "facing"]) {
+                None => Ok(CardinalDirection::North),
+                Some("north") => Ok(CardinalDirection::North),
+                Some("south") => Ok(CardinalDirection::South),
+                Some("east") => Ok(CardinalDirection::East),
+                Some("west") => Ok(CardinalDirection::West),
+                Some(v) => Err(format!("invalid cardinal direction `{v}`")),
+            }
+        };
+        match self.geometry {
+            GeometrySpec::Door => Some((|| {
+                let facing = facing()?;
+                let open = bool_prop(&["open_bit", "open"], false)?;
+                let hinge_right = bool_prop(&["door_hinge_bit", "hinge_right"], false)?;
+                let _upper = bool_prop(&["upper_block_bit", "upper"], false)?;
+                // 3/16 panel. Closed lies at the facing edge; open rotates to
+                // the perpendicular edge at the hinge side. INFERRED.
+                let box_ = if !open {
+                    match facing {
+                        CardinalDirection::North => StateBox {
+                            min: [0.0, 0.0, 0.0],
+                            max: [16.0, 16.0, 3.0],
+                        },
+                        CardinalDirection::South => StateBox {
+                            min: [0.0, 0.0, 13.0],
+                            max: [16.0, 16.0, 16.0],
+                        },
+                        CardinalDirection::West => StateBox {
+                            min: [0.0, 0.0, 0.0],
+                            max: [3.0, 16.0, 16.0],
+                        },
+                        CardinalDirection::East => StateBox {
+                            min: [13.0, 0.0, 0.0],
+                            max: [16.0, 16.0, 16.0],
+                        },
+                    }
+                } else {
+                    match facing {
+                        CardinalDirection::North => StateBox {
+                            min: [if hinge_right { 13.0 } else { 0.0 }, 0.0, 0.0],
+                            max: [if hinge_right { 16.0 } else { 3.0 }, 16.0, 16.0],
+                        },
+                        CardinalDirection::South => StateBox {
+                            min: [if hinge_right { 13.0 } else { 0.0 }, 0.0, 0.0],
+                            max: [if hinge_right { 16.0 } else { 3.0 }, 16.0, 16.0],
+                        },
+                        CardinalDirection::West => StateBox {
+                            min: [0.0, 0.0, if hinge_right { 13.0 } else { 0.0 }],
+                            max: [16.0, 16.0, if hinge_right { 16.0 } else { 3.0 }],
+                        },
+                        CardinalDirection::East => StateBox {
+                            min: [0.0, 0.0, if hinge_right { 13.0 } else { 0.0 }],
+                            max: [16.0, 16.0, if hinge_right { 16.0 } else { 3.0 }],
+                        },
+                    }
+                };
+                Ok(vec![box_])
+            })()),
+            GeometrySpec::Trapdoor => Some((|| {
+                let open = bool_prop(&["open_bit", "open"], false)?;
+                let top = bool_prop(&["upside_down_bit", "top"], false)?;
+                if !open {
+                    Ok(vec![if top {
+                        StateBox {
+                            min: [0.0, 13.0, 0.0],
+                            max: [16.0, 16.0, 16.0],
+                        }
+                    } else {
+                        StateBox {
+                            min: [0.0, 0.0, 0.0],
+                            max: [16.0, 3.0, 16.0],
+                        }
+                    }])
+                } else {
+                    let facing = facing()?;
+                    Ok(vec![match facing {
+                        CardinalDirection::North => StateBox {
+                            min: [0.0, 0.0, 0.0],
+                            max: [16.0, 16.0, 3.0],
+                        },
+                        CardinalDirection::South => StateBox {
+                            min: [0.0, 0.0, 13.0],
+                            max: [16.0, 16.0, 16.0],
+                        },
+                        CardinalDirection::West => StateBox {
+                            min: [0.0, 0.0, 0.0],
+                            max: [3.0, 16.0, 16.0],
+                        },
+                        CardinalDirection::East => StateBox {
+                            min: [13.0, 0.0, 0.0],
+                            max: [16.0, 16.0, 16.0],
+                        },
+                    }])
+                }
+            })()),
+            GeometrySpec::Pane => Some((|| {
+                let mut boxes = vec![StateBox {
+                    min: [7.0, 0.0, 7.0],
+                    max: [9.0, 16.0, 9.0],
+                }];
+                if bool_prop(&["minecraft:connection_north", "connection_north"], false)? {
+                    boxes.push(StateBox {
+                        min: [7.0, 0.0, 0.0],
+                        max: [9.0, 16.0, 7.0],
+                    });
+                }
+                if bool_prop(&["minecraft:connection_south", "connection_south"], false)? {
+                    boxes.push(StateBox {
+                        min: [7.0, 0.0, 9.0],
+                        max: [9.0, 16.0, 16.0],
+                    });
+                }
+                if bool_prop(&["minecraft:connection_west", "connection_west"], false)? {
+                    boxes.push(StateBox {
+                        min: [0.0, 0.0, 7.0],
+                        max: [7.0, 16.0, 9.0],
+                    });
+                }
+                if bool_prop(&["minecraft:connection_east", "connection_east"], false)? {
+                    boxes.push(StateBox {
+                        min: [9.0, 0.0, 7.0],
+                        max: [16.0, 16.0, 9.0],
+                    });
+                }
+                Ok(boxes)
+            })()),
+            GeometrySpec::Composter => Some((|| {
+                let level = int_prop(&["composter_fill_level", "fill_level"], 0)?.clamp(0, 8);
+                let h = if level == 0 {
+                    2.0
+                } else {
+                    (1 + 2 * level) as f32
+                };
+                let mut boxes = vec![StateBox {
                     min: [0.0, 0.0, 0.0],
+                    max: [16.0, h, 16.0],
+                }];
+                // Official sample walls: four 2-wide posts/sides above the fill.
+                boxes.push(StateBox {
+                    min: [0.0, h, 0.0],
+                    max: [2.0, 16.0, 16.0],
+                });
+                boxes.push(StateBox {
+                    min: [2.0, h, 0.0],
+                    max: [16.0, 16.0, 2.0],
+                });
+                boxes.push(StateBox {
+                    min: [2.0, h, 14.0],
                     max: [16.0, 16.0, 16.0],
-                }],
-            },
+                });
+                boxes.push(StateBox {
+                    min: [14.0, h, 2.0],
+                    max: [16.0, 16.0, 14.0],
+                });
+                Ok(boxes)
+            })()),
+            GeometrySpec::Cake => Some((|| {
+                let bites = int_prop(&["bite_counter", "bites"], 0)?.clamp(0, 6);
+                Ok(vec![StateBox {
+                    min: [(1 + 2 * bites) as f32, 0.0, 1.0],
+                    max: [15.0, 8.0, 15.0],
+                }])
+            })()),
+            _ => None,
         }
     }
 }
@@ -301,6 +530,15 @@ impl BlockTable {
 
     pub fn get(&self, name: &str) -> Option<&BlockDef> {
         self.blocks.get(name)
+    }
+
+    /// Lookup for a canonical state name: exact first, then the base block
+    /// name before `[`. This lets one family definition serve all states.
+    pub fn get_for_state(&self, name: &str) -> Option<&BlockDef> {
+        self.get(name).or_else(|| {
+            let base = name.split('[').next().unwrap_or(name);
+            self.get(base)
+        })
     }
 
     /// All definitions in name order (BTreeMap — deterministic).
@@ -641,6 +879,11 @@ fn parse_geometry_str(s: &str, name: &str, path_hint: &str) -> Result<GeometrySp
         "wall" => return Ok(GeometrySpec::Wall),
         "fence" => return Ok(GeometrySpec::Fence),
         "cross" => return Ok(GeometrySpec::Cross),
+        "door" => return Ok(GeometrySpec::Door),
+        "trapdoor" => return Ok(GeometrySpec::Trapdoor),
+        "pane" => return Ok(GeometrySpec::Pane),
+        "composter" => return Ok(GeometrySpec::Composter),
+        "cake" => return Ok(GeometrySpec::Cake),
         _ => {}
     }
     if let Some(rest) = s.strip_prefix("stair_") {
@@ -881,6 +1124,147 @@ mod tests {
         assert!(BlockTable::from_str(&bad, "ao.json").is_err());
         let bad = json.replace("0.8", "\"high\"");
         assert!(BlockTable::from_str(&bad, "ao.json").is_err());
+    }
+
+    fn props(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn door_state_boxes_cover_all_orientations() {
+        let table = BlockTable::from_str(
+            r#"{ "format_version": "1.0.0", "blocks": { "a:door": { "geometry": "door", "occlusion": "none", "material": "opaque", "textures": "t" } } }"#,
+            "d.json",
+        )
+        .unwrap();
+        let door = table.get("a:door").unwrap();
+        for facing in ["north", "south", "east", "west"] {
+            for open in ["false", "true"] {
+                for hinge in ["false", "true"] {
+                    let boxes = door
+                        .special_boxes(&props(&[
+                            ("minecraft:cardinal_direction", facing),
+                            ("open_bit", open),
+                            ("door_hinge_bit", hinge),
+                        ]))
+                        .unwrap()
+                        .unwrap();
+                    assert_eq!(boxes.len(), 1);
+                    let b = boxes[0];
+                    let thickness = |i: usize| b.max[i] - b.min[i];
+                    assert!(
+                        (thickness(0) - 3.0).abs() < 1e-6 || (thickness(2) - 3.0).abs() < 1e-6,
+                        "door {facing} open={open} must be 3/16 thick"
+                    );
+                    assert_eq!(b.max[1], 16.0);
+                }
+            }
+        }
+        assert!(
+            table
+                .get("a:door")
+                .unwrap()
+                .special_boxes(&props(&[("open_bit", "maybe")]))
+                .unwrap()
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn trapdoor_pane_composter_cake_state_boxes() {
+        let table = BlockTable::from_str(
+            r#"{ "format_version": "1.0.0", "blocks": {
+                "a:trap": { "geometry": "trapdoor", "occlusion": "none", "material": "opaque", "textures": "t" },
+                "a:pane": { "geometry": "pane", "occlusion": "none", "material": "cutout", "textures": "t" },
+                "a:comp": { "geometry": "composter", "occlusion": "none", "material": "opaque", "textures": "t" },
+                "a:cake": { "geometry": "cake", "occlusion": "none", "material": "opaque", "textures": "t" }
+            } }"#,
+            "s.json",
+        )
+        .unwrap();
+        let trap = table.get("a:trap").unwrap();
+        for facing in ["north", "south", "east", "west"] {
+            for open in ["false", "true"] {
+                for top in ["false", "true"] {
+                    let boxes = trap
+                        .special_boxes(&props(&[
+                            ("minecraft:cardinal_direction", facing),
+                            ("open_bit", open),
+                            ("upside_down_bit", top),
+                        ]))
+                        .unwrap()
+                        .unwrap();
+                    assert_eq!(boxes.len(), 1);
+                    let b = boxes[0];
+                    let tx = b.max[0] - b.min[0];
+                    let ty = b.max[1] - b.min[1];
+                    let tz = b.max[2] - b.min[2];
+                    assert!(tx * ty * tz > 0.0);
+                    if open == "false" {
+                        assert!((ty - 3.0).abs() < 1e-6, "closed trapdoor thickness");
+                    } else {
+                        assert!(
+                            (tx - 3.0).abs() < 1e-6 || (tz - 3.0).abs() < 1e-6,
+                            "open trapdoor thickness"
+                        );
+                    }
+                }
+            }
+        }
+
+        let pane = table.get("a:pane").unwrap();
+        for mask in 0..16u8 {
+            let mut pairs = Vec::new();
+            for (i, dir) in ["north", "south", "east", "west"].iter().enumerate() {
+                pairs.push((
+                    format!("minecraft:connection_{dir}"),
+                    if mask & (1 << i) != 0 {
+                        "true"
+                    } else {
+                        "false"
+                    }
+                    .to_owned(),
+                ));
+            }
+            let refs: Vec<(&str, &str)> = pairs
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.as_str()))
+                .collect();
+            let boxes = pane.special_boxes(&props(&refs)).unwrap().unwrap();
+            assert_eq!(boxes.len(), 1 + mask.count_ones() as usize);
+        }
+
+        let comp = table.get("a:comp").unwrap();
+        for level in 0..=8 {
+            let boxes = comp
+                .special_boxes(&props(&[("composter_fill_level", &level.to_string())]))
+                .unwrap()
+                .unwrap();
+            assert_eq!(boxes.len(), 5, "base + four walls");
+            let h = if level == 0 {
+                2.0
+            } else {
+                (1 + 2 * level) as f32
+            };
+            assert_eq!(boxes[0].max[1], h);
+        }
+
+        let cake = table.get("a:cake").unwrap();
+        for bites in 0..=6 {
+            let boxes = cake
+                .special_boxes(&props(&[("bite_counter", &bites.to_string())]))
+                .unwrap()
+                .unwrap();
+            assert_eq!(boxes[0].min[0], (1 + 2 * bites) as f32);
+            assert_eq!(boxes[0].max, [15.0, 8.0, 15.0]);
+            let collision =
+                cake.collision_boxes_for(&props(&[("bite_counter", &bites.to_string())]));
+            assert_eq!(collision[0].min, boxes[0].min);
+            assert_eq!(collision[0].max, boxes[0].max);
+        }
     }
 
     #[test]

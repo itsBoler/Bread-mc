@@ -75,8 +75,11 @@ fidelity against the Bedrock reference; not a voxel demo.
   BREADW01 world snapshots (registry/biomes/RLE), explicit chunk load/unload/eviction,
   EntityStore and simulation EventQueue infrastructure. 247 tests. Automatic streaming,
   entity behavior and redstone consumers remain.
-- **Phase 5 — remaining specialized blocks; water/translucency blocked:** specialized
-  blocks not started.
+- **Phase 5 slice 8 — specialized blocks:** done increment — state-driven doors, trapdoors,
+  panes (INFERRED geometry), composters/cake (official sample boxes), collision consistency,
+  family/state tests and showcase golden. 252 tests; 28 goldens. Remaining specialized
+  families are tracked; water/translucency remain blocked.
+- **Phase 5 — remaining specialized families; water/translucency blocked:** open.
 
 ## Documentation map
 

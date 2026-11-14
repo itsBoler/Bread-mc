@@ -284,6 +284,18 @@ emulator -list-avds → bread_test
 - Remaining: automatic streaming, entity behavior/persistence, redstone consumers,
   specialized blocks/gameplay.
 
+## 10k. Phase 5 slice 8 — specialized blocks (2026-11-14)
+
+- Five state-driven families; all state combinations tested (doors 16, trapdoors 16,
+  pane masks 16, composter 9, cake 7); malformed-property fallbacks.
+- Specialized showcase golden plus deterministic/section-boundary tests; prior 25
+  goldens unchanged; **28/28** goldens.
+- Workspace tests **252/252**; samples-gated **10/10**; Clippy/fmt clean.
+- arm64/x86_64 builds; 40-file asset audit; clean-room reproducible
+  (`arm64 bef09775…`, `x86_64 26df7b26…`); AVD harness 4/4.
+  **ARM64 hardware: NOT VERIFIED.**
+- Door/trapdoor/pane geometry is INFERRED; composter/cake official.
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

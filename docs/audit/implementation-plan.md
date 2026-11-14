@@ -295,6 +295,16 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - Remaining: automatic streaming, entity behavior/persistence, redstone consumers,
   specialized blocks/gameplay.
 
+## 8k. Phase 5 slice 8 — specialized block families (DONE increment, 2026-11-14)
+
+**STATUS: DONE increment** (ADR-0016).
+- State-driven doors, trapdoors, panes (INFERRED geometry) and
+  composters/cake (official sample boxes); base-name table fallback.
+- Collision boxes reuse the same state geometry; malformed properties fall back
+  with a warning.
+- 252 tests; 28 goldens; Android/reproducibility/harness gates green.
+- Remaining specialized families tracked in the completion matrix.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

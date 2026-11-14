@@ -1502,3 +1502,177 @@ fn animation_changes_pixels_deterministically() {
     eprintln!("animation frame0 vs frame2 mean diff {diff:.2}");
     assert!(diff > 5.0, "animated frames must differ ({diff:.2})");
 }
+
+// --- Specialized block families ------------------------------------------
+
+fn special_art_and_world() -> (StateRegistry, World, BlockArt, bread_resources::AtlasImage) {
+    let root = PathBuf::from(FIXTURES);
+    let desc_json = r#"{ "texture_name": "atlas.special", "texture_data": {
+        "face_top": { "textures": "face_top" },
+        "face_side": { "textures": "face_side" },
+        "face_bottom": { "textures": "face_bottom" },
+        "face_leaves_tint": { "textures": "face_leaves_tint" },
+        "missing": { "textures": "face_top" }
+    } }"#;
+    let desc = bread_resources::TextureAtlas::from_str(desc_json, "special").unwrap();
+    let atlas = build_atlas(
+        &desc,
+        &root,
+        AtlasOptions {
+            padding: 2,
+            max_size: 128,
+            mip_levels: 4,
+        },
+    )
+    .unwrap();
+    let table_json = r#"{ "format_version": "1.0.0", "blocks": {
+        "bread:stone": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": { "up": "face_top", "side": "face_side", "down": "face_bottom" } },
+        "bread:door": { "geometry": "door", "occlusion": "none", "material": "opaque", "textures": "face_side" },
+        "bread:trapdoor": { "geometry": "trapdoor", "occlusion": "none", "material": "opaque", "textures": "face_side" },
+        "bread:pane": { "geometry": "pane", "occlusion": "none", "material": "cutout", "textures": "face_leaves_tint" },
+        "bread:composter": { "geometry": "composter", "occlusion": "none", "material": "opaque", "textures": "face_side" },
+        "bread:cake": { "geometry": "cake", "occlusion": "none", "material": "opaque", "textures": "face_side" }
+    } }"#;
+    let table = BlockTable::from_str(table_json, "special").unwrap();
+    let mut reg = StateRegistry::new();
+    reg.register("minecraft:air").unwrap();
+    let stone = reg.register("bread:stone").unwrap();
+    let door_low = reg
+        .register_with_properties(
+            "bread:door",
+            &[
+                ("minecraft:cardinal_direction", "north"),
+                ("open_bit", "false"),
+                ("upper_block_bit", "false"),
+                ("door_hinge_bit", "false"),
+            ],
+        )
+        .unwrap();
+    let door_up = reg
+        .register_with_properties(
+            "bread:door",
+            &[
+                ("minecraft:cardinal_direction", "north"),
+                ("open_bit", "false"),
+                ("upper_block_bit", "true"),
+                ("door_hinge_bit", "false"),
+            ],
+        )
+        .unwrap();
+    let trap = reg
+        .register_with_properties(
+            "bread:trapdoor",
+            &[
+                ("minecraft:cardinal_direction", "east"),
+                ("open_bit", "true"),
+                ("upside_down_bit", "false"),
+            ],
+        )
+        .unwrap();
+    let pane = reg
+        .register_with_properties(
+            "bread:pane",
+            &[
+                ("minecraft:connection_north", "true"),
+                ("minecraft:connection_east", "true"),
+                ("minecraft:connection_south", "false"),
+                ("minecraft:connection_west", "false"),
+            ],
+        )
+        .unwrap();
+    let composter = reg
+        .register_with_properties("bread:composter", &[("composter_fill_level", "5")])
+        .unwrap();
+    let cake = reg
+        .register_with_properties("bread:cake", &[("bite_counter", "3")])
+        .unwrap();
+    let mut world = World::new(StateId(0));
+    for x in 0..12 {
+        for z in 0..4 {
+            world.set_block(BlockPos::new(x, 0, z), stone).unwrap();
+        }
+    }
+    for (pos, state) in [
+        (BlockPos::new(1, 1, 1), door_low),
+        (BlockPos::new(1, 2, 1), door_up),
+        (BlockPos::new(3, 1, 1), trap),
+        (BlockPos::new(5, 1, 1), pane),
+        (BlockPos::new(7, 1, 1), composter),
+        (BlockPos::new(9, 1, 1), cake),
+    ] {
+        world.set_block(pos, state).unwrap();
+    }
+    let art = {
+        let mut warnings = Vec::new();
+        let art = BlockArt::resolve(&reg, &table, &atlas, &mut warnings);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        art
+    };
+    (reg, world, art, atlas)
+}
+
+fn special_pixels(core: &RendererCore, tick: u64) -> Vec<u8> {
+    let (_reg, world, art, atlas) = special_art_and_world();
+    let mut mesher = SectionMesher::new();
+    mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
+    let update = mesher.mesh_dirty(&world, &art, None);
+    let mut rw = RenderWorld::new(core, &atlas, wgpu::Color::BLACK).unwrap();
+    rw.set_lighting(core, material_lighting());
+    rw.replace_meshes(core, update.into_iter().map(|(s, m, _)| (s, m)).collect());
+    let _ = tick;
+    let camera = PerspectiveCamera::look_at(
+        Vec3::new(5.5, 4.0, 9.0),
+        Vec3::new(5.0, 1.2, 1.5),
+        48.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        100.0,
+    )
+    .unwrap();
+    let vp = camera.view_projection();
+    rw.set_camera(core, vp);
+    rw.render_to_texture(core, vp, WIDTH, HEIGHT).unwrap()
+}
+
+#[test]
+fn specialized_blocks_match_golden() {
+    let core = headless_core();
+    let pixels = special_pixels(&core, 0);
+    assert_scene_content(&pixels, "specialized blocks");
+    compare_or_update_golden("special_blocks_320x180.png", &pixels);
+}
+
+#[test]
+fn specialized_blocks_mesh_across_section_boundaries() {
+    let (reg, mut world, art, _atlas) = special_art_and_world();
+    let pane = reg
+        .find("bread:pane[minecraft:connection_east=true,minecraft:connection_north=true,minecraft:connection_south=false,minecraft:connection_west=false]")
+        .unwrap();
+    world.set_block(BlockPos::new(15, 1, 15), pane).unwrap();
+    world.set_block(BlockPos::new(15, 2, 15), pane).unwrap();
+    let mut mesher = SectionMesher::new();
+    mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
+    let updates = mesher.mesh_dirty(&world, &art, None);
+    assert!(updates[0].1.cutout.index_count() > 0);
+    assert!(updates[0].1.opaque.index_count() > 0);
+}
+
+#[test]
+fn specialized_block_meshing_is_deterministic_and_counts_boxes() {
+    let core = headless_core();
+    let (_reg, world, art, _atlas) = special_art_and_world();
+    let mut mesher = SectionMesher::new();
+    mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
+    let a = mesher.mesh_dirty(&world, &art, None);
+    let mut mesher = SectionMesher::new();
+    mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
+    let b = mesher.mesh_dirty(&world, &art, None);
+    assert_eq!(a[0].1.opaque.vertices, b[0].1.opaque.vertices);
+    assert_eq!(a[0].1.opaque.indices, b[0].1.opaque.indices);
+    assert!(a[0].1.opaque.index_count() > 0);
+    assert!(a[0].1.cutout.index_count() > 0, "pane uses cutout");
+    assert!(
+        special_pixels(&core, 0) == special_pixels(&core, 0),
+        "specialized render must be deterministic"
+    );
+}

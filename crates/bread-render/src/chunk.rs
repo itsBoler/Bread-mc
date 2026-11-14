@@ -24,7 +24,7 @@ use crate::shape::{self, FenceConnections, ShapeBox, WallConnections};
 use bread_core::grid::{BlockPos, SECTION_SIZE, SectionPos};
 use bread_resources::BlockMaterial;
 use bread_resources::{
-    AmbientOcclusion, AtlasImage, BlockTable, GeometrySpec, Occlusion, Rgb, TintSlot,
+    AmbientOcclusion, AtlasImage, BlockTable, GeometrySpec, Occlusion, Rgb, StateBox, TintSlot,
 };
 use bread_world::{BiomeId, BiomeRegistry, StateId, StateRegistry, World};
 
@@ -71,6 +71,8 @@ pub struct BlockVisual {
     pub pbr: bool,
     /// Mesh-time ambient occlusion mode/exponent.
     pub ambient_occlusion: AmbientOcclusion,
+    /// Pre-resolved state-dependent boxes for specialized families.
+    pub special_boxes: Option<Vec<StateBox>>,
 }
 
 /// Registry × block table × atlas → per-state visuals.
@@ -91,8 +93,15 @@ impl BlockArt {
         warnings: &mut Vec<String>,
     ) -> Self {
         let mut visuals = Vec::with_capacity(registry.len());
-        for name in registry.names() {
-            visuals.push(resolve_one(name, table, atlas, warnings));
+        for i in 0..registry.len() {
+            let state = registry.state(StateId(i as u16)).expect("id in range");
+            visuals.push(resolve_one(
+                &state.name,
+                &state.properties,
+                table,
+                atlas,
+                warnings,
+            ));
         }
         Self { visuals }
     }
@@ -109,11 +118,12 @@ impl BlockArt {
 
 fn resolve_one(
     name: &str,
+    properties: &std::collections::BTreeMap<String, String>,
     table: &BlockTable,
     atlas: &AtlasImage,
     warnings: &mut Vec<String>,
 ) -> Option<BlockVisual> {
-    let def = table.get(name)?;
+    let def = table.get_for_state(name)?;
     let mut ctx = ResolveCtx {
         atlas,
         name,
@@ -145,6 +155,15 @@ fn resolve_one(
     };
     warnings.append(&mut ctx.warnings);
 
+    let special_boxes = match def.special_boxes(properties) {
+        Some(Ok(boxes)) => Some(boxes),
+        Some(Err(e)) => {
+            warnings.push(format!("block `{name}`: {e}; using full-cube fallback"));
+            None
+        }
+        None => None,
+    };
+
     let material = match def.material {
         BlockMaterial::Opaque => MaterialKind::Opaque,
         BlockMaterial::Cutout => MaterialKind::Cutout,
@@ -164,6 +183,7 @@ fn resolve_one(
         tint: def.tint,
         pbr: def.pbr,
         ambient_occlusion: def.ambient_occlusion,
+        special_boxes,
     })
 }
 
@@ -440,81 +460,91 @@ fn cell_geometry(
     let mut boxes: Vec<VoxelBox> = Vec::new();
     let mut crosses: Vec<(CrossQuad, [u8; 4])> = Vec::new();
 
-    let shape_boxes: Vec<ShapeBox> = match &visual.geometry {
-        GeometrySpec::Cube => vec![ShapeBox::new([0.0, 0.0, 0.0], [16.0, 16.0, 16.0])],
-        GeometrySpec::Box { min, max } => vec![ShapeBox::new(*min, *max)],
-        GeometrySpec::Slab { half } => vec![match half {
-            bread_resources::VerticalHalf::Bottom => shape::SLAB_BOTTOM,
-            bread_resources::VerticalHalf::Top => shape::SLAB_TOP,
-        }],
-        GeometrySpec::Stair { dir, half, corner } => shape::stair_boxes(*dir, *half, *corner),
-        GeometrySpec::Wall => {
-            // Connections are derived from the neighbourhood (the samples ship
-            // 165 pre-baked wall shapes; we derive the equivalent boxes).
-            let mut conn = WallConnections::default();
-            for dir in shape::DIRECTIONS {
-                let [dx, dy, dz] = dir.offset();
-                let npos = BlockPos::new(pos.x + dx, pos.y + dy, pos.z + dz);
-                let nvis = art.visual(world.get_block(npos));
-                if connects_to_structure(nvis) {
-                    // Tall arm when the neighbour is a full solid block.
-                    let tall = matches!(nvis.map(|v| &v.geometry), Some(GeometrySpec::Cube));
-                    conn.set(dir, tall);
+    let shape_boxes: Vec<ShapeBox> = if let Some(boxes) = &visual.special_boxes {
+        boxes.iter().map(|b| ShapeBox::new(b.min, b.max)).collect()
+    } else {
+        match &visual.geometry {
+            GeometrySpec::Cube => vec![ShapeBox::new([0.0, 0.0, 0.0], [16.0, 16.0, 16.0])],
+            GeometrySpec::Box { min, max } => vec![ShapeBox::new(*min, *max)],
+            GeometrySpec::Slab { half } => vec![match half {
+                bread_resources::VerticalHalf::Bottom => shape::SLAB_BOTTOM,
+                bread_resources::VerticalHalf::Top => shape::SLAB_TOP,
+            }],
+            GeometrySpec::Stair { dir, half, corner } => shape::stair_boxes(*dir, *half, *corner),
+            GeometrySpec::Wall => {
+                // Connections are derived from the neighbourhood (the samples ship
+                // 165 pre-baked wall shapes; we derive the equivalent boxes).
+                let mut conn = WallConnections::default();
+                for dir in shape::DIRECTIONS {
+                    let [dx, dy, dz] = dir.offset();
+                    let npos = BlockPos::new(pos.x + dx, pos.y + dy, pos.z + dz);
+                    let nvis = art.visual(world.get_block(npos));
+                    if connects_to_structure(nvis) {
+                        // Tall arm when the neighbour is a full solid block.
+                        let tall = matches!(nvis.map(|v| &v.geometry), Some(GeometrySpec::Cube));
+                        conn.set(dir, tall);
+                    }
                 }
+                shape::wall_boxes(&conn)
             }
-            shape::wall_boxes(&conn)
-        }
-        GeometrySpec::Fence => {
-            let mut conn = FenceConnections::default();
-            for dir in shape::DIRECTIONS {
-                let [dx, dy, dz] = dir.offset();
-                let npos = BlockPos::new(pos.x + dx, pos.y + dy, pos.z + dz);
-                let nvis = art.visual(world.get_block(npos));
-                conn.set(dir, connects_to_structure(nvis));
-            }
-            shape::fence_boxes(&conn)
-        }
-        GeometrySpec::FenceGate { cardinal, open, .. } => {
-            // Gate geometry: two posts and a bar, oriented by cardinal
-            // direction; an open gate swings to the side.
-            // Axis of the gate: north/south gates span X, east/west span Z.
-            let ax = match cardinal {
-                bread_resources::CardinalDirection::North
-                | bread_resources::CardinalDirection::South => 0,
-                bread_resources::CardinalDirection::East
-                | bread_resources::CardinalDirection::West => 1,
-            };
-            let mut list = Vec::new();
-            if ax == 0 {
-                list.push(ShapeBox::new([2.0, 0.0, 6.0], [6.0, 16.0, 10.0]));
-                list.push(ShapeBox::new([10.0, 0.0, 6.0], [14.0, 16.0, 10.0]));
-                if !open {
-                    list.push(ShapeBox::new([2.0, 6.0, 7.0], [14.0, 10.0, 9.0]));
+            GeometrySpec::Fence => {
+                let mut conn = FenceConnections::default();
+                for dir in shape::DIRECTIONS {
+                    let [dx, dy, dz] = dir.offset();
+                    let npos = BlockPos::new(pos.x + dx, pos.y + dy, pos.z + dz);
+                    let nvis = art.visual(world.get_block(npos));
+                    conn.set(dir, connects_to_structure(nvis));
                 }
-            } else {
-                list.push(ShapeBox::new([6.0, 0.0, 2.0], [10.0, 16.0, 6.0]));
-                list.push(ShapeBox::new([6.0, 0.0, 10.0], [10.0, 16.0, 14.0]));
-                if !open {
-                    list.push(ShapeBox::new([7.0, 6.0, 2.0], [9.0, 10.0, 14.0]));
-                }
+                shape::fence_boxes(&conn)
             }
-            list
-        }
-        GeometrySpec::Cross => {
-            // Plants are two crossed double-sided quads.
-            let corners = shape::plant_cross_corners();
-            for quad in corners {
-                let mut world_quad: CrossQuad = [[0.0f32; 3]; 4];
-                for (i, p) in quad.iter().enumerate() {
-                    world_quad[i] = [
-                        cell_origin[0] + p[0] / 16.0,
-                        cell_origin[1] + p[1] / 16.0,
-                        cell_origin[2] + p[2] / 16.0,
-                    ];
+            GeometrySpec::FenceGate { cardinal, open, .. } => {
+                // Gate geometry: two posts and a bar, oriented by cardinal
+                // direction; an open gate swings to the side.
+                // Axis of the gate: north/south gates span X, east/west span Z.
+                let ax = match cardinal {
+                    bread_resources::CardinalDirection::North
+                    | bread_resources::CardinalDirection::South => 0,
+                    bread_resources::CardinalDirection::East
+                    | bread_resources::CardinalDirection::West => 1,
+                };
+                let mut list = Vec::new();
+                if ax == 0 {
+                    list.push(ShapeBox::new([2.0, 0.0, 6.0], [6.0, 16.0, 10.0]));
+                    list.push(ShapeBox::new([10.0, 0.0, 6.0], [14.0, 16.0, 10.0]));
+                    if !open {
+                        list.push(ShapeBox::new([2.0, 6.0, 7.0], [14.0, 10.0, 9.0]));
+                    }
+                } else {
+                    list.push(ShapeBox::new([6.0, 0.0, 2.0], [10.0, 16.0, 6.0]));
+                    list.push(ShapeBox::new([6.0, 0.0, 10.0], [10.0, 16.0, 14.0]));
+                    if !open {
+                        list.push(ShapeBox::new([7.0, 6.0, 2.0], [9.0, 10.0, 14.0]));
+                    }
                 }
-                crosses.push((world_quad, crate::mesh::NO_TINT));
+                list
             }
-            Vec::new()
+            GeometrySpec::Cross => {
+                // Plants are two crossed double-sided quads.
+                let corners = shape::plant_cross_corners();
+                for quad in corners {
+                    let mut world_quad: CrossQuad = [[0.0f32; 3]; 4];
+                    for (i, p) in quad.iter().enumerate() {
+                        world_quad[i] = [
+                            cell_origin[0] + p[0] / 16.0,
+                            cell_origin[1] + p[1] / 16.0,
+                            cell_origin[2] + p[2] / 16.0,
+                        ];
+                    }
+                    crosses.push((world_quad, crate::mesh::NO_TINT));
+                }
+                Vec::new()
+            }
+            // Malformed special-state properties fall back to a full cube.
+            GeometrySpec::Door
+            | GeometrySpec::Trapdoor
+            | GeometrySpec::Pane
+            | GeometrySpec::Composter
+            | GeometrySpec::Cake => vec![ShapeBox::new([0.0, 0.0, 0.0], [16.0, 16.0, 16.0])],
         }
     };
 
