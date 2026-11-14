@@ -11,8 +11,8 @@ use bread_core::version::build_banner;
 use bread_resources::{ResourcePack, TextureMapping};
 use bread_simulation::{BlockUpdateKind, BlockUpdateQueue, TickScheduler};
 use bread_world::{
-    BiomeRegistry, ChunkStreamer, StateId, StreamConfig, StreamDelta, World, decode_world,
-    encode_world,
+    BiomeRegistry, ChunkStreamer, EntityId, EntityStore, StateId, StreamConfig, StreamDelta, World,
+    decode_world, encode_world_with_entities,
 };
 
 use crate::config::EngineConfig;
@@ -29,6 +29,7 @@ pub struct RunSummary {
     pub world_revision: u64,
     pub states_registered: usize,
     pub block_updates_processed: u64,
+    pub entity_count: usize,
 }
 
 /// The engine. Owns all subsystem handles; borrowing runs through methods.
@@ -38,6 +39,7 @@ pub struct Engine {
     default_state: StateId,
     world: World,
     biomes: BiomeRegistry,
+    entities: EntityStore,
     scheduler: TickScheduler,
     block_updates: BlockUpdateQueue,
     block_updates_processed: u64,
@@ -99,6 +101,7 @@ impl Engine {
             default_state,
             world,
             biomes: BiomeRegistry::new(),
+            entities: EntityStore::new(),
             scheduler,
             block_updates: BlockUpdateQueue::new(),
             block_updates_processed: 0,
@@ -127,20 +130,42 @@ impl Engine {
         self.default_state
     }
 
-    /// Serialize the authoritative world (registry + biomes included).
+    /// Serialize the authoritative world + entities (registry/biomes included).
     pub fn save_world(&self) -> Vec<u8> {
-        encode_world(&self.world, &self.registry, &self.biomes)
+        encode_world_with_entities(&self.world, &self.registry, &self.biomes, &self.entities)
     }
 
-    /// Replace the world/registries from a previously saved snapshot.
+    /// Replace the world/registries/entities from a saved snapshot.
     pub fn restore_world(&mut self, bytes: &[u8]) -> Result<(), RuntimeError> {
         let snap = decode_world(bytes).map_err(RuntimeError::World)?;
         self.registry = snap.states;
         self.biomes = snap.biomes;
         self.world = snap.world;
+        self.entities = snap.entities;
         self.default_state = self.world.default_state_id();
         self.streamer = None;
         Ok(())
+    }
+
+    /// Spawn a deterministic entity (ids allocated in order).
+    pub fn spawn_entity(&mut self, kind: impl Into<String>, position: [f64; 3]) -> EntityId {
+        self.entities.spawn(kind, position)
+    }
+
+    pub fn remove_entity(&mut self, id: EntityId) -> Option<bread_world::Entity> {
+        self.entities.remove(id)
+    }
+
+    pub fn entity_count(&self) -> usize {
+        self.entities.len()
+    }
+
+    pub fn entities(&self) -> &EntityStore {
+        &self.entities
+    }
+
+    pub fn entities_mut(&mut self) -> &mut EntityStore {
+        &mut self.entities
     }
 
     /// Place a block directly (used by tests/tooling; gameplay enters later).
@@ -207,22 +232,26 @@ impl Engine {
     /// Advance the simulation `ticks` times. Deterministic: driven purely by
     /// the scheduler's fixed timestep, never by wall clock.
     pub fn run_headless(&mut self, ticks: u64) -> RunSummary {
+        let dt = 1.0 / self.config.tick_rate_hz as f64;
         for _ in 0..ticks {
             self.scheduler.advance(self.scheduler.tick_duration());
             let due = self.block_updates.drain_due(self.scheduler.tick());
             self.block_updates_processed += due.len() as u64;
+            self.entities.integrate(dt);
         }
         let summary = RunSummary {
             ticks_run: self.scheduler.tick(),
             world_revision: self.world.revision(),
             states_registered: self.registry.len(),
             block_updates_processed: self.block_updates_processed,
+            entity_count: self.entities.len(),
         };
         tracing::info!(
             ticks_run = summary.ticks_run,
             world_revision = summary.world_revision,
             states_registered = summary.states_registered,
             block_updates_processed = summary.block_updates_processed,
+            entity_count = summary.entity_count,
             "headless run complete"
         );
         summary
@@ -292,6 +321,30 @@ mod tests {
             saved,
             "restored snapshots are deterministic"
         );
+    }
+
+    #[test]
+    fn entities_survive_engine_save_restore_and_tick() {
+        let mut a = Engine::initialize(EngineConfig::default()).unwrap();
+        let pig = a.spawn_entity("minecraft:pig", [1.0, 64.0, -2.0]);
+        a.entities_mut().get_mut(pig).unwrap().velocity = [0.5, -1.0, 2.0];
+        let saved = a.save_world();
+        let mut b = Engine::initialize(EngineConfig::default()).unwrap();
+        b.restore_world(&saved).unwrap();
+        assert_eq!(b.entity_count(), 1);
+        assert_eq!(b.entities().get(pig).unwrap().kind, "minecraft:pig");
+        let summary = b.run_headless(2);
+        assert_eq!(summary.entity_count, 1);
+        let position = b.entities().get(pig).unwrap().position;
+        for (actual, expected) in position.iter().zip([1.05, 63.9, -1.8]) {
+            assert!((actual - expected).abs() < 1e-9, "{position:?}");
+        }
+        assert_eq!(b.save_world(), {
+            let mut c = Engine::initialize(EngineConfig::default()).unwrap();
+            c.restore_world(&saved).unwrap();
+            c.run_headless(2);
+            c.save_world()
+        });
     }
 
     #[test]

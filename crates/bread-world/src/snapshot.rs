@@ -1,14 +1,16 @@
 //! Deterministic world snapshots (persistence).
 //!
-//! Format `BREADW01` v1, little-endian:
+//! Format `BREADW01` v2, little-endian:
 //! magic · version · state-name table · biome-name table · default state id ·
-//! chunks (position, biome id or none, sections in Y order with RLE cells).
+//! chunks (position, biome id or none, sections in Y order with RLE cells) ·
+//! entities (id, kind, position, velocity).
 //!
-//! State ids are not portable across registries; the snapshot stores the
-//! canonical state-name list and rebuilds the registry in id order. Biomes are
-//! stored by name table + id. Runtime revision is derived state and resets to 0
-//! after restore. The format is deterministic: chunks and sections are sorted,
-//! strings are length-prefixed, and RLE runs cover exactly 4096 cells.
+//! v1 (no entity section) remains decodable. State ids are not portable across
+//! registries; the snapshot stores the canonical state-name list and rebuilds
+//! the registry in id order. Biomes are stored by name table + id. Runtime
+//! revision is derived state and resets to 0 after restore. The format is
+//! deterministic: chunks/sections/entities are sorted, strings are
+//! length-prefixed, and RLE runs cover exactly 4096 cells.
 
 use std::collections::BTreeMap;
 
@@ -17,12 +19,13 @@ use bread_core::grid::ChunkPos;
 use crate::biome::{BiomeId, BiomeRegistry};
 use crate::block::{StateId, StateRegistry};
 use crate::chunk::Chunk;
+use crate::entity::{Entity, EntityId, EntityStore};
 use crate::error::WorldError;
 use crate::section::Section;
 use crate::world::World;
 
 const MAGIC: &[u8; 8] = b"BREADW01";
-const VERSION: u16 = 1;
+const VERSION: u16 = 2;
 const NO_BIOME: u16 = u16::MAX;
 
 /// Restored world + the registries needed to interpret its ids.
@@ -30,10 +33,21 @@ pub struct WorldSnapshot {
     pub states: StateRegistry,
     pub biomes: BiomeRegistry,
     pub world: World,
+    pub entities: EntityStore,
 }
 
-/// Serialize a world deterministically.
+/// Serialize a world deterministically (empty entity store).
 pub fn encode_world(world: &World, states: &StateRegistry, biomes: &BiomeRegistry) -> Vec<u8> {
+    encode_world_with_entities(world, states, biomes, &EntityStore::new())
+}
+
+/// Serialize a world + entity store deterministically.
+pub fn encode_world_with_entities(
+    world: &World,
+    states: &StateRegistry,
+    biomes: &BiomeRegistry,
+    entities: &EntityStore,
+) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend_from_slice(MAGIC);
     put_u16(&mut out, VERSION);
@@ -74,6 +88,18 @@ pub fn encode_world(world: &World, states: &StateRegistry, biomes: &BiomeRegistr
         match source {
             Stored::Hot(chunk) => out.extend_from_slice(&encode_chunk_sections(chunk)),
             Stored::Cold(payload) => out.extend_from_slice(payload),
+        }
+    }
+
+    put_u32(&mut out, entities.len() as u32);
+    for entity in entities.iter() {
+        put_u64(&mut out, entity.id.0);
+        put_str(&mut out, &entity.kind);
+        for value in entity.position {
+            put_f64(&mut out, value);
+        }
+        for value in entity.velocity {
+            put_f64(&mut out, value);
         }
     }
     out
@@ -160,7 +186,7 @@ pub fn decode_world(bytes: &[u8]) -> Result<WorldSnapshot, WorldError> {
         return Err(WorldError::InvalidSnapshot("bad magic".into()));
     }
     let version = r.u16()?;
-    if version != VERSION {
+    if version != 1 && version != VERSION {
         return Err(WorldError::InvalidSnapshot(format!(
             "unsupported version {version}"
         )));
@@ -203,6 +229,29 @@ pub fn decode_world(bytes: &[u8]) -> Result<WorldSnapshot, WorldError> {
             world.set_persisted_biome(pos, BiomeId(biome));
         }
     }
+    let mut entities = Vec::new();
+    if version >= 2 {
+        let entity_count = r.u32()? as usize;
+        entities.reserve(entity_count);
+        for _ in 0..entity_count {
+            let id = EntityId(r.u64()?);
+            let kind = r.string()?;
+            let mut position = [0.0; 3];
+            for value in &mut position {
+                *value = r.f64()?;
+            }
+            let mut velocity = [0.0; 3];
+            for value in &mut velocity {
+                *value = r.f64()?;
+            }
+            entities.push(Entity {
+                id,
+                kind,
+                position,
+                velocity,
+            });
+        }
+    }
     if r.at != bytes.len() {
         return Err(WorldError::InvalidSnapshot("trailing bytes".into()));
     }
@@ -210,6 +259,7 @@ pub fn decode_world(bytes: &[u8]) -> Result<WorldSnapshot, WorldError> {
         states,
         biomes,
         world,
+        entities: EntityStore::restore(entities)?,
     })
 }
 
@@ -220,6 +270,12 @@ fn put_u32(out: &mut Vec<u8>, v: u32) {
     out.extend_from_slice(&v.to_le_bytes());
 }
 fn put_i32(out: &mut Vec<u8>, v: i32) {
+    out.extend_from_slice(&v.to_le_bytes());
+}
+fn put_u64(out: &mut Vec<u8>, v: u64) {
+    out.extend_from_slice(&v.to_le_bytes());
+}
+fn put_f64(out: &mut Vec<u8>, v: f64) {
     out.extend_from_slice(&v.to_le_bytes());
 }
 fn put_str(out: &mut Vec<u8>, s: &str) {
@@ -250,6 +306,12 @@ impl Reader<'_> {
     }
     fn i32(&mut self) -> Result<i32, WorldError> {
         Ok(i32::from_le_bytes(self.bytes(4)?.try_into().unwrap()))
+    }
+    fn u64(&mut self) -> Result<u64, WorldError> {
+        Ok(u64::from_le_bytes(self.bytes(8)?.try_into().unwrap()))
+    }
+    fn f64(&mut self) -> Result<f64, WorldError> {
+        Ok(f64::from_le_bytes(self.bytes(8)?.try_into().unwrap()))
     }
     fn string(&mut self) -> Result<String, WorldError> {
         let len = self.u32()? as usize;
@@ -336,6 +398,53 @@ mod tests {
         assert_eq!(world.get_block(BlockPos::new(0, 0, 64)), StateId(0));
         assert!(world.unload_chunk(ChunkPos::new(3, 0)));
         assert!(!world.unload_chunk(ChunkPos::new(3, 0)));
+    }
+
+    #[test]
+    fn entities_roundtrip_with_world_deterministically() {
+        let mut states = StateRegistry::new();
+        let air = states.register("minecraft:air").unwrap();
+        let stone = states.register("minecraft:stone").unwrap();
+        let biomes = BiomeRegistry::new();
+        let mut world = World::new(air);
+        world.set_block(BlockPos::new(1, 2, 3), stone).unwrap();
+        let mut entities = EntityStore::new();
+        let pig = entities.spawn("minecraft:pig", [1.5, 2.0, 3.5]);
+        entities.get_mut(pig).unwrap().velocity = [0.25, -0.5, 0.0];
+        entities.spawn("minecraft:zombie", [-4.0, 60.0, 8.0]);
+
+        let bytes = encode_world_with_entities(&world, &states, &biomes, &entities);
+        let restored = decode_world(&bytes).unwrap();
+        assert_eq!(restored.entities.len(), 2);
+        assert_eq!(restored.entities.get(pig).unwrap().kind, "minecraft:pig");
+        assert_eq!(
+            restored.entities.get(pig).unwrap().velocity,
+            [0.25, -0.5, 0.0]
+        );
+        let before = restored.entities.clone();
+        let mut after = restored.entities.clone();
+        assert_eq!(after.spawn("minecraft:cow", [0.0; 3]), EntityId(2));
+        let again = encode_world_with_entities(
+            &restored.world,
+            &restored.states,
+            &restored.biomes,
+            &before,
+        );
+        assert_eq!(bytes, again, "entity snapshots must be deterministic");
+    }
+
+    #[test]
+    fn corrupt_entity_sections_fail_loudly() {
+        let mut states = StateRegistry::new();
+        let air = states.register("minecraft:air").unwrap();
+        let biomes = BiomeRegistry::new();
+        let world = World::new(air);
+        let mut entities = EntityStore::new();
+        entities.spawn("minecraft:pig", [0.0; 3]);
+        let bytes = encode_world_with_entities(&world, &states, &biomes, &entities);
+        for cut in [bytes.len() - 1, bytes.len() - 9, bytes.len() - 20] {
+            assert!(decode_world(&bytes[..cut]).is_err(), "truncated at {cut}");
+        }
     }
 
     #[test]

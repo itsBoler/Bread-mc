@@ -27,6 +27,6 @@ pub use fixture_world::{
     FIXTURE_BLOCK_NAMES, build_fixture_world, fixture_registry, fixture_state,
 };
 pub use section::{Section, SectionDelta};
-pub use snapshot::{WorldSnapshot, decode_world, encode_world};
+pub use snapshot::{WorldSnapshot, decode_world, encode_world, encode_world_with_entities};
 pub use streaming::{ChunkStreamer, StreamConfig, StreamDelta};
 pub use world::World;
