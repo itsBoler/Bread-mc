@@ -394,6 +394,18 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
   APKs.
 - Synchronous/unbudgeted; no terrain generation/background work.
 
+## 8s. Phase 8c — repeater/torch state machines (DONE increment, 2026-11-14)
+
+**STATUS: DONE increment** (ADR-0024).
+- Official-guide-derived repeater: 1–4 redstone-tick delay, input≥1 → 15,
+  P/C-tick phasing, pulse extension and short-off suppression.
+- Torch support inversion after ~1 redstone tick.
+- `docs/references/redstone-reference.md` evidence record; 5 component corpus
+  cases plus 4 graph cases.
+- 326 tests; 10/10 samples; 30/30 goldens unchanged.
+- Standalone state machines only; no vanilla state wiring/locking/comparator/
+  observer/piston/burnout.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

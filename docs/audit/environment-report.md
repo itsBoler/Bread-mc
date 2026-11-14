@@ -379,6 +379,17 @@ emulator -list-avds → bread_test
 - Synchronous/unbudgeted streaming; no generation. **ARM64 hardware: NOT
   VERIFIED.**
 
+## 10s. Phase 8c — repeater/torch state machines (2026-11-14)
+
+- **326/326** workspace tests; **10/10** samples-gated; **30/30** goldens
+  unchanged; Clippy/fmt clean.
+- Repeater delay/boost/pulse-extension/short-off/P-C-phase tests; torch
+  inversion test; 5-case component corpus with evidence metadata.
+- No renderer/APK changes; hashes remain arm64 `ab4b68cc…`, x86_64
+  `c09137bc…`.
+- Guide-derived behavior only; no live Bedrock client comparison.
+  **ARM64 hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

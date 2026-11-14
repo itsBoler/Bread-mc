@@ -2,7 +2,7 @@
 
 **Created:** 2026-11-14
 **Source of truth:** `docs/PRD.md` (664 lines) and `docs/MASTER_ENGINEERING_DIRECTIVE`
-**Latest accepted baseline:** `1faaa33c` (Phase 6f player-centered streaming)
+**Latest accepted baseline:** `e414a7b4` (Phase 8c repeater/torch state machines)
 **Status legend:** DONE = implemented + validated · PARTIAL = subset implemented ·
 MISSING = absent · BLOCKED = external dependency · UNVERIFIED = implemented but lacks
 required reference/hardware validation.
@@ -24,7 +24,7 @@ measurements, limitations, and requirements satisfied.
 | 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures + five specialized families done; remaining specialized families and water/transparency open |
 | 6 World & simulation foundations | PARTIAL | block states/collision, player-centered streaming + GPU eviction, BREADW01 v2 world+entity persistence, entity integration/event queue; entity behavior and budgeted/background streaming missing |
 | 7 Gameplay integration | PARTIAL | first playable loop: controller/physics/touch, raycast break/place, nine-slot hotbar, crosshair/HUD; no break timing/drops, item icons, slot persistence or crafting |
-| 8 Redstone engine | PARTIAL | official schemas, generic power graph/corpus, world-integrated BREAD fixture torch/wire/lamp sync; no vanilla component behavior/timing |
+| 8 Redstone engine | PARTIAL | schemas, power graph/corpus, fixture circuit sync, guide-derived repeater/torch state machines; no vanilla state wiring/locking/comparator/observer/piston |
 
 ---
 
@@ -42,7 +42,7 @@ measurements, limitations, and requirements satisfied.
 | 6 | Block interaction/inventory | PARTIAL | deterministic raycast, instant break, selected-slot placement, nine-slot hotbar/selection, HUD | break timing/drops, item icons/counts, slot persistence, crafting, placement orientation |
 | 7 | Entity simulation | PARTIAL | deterministic store, persistence and fixed-tick kinematic integration | Bedrock behaviors/AI/collision/rendering/spawn rules |
 | 8 | Lighting/environmental rendering | PARTIAL | PBR, AO, sky, fog, goldens | water/translucency blocked; shadows/advanced lighting unspecified |
-| 9 | Accurate Bedrock redstone | PARTIAL | schema catalog + generic power graph + corpus scaffold | vanilla repeater/comparator/observer/piston/torch behavior and reference validation |
+| 9 | Accurate Bedrock redstone | PARTIAL | schema catalog, generic graph, corpus, guide-derived repeater/torch timing | vanilla state wiring, locking, comparator/observer/piston, live-client validation |
 | 10 | Android performance | UNVERIFIED | SwiftShader AVD + host benchmarks only | ARM64 hardware blocked |
 
 ### 2.2 Platform / language constraints (PRD §3)
@@ -144,10 +144,10 @@ measurements, limitations, and requirements satisfied.
 | Entity updates | PARTIAL | deterministic store + fixed-tick velocity integration + BREADW01 v2 persistence | behavior/AI/collision/rendering |
 | Simulation state management | PARTIAL | world/scheduler/entities/events stores; world+entities persisted | integrated behavior consumer/redstone tick |
 | Deterministic testing | DONE | scheduler/queue tests | expand behavioral corpus |
-| Redstone components | PARTIAL | official state-schema catalog; generic roles; BREAD fixture torch/wire/lamp world sync | vanilla component states/timings |
-| Signal propagation/ordering | PARTIAL | deterministic graph + world scan/sync: producer faces, strong/weak conductors, wire decay | Bedrock update order/delays UNKNOWN |
-| Power calculations/interactions | PARTIAL | consumer threshold + off/on lamp transitions in world | repeater/comparator/torch/piston/observer rules |
-| Bedrock-specific validation | PARTIAL | evidence-tagged 4-case corpus runner + samples-gated schema checks | reference captures/vanilla behavioral cases |
+| Redstone components | PARTIAL | official schemas; generic roles; fixture circuit; guide-derived repeater/torch state machines | vanilla state wiring/locking/comparator/observer/piston |
+| Signal propagation/ordering | PARTIAL | deterministic graph/world sync + P/C-tick repeater/torch timing | full Bedrock update order UNKNOWN |
+| Power calculations/interactions | PARTIAL | consumer threshold, strong/weak power, repeater 15/1–4-tick, torch inversion | comparator/piston/observer/burnout rules |
+| Bedrock-specific validation | PARTIAL | 4 graph + 5 component evidence-tagged cases; samples-gated schemas; official guide record | live-client reference captures |
 
 ### 2.8 Android runtime (PRD §9)
 
@@ -221,9 +221,9 @@ Player controller/touch/collision (7a) — DONE increment
   └─ block interaction/inventory/HUD (7b) — DONE increment
       └─ break timing/drops, icons, slot persistence, crafting remain open
 
-Redstone engine (8) — PARTIAL (8a foundation + 8b fixture circuit)
-  ├─ dust/torch/repeater/comparator/observer/piston/block — generic roles + BREAD fixture torch/wire/lamp
-  ├─ Bedrock behavioral corpus (evidence) — runner + 4 spec-shape cases
+Redstone engine (8) — PARTIAL (8a foundation + 8b fixture circuit + 8c repeater/torch)
+  ├─ dust/torch/repeater/comparator/observer/piston/block — generic roles, fixture circuit, guide-derived repeater/torch machines
+  ├─ Bedrock behavioral corpus (evidence) — 4 graph + 5 component cases
   └─ simulation-performance optimization — not started
 
 Water/translucency (5-remaining)
@@ -318,6 +318,11 @@ spawn/save/restore/integrate. Bedrock entity behavior/AI remains open.
   BREAD-authored torch/wire/lamp states/assets, deterministic world scan/sync,
   lamp off/on transitions and remesh, redstone render golden. Still not a
   vanilla redstone implementation; timings/order remain UNKNOWN.
+- **8c — Guide-derived repeater/torch state machines:** DONE increment
+  (`e414a7b4`). 1–4 redstone-tick repeater with pulse extension/short-off
+  suppression and P/C-tick phasing; torch support inversion; evidence record
+  and 5-case component corpus. Standalone state machines, not wired to vanilla
+  block states; comparator/observer/piston/locking/burnout remain open.
 - DoD: behavioral tests against documented Bedrock semantics; performance budget;
   unresolved discrepancies documented as UNKNOWN/INFERRED.
 
@@ -363,3 +368,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `74d40a6c` | Phase 8b | fixture torch/wire/lamp circuit, world sync/remesh, redstone golden; 311 tests/30 goldens | PRD §8.1/§8 |
 | `253a3c4a` | Phase 6e | entity persistence in BREADW01 v2, validated restore, fixed-tick integration; 317 tests | PRD §8 |
 | `1faaa33c` | Phase 6f | player-centered streaming, loaded-section marking, GPU chunk eviction; 318 tests | PRD §7.2/§10 |
+| `e414a7b4` | Phase 8c | guide-derived repeater/torch state machines + 5 component corpus cases; 326 tests | PRD §8.1 |

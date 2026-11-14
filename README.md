@@ -94,6 +94,11 @@ fidelity against the Bedrock reference; not a voxel demo.
   deterministic generic producer/conductor/insulator/wire/consumer power graph, and an
   evidence-tagged behavioral corpus runner. No vanilla component behavior/timings are claimed
   or implemented yet. 306 tests; 29 goldens unchanged.
+- **Phase 8c — repeater/torch state machines:** done increment — official-guide-derived 1–4
+  redstone-tick repeater (full output, pulse extension, short-off suppression, P/C-tick phasing)
+  and torch support inversion, with a 5-case component corpus and reference record. 326 tests;
+  30 goldens unchanged. Not yet wired to vanilla block states; comparator/observer/piston/
+  locking/burnout remain open.
 - **Phase 6f — player-centered streaming:** done increment — the Android frame loop drives the
   deterministic streamer on chunk crossings, marks loaded sections dirty and evicts GPU meshes
   for unloaded columns. 318 tests; 30 goldens unchanged; reproducible APKs. Synchronous and
