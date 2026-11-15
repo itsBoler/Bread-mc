@@ -62,6 +62,26 @@ available in this environment.
   - Repeater `repeater_delay` 0..3 = delay in redstone ticks minus 1;
     `minecraft:cardinal_direction` is the cardinal facing.
 
+### R3c — Comparator/observer/locking/burnout (community + guide)
+
+- URLs: https://minecraft.wiki/w/Redstone_Repeater,
+  https://minecraft.wiki/w/Redstone_Comparator,
+  https://minecraft.wiki/w/Observer,
+  https://minecraft.wiki/w/Redstone_Torch (accessed 2026-11-15);
+  Microsoft Learn "Guide to Redstone" (2024-03-28)
+- Class: **COMMUNITY_DOCUMENTED** for locking/observer/burnout details;
+  **VERIFIED_OFFICIAL (guide-level)** for comparator compare/subtract and
+  torch/observer concepts.
+- Statements used:
+  - A comparator outputs the back strength, compares side input, and supports
+    subtract mode; powered state exposes an output-lit bit.
+  - A repeater is locked when a powered repeater/comparator points into its
+    side and holds its output until unlocked.
+  - An observer emits a short pulse from its back when its front block changes.
+  - A torch burns out after more than eight off transitions in 60 game ticks
+    and wakes on a block update; Bedrock self-power-loop nuances are noted but
+    not fully specified.
+
 ### R3 — Bedrock P/C tick phases (community)
 
 - URLs: https://minecraft.wiki/w/Redstone_mechanics and
@@ -87,6 +107,10 @@ available in this environment.
 | Canonical wire signal 0–15 + directional `none`/`side` states | R3a/R3b | `VanillaWireStates` | unit + world corpus |
 | Vanilla repeater/torch world states and P/C transitions | R1/R2/R3 | `VanillaWireSystem::step` | unit + world corpus + engine |
 | Wire weak power through solid blocks | R1/wiki concepts | generic conductor role | unit |
+| Comparator analog compare/subtract + side input | R1/R3c | `comparator_output`, world fixed point | unit + world corpus |
+| Repeater locking | R3c | `Repeater::tick_with_lock`, world side detection | unit + world corpus |
+| Observer front-change pulse | R3c | `Observer`, world state wiring | unit + world corpus |
+| Torch burnout/wake | R3c | `RedstoneTorch` rate limiter | unit |
 
 ## 3. Explicitly UNKNOWN / not implemented
 
@@ -97,9 +121,10 @@ available in this environment.
 - Piston push/pull limits, block movement order, sticky behavior, quasiconnectivity.
 - Wire step-down/`up` connection rules beyond the horizontal `none`/`side`
   model.
-- Repeater locking and 0-tick/edge-case differences.
-- Vanilla block-state transitions for comparators/observers/pistons and
-  dynamic lamp lighting.
+- Exact comparator/observer update phases and Bedrock 0-tick/edge differences.
+- Torch burnout self-power-loop and world block-update wake wiring.
+- Piston behavior and dynamic lamp lighting.
+- Comparator output-strength persistence (runtime state only).
 - Any behavior verified against a live Bedrock client.
 
 ## 4. Behavioral cases

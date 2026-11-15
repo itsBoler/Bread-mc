@@ -402,6 +402,17 @@ emulator -list-avds → bread_test
 - Horizontal-only wire model and inferred orientation/decay; no locking/
   comparator/observer/piston/burnout. **ARM64 hardware: NOT VERIFIED.**
 
+## 10u. Phase 8f–8h — comparator/observer/locking/burnout (2026-11-15)
+
+- **350/350** workspace tests; **10/10** samples-gated; **30/30** goldens
+  unchanged; Clippy/fmt clean.
+- Comparator compare/subtract/side cases, repeater locking hold/resume,
+  observer pulse on/off, torch burnout/wake; 18 redstone corpus cases total.
+- Clean-room APKs: arm64 `f831460e…`, x86_64 `6fb4d5dc…`; 44-file audit;
+  AVD 4/4.
+- Exact comparator/observer phase, Bedrock burnout self-loop/wake wiring,
+  pistons and live-client parity remain open. **ARM64 hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

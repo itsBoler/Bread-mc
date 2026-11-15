@@ -419,6 +419,18 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - Horizontal-only wire connectivity; locking/comparator/observer/piston/
   burnout/full ordering remain open.
 
+## 8u. Phase 8f–8h — comparator/observer/locking/burnout (DONE increment, 2026-11-15)
+
+**STATUS: DONE increment** (ADR-0026).
+- Analog comparator compare/subtract, side inputs, fixed-point chains and
+  powered side locking.
+- Observer front-change 2-game-tick back pulse.
+- Repeater locking freeze/resume.
+- Inferred torch burnout/wake rate limiter.
+- 350 tests; 18 redstone corpus cases; 10/10 samples; 30/30 goldens;
+  reproducible APKs; AVD 4/4.
+- Pistons, full ordering/persistence and live-client comparison remain open.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.
