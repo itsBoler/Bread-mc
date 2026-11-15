@@ -489,6 +489,17 @@ emulator -list-avds → bread_test
 - One-pass recursive push only; retraction chains/entities/ordering remain
   open. **ARM64 hardware: NOT VERIFIED.**
 
+## 10cc. Phase 8n — sticky retraction chains (2026-11-15)
+
+- **387/387** workspace tests; **10/10** samples-gated; **30/30** goldens
+  unchanged; Clippy/fmt clean.
+- Sticky slime push/retract, conflicting destinations, adjacent piston and
+  over-limit tests; `sticky_slime_retract` corpus case.
+- Clean-room APKs: arm64 `2d1010ac…`, x86_64 `bb5525c4…`; 44-file audit;
+  AVD 4/4.
+- Entity transport and exact Bedrock ordering remain open. **ARM64 hardware:
+  NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

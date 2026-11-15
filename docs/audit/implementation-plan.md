@@ -499,6 +499,15 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - 384 tests; 10/10 samples; 30/30 goldens; reproducible APKs; AVD 4/4.
 - Retraction chains, entities and exact ordering remain open.
 
+## 9c. Phase 8n — sticky retraction chains (DONE increment, 2026-11-15)
+
+**STATUS: DONE increment** (ADR-0034).
+- Reverse sticky structure planner, head-vacated/destination validation,
+  12-block limit.
+- Conflicting-destination and adjacent-piston push refusal tests.
+- 387 tests; 10/10 samples; 30/30 goldens; reproducible APKs; AVD 4/4.
+- Entity transport and exact Bedrock ordering remain open.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.
