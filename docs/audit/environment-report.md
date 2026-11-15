@@ -457,6 +457,16 @@ emulator -list-avds → bread_test
 - Placeholder icons, no entity drops/tools/crafting/hand rendering. **ARM64
   hardware: NOT VERIFIED.**
 
+## 10z. Phase 7d — atlas item icons (2026-11-15)
+
+- **368/368** workspace tests; **10/10** samples-gated; **30/30** goldens
+  (prior 29 unchanged; HUD intentionally regenerated with icons); Clippy/fmt
+  clean.
+- Icon vertex/UV and WGSL tests; AVD 4/4 with visible atlas icons/count digits.
+- Clean-room APKs: arm64 `c81a08a0…`, x86_64 `4821929b…`; 44-file audit.
+- Flat up-face icons only; vanilla item models/hand rendering remain open.
+  **ARM64 hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

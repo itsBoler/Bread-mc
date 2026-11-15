@@ -470,6 +470,14 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
   on-device selected-slot persistence.
 - Placeholder item icons, no entity drops/tools/crafting/hand rendering.
 
+## 8z. Phase 7d — atlas item icons (DONE increment, 2026-11-15)
+
+**STATUS: DONE increment** (ADR-0031).
+- Textured UI icon quads from the shared atlas; icon WGSL pipeline; hotbar
+  up-face icons under count digits; HUD golden regenerated.
+- 368 tests; 10/10 samples; 30/30 goldens; reproducible APKs; AVD 4/4.
+- Flat block-face icons only; no vanilla item models/hand rendering.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

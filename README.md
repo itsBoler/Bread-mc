@@ -94,6 +94,10 @@ fidelity against the Bedrock reference; not a voxel demo.
   deterministic generic producer/conductor/insulator/wire/consumer power graph, and an
   evidence-tagged behavioral corpus runner. No vanilla component behavior/timings are claimed
   or implemented yet. 306 tests; 29 goldens unchanged.
+- **Phase 7d — atlas item icons:** done increment — a textured UI pipeline samples block up-face
+  tiles from the atlas for hotbar icons, under bitmap stack counts; HUD golden regenerated.
+  368 tests; 30 goldens; reproducible APKs; icons verified on AVD. Vanilla item models, hand
+  rendering, crafting and tools remain open.
 - **Phase 7c — stacks, held breaking, player persistence:** done increment — 64-item hotbar
   stacks with bitmap count digits, held-break progress from block hardness, direct hotbar drops,
   and `BREADP01` player/selected-slot persistence in app-private storage. 366 tests; 30 goldens
