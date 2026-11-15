@@ -94,6 +94,12 @@ fidelity against the Bedrock reference; not a voxel demo.
   deterministic generic producer/conductor/insulator/wire/consumer power graph, and an
   evidence-tagged behavioral corpus runner. No vanilla component behavior/timings are claimed
   or implemented yet. 306 tests; 29 goldens unchanged.
+- **Phase 8d/8e — vanilla redstone state wiring:** done increment — canonical Bedrock
+  `redstone_wire` signal/directional states, lit/unlit torches, powered/unpowered repeaters,
+  lamps and redstone blocks are written by a deterministic world synchronizer; repeaters and
+  torches step on P/C ticks and drive dependent wires/lamps; headless engine integration and
+  a canonical-state world corpus. 341 tests; 30 goldens unchanged; reproducible APKs.
+  Wire step-down, locking, comparator/observer/piston, burnout and full ordering remain open.
 - **Phase 8c — repeater/torch state machines:** done increment — official-guide-derived 1–4
   redstone-tick repeater (full output, pulse extension, short-off suppression, P/C-tick phasing)
   and torch support inversion, with a 5-case component corpus and reference record. 326 tests;

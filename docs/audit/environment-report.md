@@ -390,6 +390,18 @@ emulator -list-avds → bread_test
 - Guide-derived behavior only; no live Bedrock client comparison.
   **ARM64 hardware: NOT VERIFIED.**
 
+## 10t. Phase 8d/8e — vanilla redstone state wiring (2026-11-15)
+
+- **341/341** workspace tests; **10/10** samples-gated; **30/30** goldens
+  unchanged; Clippy/fmt clean.
+- Canonical wire/repeater/torch/lamp state transitions, wire decay/connections,
+  weak conduction, one-way repeaters, torch support inversion, deterministic
+  stepping, headless engine loop and 3 world-corpus cases.
+- Clean-room APKs: arm64 `b31790c3…`, x86_64 `595b697f…`; 44-file audit;
+  AVD 4/4.
+- Horizontal-only wire model and inferred orientation/decay; no locking/
+  comparator/observer/piston/burnout. **ARM64 hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

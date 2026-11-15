@@ -406,6 +406,19 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - Standalone state machines only; no vanilla state wiring/locking/comparator/
   observer/piston/burnout.
 
+## 8t. Phase 8d/8e — vanilla redstone state wiring (DONE increment, 2026-11-15)
+
+**STATUS: DONE increment** (ADR-0025).
+- Canonical wire signal/directional states, torches, repeaters, lamps and
+  redstone blocks registered and synchronized in authoritative world state.
+- P/C-tick repeater/torch transitions, pulse extension/short-off suppression,
+  support inversion and weak conduction through solids.
+- Headless `Engine` stepping and `redstone_changes` accounting.
+- World-level canonical-state corpus: wire line, repeater delay, torch support.
+- 341 tests; 10/10 samples; 30/30 goldens; reproducible APKs; AVD 4/4.
+- Horizontal-only wire connectivity; locking/comparator/observer/piston/
+  burnout/full ordering remain open.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.
