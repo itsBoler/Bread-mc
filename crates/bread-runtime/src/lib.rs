@@ -12,6 +12,7 @@ pub mod interaction;
 pub mod player;
 pub mod player_state;
 pub mod redstone;
+pub mod simulation_state;
 pub mod touch;
 pub mod vanilla_redstone;
 
@@ -28,5 +29,9 @@ pub use player::{
 };
 pub use player_state::{PlayerStateError, SavedPlayer, decode_player_state, encode_player_state};
 pub use redstone::RedstoneSystem;
+pub use simulation_state::{
+    SimulationSnapshot, SimulationStateError, decode_simulation, encode_simulation,
+    unwrap_container, wrap,
+};
 pub use touch::TouchInput;
 pub use vanilla_redstone::{VanillaWireStates, VanillaWireSystem};

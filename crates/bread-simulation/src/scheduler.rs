@@ -55,6 +55,13 @@ impl TickScheduler {
         self.current_tick
     }
 
+    /// Restore the tick counter after a snapshot. The accumulator is reset:
+    /// wall-clock remainder is not authoritative simulation state.
+    pub fn restore_tick(&mut self, tick: u64) {
+        self.current_tick = tick;
+        self.accumulator_ns = 0;
+    }
+
     /// Accumulate `delta`; run and count all due ticks (capped at
     /// [`MAX_TICKS_PER_ADVANCE`]); returns the number of ticks executed.
     ///
@@ -129,6 +136,16 @@ mod tests {
         assert_eq!(ran_a, MAX_TICKS_PER_ADVANCE);
         assert_eq!(ran_a, ran_b);
         assert_eq!(a.tick(), b.tick());
+    }
+
+    #[test]
+    fn restore_tick_resumes_without_accumulator_state() {
+        let mut s = TickScheduler::new(20).unwrap();
+        s.advance(Duration::from_millis(50));
+        s.restore_tick(1000);
+        assert_eq!(s.tick(), 1000);
+        assert_eq!(s.advance(Duration::from_millis(50)), 1);
+        assert_eq!(s.tick(), 1001);
     }
 
     #[test]

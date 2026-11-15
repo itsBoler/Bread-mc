@@ -26,7 +26,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bread_core::grid::BlockPos;
 use bread_simulation::{
-    Face, FaceMask, Observer, Piston, PowerGraph, RedstoneRole, RedstoneTorch, Repeater,
+    Face, FaceMask, Observer, ObserverSnapshot, Piston, PistonSnapshot, PowerGraph, RedstoneRole,
+    RedstoneTorch, RedstoneTorchSnapshot, Repeater, RepeaterSnapshot,
 };
 use bread_world::{StateId, StateRegistry, World};
 
@@ -719,6 +720,217 @@ impl VanillaWireSystem {
         changed
     }
 
+    /// Serialize every in-flight redstone timer/pulse. Deterministic map order
+    /// (block position) makes repeated encodes byte-identical.
+    pub fn encode_runtime(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(REDSTONE_MAGIC);
+        put_u16(&mut out, REDSTONE_VERSION);
+        put_u64(&mut out, self.tick);
+
+        put_u32(&mut out, self.repeaters.len() as u32);
+        for (pos, runtime) in &self.repeaters {
+            put_pos(&mut out, *pos);
+            out.push(face_code(runtime.front));
+            out.push(runtime.delay);
+            let snap = runtime.machine.snapshot();
+            put_u64(&mut out, snap.delay_game_ticks);
+            out.push(snap.output);
+            out.push(snap.last_sampled);
+            put_u32(&mut out, snap.queue.len() as u32);
+            for (due, output) in snap.queue {
+                put_u64(&mut out, due);
+                out.push(output);
+            }
+        }
+
+        put_u32(&mut out, self.torches.len() as u32);
+        for (pos, runtime) in &self.torches {
+            put_pos(&mut out, *pos);
+            out.push(face_code(runtime.attached));
+            let snap = runtime.machine.snapshot();
+            out.push(u8::from(snap.lit));
+            out.push(u8::from(snap.last_support));
+            put_opt_bool_tick(&mut out, snap.pending);
+            put_u32(&mut out, snap.off_events.len() as u32);
+            for tick in snap.off_events {
+                put_u64(&mut out, tick);
+            }
+            out.push(u8::from(snap.burned_out));
+        }
+
+        put_u32(&mut out, self.comparators.len() as u32);
+        for (pos, output) in &self.comparators {
+            put_pos(&mut out, *pos);
+            out.push(*output);
+        }
+
+        put_u32(&mut out, self.observers.len() as u32);
+        for (pos, runtime) in &self.observers {
+            put_pos(&mut out, *pos);
+            out.push(face_code(runtime.front));
+            let snap = runtime.machine.snapshot();
+            put_u16(&mut out, snap.last_seen);
+            out.push(u8::from(snap.powered));
+            put_opt_tick(&mut out, snap.pulse_until);
+        }
+
+        put_u32(&mut out, self.pistons.len() as u32);
+        for (pos, runtime) in &self.pistons {
+            put_pos(&mut out, *pos);
+            out.push(face_code(runtime.front));
+            out.push(u8::from(runtime.sticky));
+            let snap = runtime.machine.snapshot();
+            out.push(u8::from(snap.extended));
+            put_opt_bool_tick(&mut out, snap.pending);
+        }
+        out
+    }
+
+    /// Restore runtime timers/pulses from [`encode_runtime`] bytes.
+    pub fn restore_runtime(&mut self, bytes: &[u8]) -> Result<(), String> {
+        let mut r = Reader { bytes, at: 0 };
+        if r.bytes(REDSTONE_MAGIC.len())? != REDSTONE_MAGIC.as_slice() {
+            return Err("bad redstone runtime magic".into());
+        }
+        if r.u16()? != REDSTONE_VERSION {
+            return Err("unsupported redstone runtime version".into());
+        }
+        let tick = r.u64()?;
+
+        let mut repeaters = BTreeMap::new();
+        for _ in 0..r.u32()? {
+            let pos = r.pos()?;
+            if repeaters.contains_key(&pos) {
+                return Err("duplicate repeater position".into());
+            }
+            let front = face_from(r.u8()?).ok_or("bad repeater facing")?;
+            let delay = r.u8()?;
+            if delay > 3 {
+                return Err("bad repeater delay".into());
+            }
+            let delay_game_ticks = r.u64()?;
+            let output = r.u8()?;
+            let last_sampled = r.u8()?;
+            let queue_count = r.u32()?;
+            let mut queue = Vec::new();
+            for _ in 0..queue_count {
+                queue.push((r.u64()?, r.u8()?));
+            }
+            let machine = Repeater::from_snapshot(RepeaterSnapshot {
+                delay_game_ticks,
+                output,
+                last_sampled,
+                queue,
+            })
+            .ok_or("invalid repeater snapshot")?;
+            if machine.delay_redstone_ticks() != delay + 1 {
+                return Err("repeater delay mismatch".into());
+            }
+            repeaters.insert(
+                pos,
+                RepeaterRuntime {
+                    machine,
+                    front,
+                    delay,
+                },
+            );
+        }
+
+        let mut torches = BTreeMap::new();
+        for _ in 0..r.u32()? {
+            let pos = r.pos()?;
+            if torches.contains_key(&pos) {
+                return Err("duplicate torch position".into());
+            }
+            let attached = face_from(r.u8()?).ok_or("bad torch attachment")?;
+            let lit = r.u8()? != 0;
+            let last_support = r.u8()? != 0;
+            let pending = r.opt_bool_tick()?;
+            let event_count = r.u32()?;
+            let mut off_events = Vec::new();
+            for _ in 0..event_count {
+                off_events.push(r.u64()?);
+            }
+            let burned_out = r.u8()? != 0;
+            torches.insert(
+                pos,
+                TorchRuntime {
+                    machine: RedstoneTorch::from_snapshot(RedstoneTorchSnapshot {
+                        lit,
+                        last_support,
+                        pending,
+                        off_events,
+                        burned_out,
+                    }),
+                    attached,
+                },
+            );
+        }
+
+        let mut comparators = BTreeMap::new();
+        for _ in 0..r.u32()? {
+            let pos = r.pos()?;
+            if comparators.insert(pos, r.u8()?).is_some() {
+                return Err("duplicate comparator position".into());
+            }
+        }
+
+        let mut observers = BTreeMap::new();
+        for _ in 0..r.u32()? {
+            let pos = r.pos()?;
+            if observers.contains_key(&pos) {
+                return Err("duplicate observer position".into());
+            }
+            let front = face_from(r.u8()?).ok_or("bad observer facing")?;
+            let last_seen = r.u16()?;
+            let powered = r.u8()? != 0;
+            let pulse_until = r.opt_tick()?;
+            observers.insert(
+                pos,
+                ObserverRuntime {
+                    machine: Observer::from_snapshot(ObserverSnapshot {
+                        last_seen,
+                        powered,
+                        pulse_until,
+                    }),
+                    front,
+                },
+            );
+        }
+
+        let mut pistons = BTreeMap::new();
+        for _ in 0..r.u32()? {
+            let pos = r.pos()?;
+            if pistons.contains_key(&pos) {
+                return Err("duplicate piston position".into());
+            }
+            let front = face_from(r.u8()?).ok_or("bad piston facing")?;
+            let sticky = r.u8()? != 0;
+            let extended = r.u8()? != 0;
+            let pending = r.opt_bool_tick()?;
+            pistons.insert(
+                pos,
+                PistonRuntime {
+                    machine: Piston::from_snapshot(PistonSnapshot { extended, pending }),
+                    front,
+                    sticky,
+                },
+            );
+        }
+        if r.at != bytes.len() {
+            return Err("trailing redstone runtime bytes".into());
+        }
+
+        self.tick = tick;
+        self.repeaters = repeaters;
+        self.torches = torches;
+        self.comparators = comparators;
+        self.observers = observers;
+        self.pistons = pistons;
+        Ok(())
+    }
+
     fn can_extend(&self, world: &World, pos: BlockPos, front: Face) -> bool {
         let mut at = offset(pos, front);
         for _ in 0..12 {
@@ -1082,6 +1294,121 @@ fn faces_except(face: Face) -> FaceMask {
             .filter(|f| *f != face)
             .collect::<Vec<_>>(),
     )
+}
+
+const REDSTONE_MAGIC: &[u8; 8] = b"BREADR01";
+const REDSTONE_VERSION: u16 = 1;
+
+fn face_code(face: Face) -> u8 {
+    match face {
+        Face::Down => 0,
+        Face::Up => 1,
+        Face::North => 2,
+        Face::South => 3,
+        Face::West => 4,
+        Face::East => 5,
+    }
+}
+
+fn face_from(code: u8) -> Option<Face> {
+    match code {
+        0 => Some(Face::Down),
+        1 => Some(Face::Up),
+        2 => Some(Face::North),
+        3 => Some(Face::South),
+        4 => Some(Face::West),
+        5 => Some(Face::East),
+        _ => None,
+    }
+}
+
+fn put_pos(out: &mut Vec<u8>, pos: BlockPos) {
+    put_i32(out, pos.x);
+    put_i32(out, pos.y);
+    put_i32(out, pos.z);
+}
+
+fn put_u16(out: &mut Vec<u8>, v: u16) {
+    out.extend_from_slice(&v.to_le_bytes());
+}
+fn put_u32(out: &mut Vec<u8>, v: u32) {
+    out.extend_from_slice(&v.to_le_bytes());
+}
+fn put_u64(out: &mut Vec<u8>, v: u64) {
+    out.extend_from_slice(&v.to_le_bytes());
+}
+fn put_i32(out: &mut Vec<u8>, v: i32) {
+    out.extend_from_slice(&v.to_le_bytes());
+}
+
+fn put_opt_bool_tick(out: &mut Vec<u8>, value: Option<(u64, bool)>) {
+    match value {
+        Some((tick, flag)) => {
+            out.push(1);
+            put_u64(out, tick);
+            out.push(u8::from(flag));
+        }
+        None => out.push(0),
+    }
+}
+
+fn put_opt_tick(out: &mut Vec<u8>, value: Option<u64>) {
+    match value {
+        Some(tick) => {
+            out.push(1);
+            put_u64(out, tick);
+        }
+        None => out.push(0),
+    }
+}
+
+struct Reader<'a> {
+    bytes: &'a [u8],
+    at: usize,
+}
+impl Reader<'_> {
+    fn bytes(&mut self, n: usize) -> Result<&[u8], String> {
+        let end = self
+            .at
+            .checked_add(n)
+            .filter(|e| *e <= self.bytes.len())
+            .ok_or_else(|| "truncated redstone runtime".to_owned())?;
+        let out = &self.bytes[self.at..end];
+        self.at = end;
+        Ok(out)
+    }
+    fn u8(&mut self) -> Result<u8, String> {
+        Ok(self.bytes(1)?[0])
+    }
+    fn u16(&mut self) -> Result<u16, String> {
+        Ok(u16::from_le_bytes(self.bytes(2)?.try_into().unwrap()))
+    }
+    fn u32(&mut self) -> Result<u32, String> {
+        Ok(u32::from_le_bytes(self.bytes(4)?.try_into().unwrap()))
+    }
+    fn u64(&mut self) -> Result<u64, String> {
+        Ok(u64::from_le_bytes(self.bytes(8)?.try_into().unwrap()))
+    }
+    fn i32(&mut self) -> Result<i32, String> {
+        Ok(i32::from_le_bytes(self.bytes(4)?.try_into().unwrap()))
+    }
+    fn pos(&mut self) -> Result<BlockPos, String> {
+        Ok(BlockPos::new(self.i32()?, self.i32()?, self.i32()?))
+    }
+    fn opt_bool_tick(&mut self) -> Result<Option<(u64, bool)>, String> {
+        match self.u8()? {
+            0 => Ok(None),
+            1 => Ok(Some((self.u64()?, self.u8()? != 0))),
+            _ => Err("bad optional flag".into()),
+        }
+    }
+    fn opt_tick(&mut self) -> Result<Option<u64>, String> {
+        match self.u8()? {
+            0 => Ok(None),
+            1 => Ok(Some(self.u64()?)),
+            _ => Err("bad optional tick flag".into()),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1722,6 +2049,78 @@ mod tests {
                 "block {x}"
             );
         }
+    }
+
+    #[test]
+    fn redstone_runtime_snapshot_roundtrips_all_pending_states() {
+        let (_, mut sys) = setup();
+        sys.tick = 77;
+        let mut repeater = Repeater::new(4).unwrap();
+        repeater.tick(1, 15); // pending transition
+        sys.repeaters.insert(
+            pos(1, 1, 0),
+            RepeaterRuntime {
+                machine: repeater,
+                front: Face::East,
+                delay: 3,
+            },
+        );
+        let mut torch = RedstoneTorch::new();
+        torch.tick(1, true);
+        sys.torches.insert(
+            pos(2, 1, 0),
+            TorchRuntime {
+                machine: torch,
+                attached: Face::Down,
+            },
+        );
+        sys.comparators.insert(pos(3, 1, 0), 9);
+        let mut observer = Observer::new(0);
+        observer.tick(1, 1);
+        sys.observers.insert(
+            pos(4, 1, 0),
+            ObserverRuntime {
+                machine: observer,
+                front: Face::East,
+            },
+        );
+        let mut piston = Piston::new();
+        piston.tick(1, true);
+        sys.pistons.insert(
+            pos(5, 1, 0),
+            PistonRuntime {
+                machine: piston,
+                front: Face::Up,
+                sticky: true,
+            },
+        );
+
+        let bytes = sys.encode_runtime();
+        let mut restored = VanillaWireSystem::new(sys.states().clone());
+        restored.restore_runtime(&bytes).unwrap();
+        assert_eq!(restored.tick(), 77);
+        assert_eq!(restored.encode_runtime(), bytes);
+        assert_eq!(
+            restored.repeaters[&pos(1, 1, 0)]
+                .machine
+                .pending_transitions(),
+            1
+        );
+        assert_eq!(restored.comparators[&pos(3, 1, 0)], 9);
+    }
+
+    #[test]
+    fn corrupt_redstone_runtime_snapshots_fail() {
+        let (_, sys) = setup();
+        let bytes = sys.encode_runtime();
+        for cut in [0, 1, 8, 16, bytes.len() - 1] {
+            let mut target = VanillaWireSystem::new(sys.states().clone());
+            assert!(target.restore_runtime(&bytes[..cut]).is_err());
+        }
+        let mut bad = bytes.clone();
+        bad[0] = b'X';
+        let mut target = VanillaWireSystem::new(sys.states().clone());
+        assert!(target.restore_runtime(&bad).is_err());
     }
 
     #[test]

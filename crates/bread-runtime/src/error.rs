@@ -23,6 +23,10 @@ pub enum RuntimeError {
     #[error(transparent)]
     PlayerState(#[from] crate::player_state::PlayerStateError),
 
+    /// Simulation snapshot container/runtime failure.
+    #[error(transparent)]
+    SimulationState(#[from] crate::simulation_state::SimulationStateError),
+
     /// Renderer/scene setup failure (e.g. invalid lighting).
     #[error(transparent)]
     Render(#[from] bread_render::RenderError),

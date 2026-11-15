@@ -81,6 +81,49 @@ impl BlockUpdateQueue {
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
+
+    /// Pending updates in deterministic `(fire_tick, sequence)` order.
+    pub fn entries(&self) -> impl Iterator<Item = BlockUpdate> + '_ {
+        self.entries.iter().copied()
+    }
+
+    pub fn next_sequence(&self) -> u64 {
+        self.next_sequence
+    }
+
+    /// Rebuild a queue from a snapshot. Duplicate entries or a sequence
+    /// counter that could collide with an existing entry are rejected.
+    pub fn from_entries(
+        entries: impl IntoIterator<Item = BlockUpdate>,
+        next_sequence: u64,
+    ) -> Option<Self> {
+        let entries: BTreeSet<BlockUpdate> = entries.into_iter().collect();
+        let max_sequence = entries.iter().map(|e| e.sequence).max().unwrap_or(0);
+        if !entries.is_empty() && next_sequence <= max_sequence {
+            return None;
+        }
+        Some(Self {
+            entries,
+            next_sequence,
+        })
+    }
+}
+
+impl BlockUpdateKind {
+    pub fn to_u8(self) -> u8 {
+        match self {
+            Self::NeighborChanged => 0,
+            Self::Scheduled => 1,
+        }
+    }
+
+    pub fn from_u8(value: u8) -> Option<Self> {
+        match value {
+            0 => Some(Self::NeighborChanged),
+            1 => Some(Self::Scheduled),
+            _ => None,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -89,6 +132,17 @@ mod tests {
 
     fn p(x: i32) -> BlockPos {
         BlockPos::new(x, 0, 0)
+    }
+
+    #[test]
+    fn queue_snapshot_roundtrip_and_sequence_validation() {
+        let mut q = BlockUpdateQueue::new();
+        q.schedule(5, p(9), BlockUpdateKind::Scheduled);
+        q.schedule(2, p(3), BlockUpdateKind::NeighborChanged);
+        let entries: Vec<_> = q.entries().collect();
+        let restored = BlockUpdateQueue::from_entries(entries.clone(), q.next_sequence()).unwrap();
+        assert_eq!(restored.entries().collect::<Vec<_>>(), entries);
+        assert!(BlockUpdateQueue::from_entries(entries, 1).is_none());
     }
 
     #[test]

@@ -23,8 +23,9 @@ pub use block_update::{BlockUpdate, BlockUpdateKind, BlockUpdateQueue};
 pub use error::SimulationError;
 pub use event::{EventQueue, QueuedEvent, SimulationEvent};
 pub use redstone::{
-    Face, FaceMask, Observer, PISTON_ACTION_GAME_TICKS, Piston, PowerGraph, PowerState,
-    RedstoneRole, RedstoneTorch, Repeater,
+    Face, FaceMask, Observer, ObserverSnapshot, PISTON_ACTION_GAME_TICKS, Piston, PistonSnapshot,
+    PowerGraph, PowerState, RedstoneRole, RedstoneTorch, RedstoneTorchSnapshot, Repeater,
+    RepeaterSnapshot,
 };
 pub use scheduler::{DEFAULT_TICK_RATE_HZ, MAX_TICKS_PER_ADVANCE, TickScheduler};
 pub use update_queue::{UpdateKind, UpdateQueue};

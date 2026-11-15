@@ -17,7 +17,10 @@ use bread_world::{
 
 use crate::config::EngineConfig;
 use crate::error::RuntimeError;
-use crate::vanilla_redstone::VanillaWireSystem;
+use crate::simulation_state::{
+    SimulationStateError, decode_simulation, encode_simulation, unwrap_container, wrap,
+};
+use crate::vanilla_redstone::{VanillaWireStates, VanillaWireSystem};
 
 /// Blocks the engine bootstraps on its own. This is engine plumbing, not
 /// vanilla content — BREAD ships no Mojang assets (see asset-inventory.md).
@@ -136,20 +139,65 @@ impl Engine {
         self.default_state
     }
 
-    /// Serialize the authoritative world + entities (registry/biomes included).
+    /// Serialize the authoritative world, entities and in-flight simulation
+    /// state (scheduler tick, pending block updates, redstone timers).
     pub fn save_world(&self) -> Vec<u8> {
-        encode_world_with_entities(&self.world, &self.registry, &self.biomes, &self.entities)
+        let world =
+            encode_world_with_entities(&self.world, &self.registry, &self.biomes, &self.entities);
+        let redstone = self
+            .vanilla_wire
+            .as_ref()
+            .map(VanillaWireSystem::encode_runtime);
+        let sim = encode_simulation(
+            self.scheduler.tick(),
+            &self.block_updates,
+            self.block_updates_processed,
+            self.redstone_changes,
+            redstone.as_deref(),
+        );
+        wrap(&world, &sim)
     }
 
-    /// Replace the world/registries/entities from a saved snapshot.
+    /// Replace world/registries/entities and resume in-flight simulation state
+    /// from a `BREADSIM1` snapshot. Raw `BREADW01` snapshots are accepted for
+    /// backward compatibility and reset runtime timers/queues.
     pub fn restore_world(&mut self, bytes: &[u8]) -> Result<(), RuntimeError> {
-        let snap = decode_world(bytes).map_err(RuntimeError::World)?;
+        let (world_bytes, sim_bytes) = match unwrap_container(bytes)? {
+            Some(parts) => parts,
+            None => (bytes, &[][..]),
+        };
+        let snap = decode_world(world_bytes).map_err(RuntimeError::World)?;
         self.registry = snap.states;
         self.biomes = snap.biomes;
         self.world = snap.world;
         self.entities = snap.entities;
         self.default_state = self.world.default_state_id();
         self.streamer = None;
+
+        if sim_bytes.is_empty() {
+            self.scheduler.restore_tick(0);
+            self.block_updates = BlockUpdateQueue::new();
+            self.block_updates_processed = 0;
+            self.redstone_changes = 0;
+            self.vanilla_wire = None;
+        } else {
+            let sim = decode_simulation(sim_bytes)?;
+            self.scheduler.restore_tick(sim.tick);
+            self.block_updates = sim.block_updates;
+            self.block_updates_processed = sim.block_updates_processed;
+            self.redstone_changes = sim.redstone_changes;
+            self.vanilla_wire = match sim.redstone {
+                Some(bytes) => {
+                    let states = VanillaWireStates::register(&mut self.registry)?;
+                    let mut system = VanillaWireSystem::new(states);
+                    system.restore_runtime(&bytes).map_err(|e| {
+                        RuntimeError::SimulationState(SimulationStateError::Invalid(e))
+                    })?;
+                    Some(system)
+                }
+                None => None,
+            };
+        }
         Ok(())
     }
 
@@ -238,6 +286,9 @@ impl Engine {
     /// Register canonical vanilla wire/component states and enable wire
     /// synchronization in the headless tick loop.
     pub fn enable_vanilla_wire(&mut self) -> Result<(), RuntimeError> {
+        if self.vanilla_wire.is_some() {
+            return Ok(());
+        }
         let states = crate::vanilla_redstone::VanillaWireStates::register(&mut self.registry)?;
         self.vanilla_wire = Some(VanillaWireSystem::new(states));
         Ok(())
@@ -456,6 +507,187 @@ mod tests {
             restored.world().get_block(BlockPos::new(3, 1, 0)),
             states.lamp_on()
         );
+    }
+
+    fn assert_same_blocks(a: &Engine, b: &Engine, positions: &[BlockPos]) {
+        for pos in positions {
+            assert_eq!(
+                a.world().get_block(*pos),
+                b.world().get_block(*pos),
+                "{pos:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn pending_repeater_timer_survives_save_restore() {
+        let mut a = Engine::initialize(EngineConfig::default()).unwrap();
+        a.enable_vanilla_wire().unwrap();
+        let states = a.vanilla_wire().unwrap().states().clone();
+        let block = states.redstone_block();
+        let repeater = states.repeater_state(bread_simulation::Face::East, 3, false);
+        let wire = states.wire_state(0, 0);
+        let lamp = states.lamp_off();
+        a.set_block(BlockPos::new(0, 1, 0), block).unwrap();
+        a.set_block(BlockPos::new(1, 1, 0), repeater).unwrap();
+        a.set_block(BlockPos::new(2, 1, 0), wire).unwrap();
+        a.set_block(BlockPos::new(3, 1, 0), lamp).unwrap();
+        a.run_headless(1); // P-tick schedules the 4-redstone-tick output
+        let saved = a.save_world();
+        let mut b = Engine::initialize(EngineConfig::default()).unwrap();
+        b.restore_world(&saved).unwrap();
+        b.enable_vanilla_wire().unwrap();
+        a.run_headless(7);
+        b.run_headless(7);
+        assert_same_blocks(
+            &a,
+            &b,
+            &[
+                BlockPos::new(1, 1, 0),
+                BlockPos::new(2, 1, 0),
+                BlockPos::new(3, 1, 0),
+            ],
+        );
+        assert_eq!(
+            a.world().get_block(BlockPos::new(3, 1, 0)),
+            states.lamp_on()
+        );
+    }
+
+    #[test]
+    fn pending_torch_transition_survives_save_restore() {
+        let mut a = Engine::initialize(EngineConfig::default()).unwrap();
+        a.enable_vanilla_wire().unwrap();
+        let states = a.vanilla_wire().unwrap().states().clone();
+        let block = states.redstone_block();
+        let stone = a.registry().find("minecraft:stone").unwrap();
+        let torch = states.torch_state(bread_simulation::Face::Down, true);
+        a.set_block(BlockPos::new(0, 1, 0), block).unwrap();
+        a.set_block(BlockPos::new(0, 2, 0), stone).unwrap();
+        a.set_block(BlockPos::new(0, 3, 0), torch).unwrap();
+        a.run_headless(1); // P-tick schedules off
+        let saved = a.save_world();
+        let mut b = Engine::initialize(EngineConfig::default()).unwrap();
+        b.restore_world(&saved).unwrap();
+        a.run_headless(1);
+        b.run_headless(1);
+        assert_same_blocks(&a, &b, &[BlockPos::new(0, 3, 0)]);
+        assert_eq!(
+            a.world().get_block(BlockPos::new(0, 3, 0)),
+            states.torch_state(bread_simulation::Face::Down, false)
+        );
+    }
+
+    #[test]
+    fn active_observer_pulse_survives_save_restore() {
+        let mut a = Engine::initialize(EngineConfig::default()).unwrap();
+        a.enable_vanilla_wire().unwrap();
+        let states = a.vanilla_wire().unwrap().states().clone();
+        let stone = a.registry().find("minecraft:stone").unwrap();
+        let observer = states.observer_state(bread_simulation::Face::East, false);
+        let wire = states.wire_state(0, 0);
+        let lamp = states.lamp_off();
+        a.set_block(BlockPos::new(0, 1, 0), observer).unwrap();
+        a.set_block(BlockPos::new(-1, 1, 0), wire).unwrap();
+        a.set_block(BlockPos::new(-2, 1, 0), lamp).unwrap();
+        a.run_headless(1); // initialize last-seen front
+        a.set_block(BlockPos::new(1, 1, 0), stone).unwrap();
+        a.run_headless(1); // pulse active
+        let saved = a.save_world();
+        let mut b = Engine::initialize(EngineConfig::default()).unwrap();
+        b.restore_world(&saved).unwrap();
+        a.run_headless(3);
+        b.run_headless(3);
+        assert_same_blocks(
+            &a,
+            &b,
+            &[
+                BlockPos::new(0, 1, 0),
+                BlockPos::new(-1, 1, 0),
+                BlockPos::new(-2, 1, 0),
+            ],
+        );
+        assert_eq!(
+            a.world().get_block(BlockPos::new(-2, 1, 0)),
+            states.lamp_off()
+        );
+    }
+
+    #[test]
+    fn analog_comparator_output_survives_save_restore() {
+        let mut a = Engine::initialize(EngineConfig::default()).unwrap();
+        a.enable_vanilla_wire().unwrap();
+        let states = a.vanilla_wire().unwrap().states().clone();
+        let block = states.redstone_block();
+        let wire = states.wire_state(0, 0);
+        let comparator = states.comparator_state(bread_simulation::Face::East, false, false);
+        let lamp = states.lamp_off();
+        a.set_block(BlockPos::new(0, 1, 0), block).unwrap();
+        for x in 1..=4 {
+            a.set_block(BlockPos::new(x, 1, 0), wire).unwrap();
+        }
+        a.set_block(BlockPos::new(5, 1, 0), comparator).unwrap();
+        a.set_block(BlockPos::new(6, 1, 0), wire).unwrap();
+        a.set_block(BlockPos::new(7, 1, 0), lamp).unwrap();
+        a.run_headless(1);
+        let saved = a.save_world();
+        let mut b = Engine::initialize(EngineConfig::default()).unwrap();
+        b.restore_world(&saved).unwrap();
+        a.run_headless(1);
+        b.run_headless(1);
+        assert_same_blocks(&a, &b, &[BlockPos::new(5, 1, 0), BlockPos::new(6, 1, 0)]);
+        assert_eq!(
+            states.wire_signal(a.world().get_block(BlockPos::new(6, 1, 0))),
+            Some(12),
+            "comparator preserves the analog back strength"
+        );
+        assert_eq!(
+            a.world().get_block(BlockPos::new(7, 1, 0)),
+            states.lamp_on()
+        );
+    }
+
+    #[test]
+    fn pending_piston_action_survives_save_restore() {
+        let mut a = Engine::initialize(EngineConfig::default()).unwrap();
+        a.enable_vanilla_wire().unwrap();
+        let states = a.vanilla_wire().unwrap().states().clone();
+        let stone = a.registry().find("minecraft:stone").unwrap();
+        let piston = states.piston_state(bread_simulation::Face::East, false);
+        let block = states.redstone_block();
+        a.set_block(BlockPos::new(0, 1, 0), piston).unwrap();
+        a.set_block(BlockPos::new(1, 1, 0), stone).unwrap();
+        a.set_block(BlockPos::new(-1, 1, 0), block).unwrap();
+        a.run_headless(1); // pending action
+        let saved = a.save_world();
+        let mut b = Engine::initialize(EngineConfig::default()).unwrap();
+        b.restore_world(&saved).unwrap();
+        a.run_headless(5);
+        b.run_headless(5);
+        assert_same_blocks(&a, &b, &[BlockPos::new(1, 1, 0), BlockPos::new(2, 1, 0)]);
+        assert_eq!(
+            a.world().get_block(BlockPos::new(1, 1, 0)),
+            states.head_state(bread_simulation::Face::East, false)
+        );
+    }
+
+    #[test]
+    fn pending_block_update_queue_survives_save_restore() {
+        let mut a = Engine::initialize(EngineConfig::default()).unwrap();
+        let stone = a.registry().find("minecraft:stone").unwrap();
+        a.set_block(BlockPos::new(4, 1, 4), stone).unwrap();
+        assert_eq!(a.pending_block_updates(), 7);
+        let saved = a.save_world();
+        let mut b = Engine::initialize(EngineConfig::default()).unwrap();
+        b.restore_world(&saved).unwrap();
+        assert_eq!(b.pending_block_updates(), 7);
+        let sa = a.run_headless(1);
+        let sb = b.run_headless(1);
+        assert_eq!(sa.block_updates_processed, 7);
+        assert_eq!(sb.block_updates_processed, 7);
+        assert_eq!(sa.ticks_run, sb.ticks_run);
+        assert_eq!(a.pending_block_updates(), 0);
+        assert_eq!(b.pending_block_updates(), 0);
     }
 
     #[test]

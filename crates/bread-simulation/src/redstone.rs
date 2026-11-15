@@ -369,6 +369,16 @@ struct Transition {
     output: u8,
 }
 
+/// Serializable repeater runtime state, including pending transitions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RepeaterSnapshot {
+    pub delay_game_ticks: u64,
+    pub output: u8,
+    pub last_sampled: u8,
+    /// Pending `(due_tick, output)` transitions in order.
+    pub queue: Vec<(u64, u8)>,
+}
+
 /// Scheduled redstone repeater state machine.
 ///
 /// Evidence: Microsoft Learn, "Guide to Redstone" (2024-03-28):
@@ -470,6 +480,36 @@ impl Repeater {
     pub fn pending_transitions(&self) -> usize {
         self.queue.len()
     }
+
+    pub fn snapshot(&self) -> RepeaterSnapshot {
+        RepeaterSnapshot {
+            delay_game_ticks: self.delay_game_ticks,
+            output: self.output,
+            last_sampled: self.last_sampled,
+            queue: self.queue.iter().map(|t| (t.due, t.output)).collect(),
+        }
+    }
+
+    pub fn from_snapshot(snapshot: RepeaterSnapshot) -> Option<Self> {
+        if !(2..=8).contains(&snapshot.delay_game_ticks)
+            || snapshot.delay_game_ticks % 2 != 0
+            || snapshot.output > 15
+            || snapshot.last_sampled > 15
+            || snapshot.queue.iter().any(|(_, output)| *output > 15)
+        {
+            return None;
+        }
+        Some(Self {
+            delay_game_ticks: snapshot.delay_game_ticks,
+            output: snapshot.output,
+            last_sampled: snapshot.last_sampled,
+            queue: snapshot
+                .queue
+                .into_iter()
+                .map(|(due, output)| Transition { due, output })
+                .collect(),
+        })
+    }
 }
 
 /// Piston extension/retraction scheduler.
@@ -487,6 +527,13 @@ pub struct Piston {
 }
 
 pub const PISTON_ACTION_GAME_TICKS: u64 = 4;
+
+/// Serializable piston timer state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PistonSnapshot {
+    pub extended: bool,
+    pub pending: Option<(u64, bool)>,
+}
 
 impl Piston {
     pub fn new() -> Self {
@@ -509,6 +556,20 @@ impl Piston {
 
     pub fn pending(&self) -> bool {
         self.pending.is_some()
+    }
+
+    pub fn snapshot(&self) -> PistonSnapshot {
+        PistonSnapshot {
+            extended: self.extended,
+            pending: self.pending,
+        }
+    }
+
+    pub fn from_snapshot(snapshot: PistonSnapshot) -> Self {
+        Self {
+            extended: snapshot.extended,
+            pending: snapshot.pending,
+        }
     }
 
     /// Advance one game tick. Returns the new extended state on the tick the
@@ -551,6 +612,14 @@ pub struct Observer {
     pulse_until: Option<u64>,
 }
 
+/// Serializable observer pulse/edge state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ObserverSnapshot {
+    pub last_seen: u16,
+    pub powered: bool,
+    pub pulse_until: Option<u64>,
+}
+
 impl Observer {
     pub fn new(initial_front_state: u16) -> Self {
         Self {
@@ -574,6 +643,22 @@ impl Observer {
 
     pub fn has_pulse(&self) -> bool {
         self.pulse_until.is_some()
+    }
+
+    pub fn snapshot(&self) -> ObserverSnapshot {
+        ObserverSnapshot {
+            last_seen: self.last_seen,
+            powered: self.powered,
+            pulse_until: self.pulse_until,
+        }
+    }
+
+    pub fn from_snapshot(snapshot: ObserverSnapshot) -> Self {
+        Self {
+            last_seen: snapshot.last_seen,
+            powered: snapshot.powered,
+            pulse_until: snapshot.pulse_until,
+        }
     }
 
     /// Advance one game tick. Returns the new powered state when it changes.
@@ -604,6 +689,16 @@ pub struct RedstoneTorch {
     pending: Option<(u64, bool)>,
     off_events: std::collections::VecDeque<u64>,
     burned_out: bool,
+}
+
+/// Serializable torch timer/burnout state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RedstoneTorchSnapshot {
+    pub lit: bool,
+    pub last_support: bool,
+    pub pending: Option<(u64, bool)>,
+    pub off_events: Vec<u64>,
+    pub burned_out: bool,
 }
 
 impl Default for RedstoneTorch {
@@ -648,6 +743,26 @@ impl RedstoneTorch {
 
     pub fn off_event_count(&self) -> usize {
         self.off_events.len()
+    }
+
+    pub fn snapshot(&self) -> RedstoneTorchSnapshot {
+        RedstoneTorchSnapshot {
+            lit: self.lit,
+            last_support: self.last_support,
+            pending: self.pending,
+            off_events: self.off_events.iter().copied().collect(),
+            burned_out: self.burned_out,
+        }
+    }
+
+    pub fn from_snapshot(snapshot: RedstoneTorchSnapshot) -> Self {
+        Self {
+            lit: snapshot.lit,
+            last_support: snapshot.last_support,
+            pending: snapshot.pending,
+            off_events: snapshot.off_events.into_iter().collect(),
+            burned_out: snapshot.burned_out,
+        }
     }
 
     /// Advance one game tick with the support block's powered state.
@@ -904,6 +1019,29 @@ mod tests {
         assert_eq!(r.tick_with_lock(8, 15, true), None);
         assert_eq!(r.output(), 0);
         assert_eq!(r.pending_transitions(), 0);
+    }
+
+    #[test]
+    fn all_component_snapshots_roundtrip_pending_state() {
+        let mut repeater = Repeater::new(4).unwrap();
+        repeater.tick(1, 15);
+        let repeater2 = Repeater::from_snapshot(repeater.snapshot()).unwrap();
+        assert_eq!(repeater, repeater2);
+
+        let mut torch = RedstoneTorch::new();
+        torch.tick(1, true);
+        let torch2 = RedstoneTorch::from_snapshot(torch.snapshot());
+        assert_eq!(torch, torch2);
+
+        let mut observer = Observer::new(0);
+        observer.tick(1, 1);
+        let observer2 = Observer::from_snapshot(observer.snapshot());
+        assert_eq!(observer, observer2);
+
+        let mut piston = Piston::new();
+        piston.tick(1, true);
+        let piston2 = Piston::from_snapshot(piston.snapshot());
+        assert_eq!(piston, piston2);
     }
 
     #[test]
