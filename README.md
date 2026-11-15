@@ -94,6 +94,11 @@ fidelity against the Bedrock reference; not a voxel demo.
   deterministic generic producer/conductor/insulator/wire/consumer power graph, and an
   evidence-tagged behavioral corpus runner. No vanilla component behavior/timings are claimed
   or implemented yet. 306 tests; 29 goldens unchanged.
+- **Phase 7c — stacks, held breaking, player persistence:** done increment — 64-item hotbar
+  stacks with bitmap count digits, held-break progress from block hardness, direct hotbar drops,
+  and `BREADP01` player/selected-slot persistence in app-private storage. 366 tests; 30 goldens
+  unchanged; reproducible APKs; on-device slot 5 persisted across relaunch. Real item icons,
+  entities, tools, crafting and hand rendering remain open.
 - **Phase 8k — wire step-up/down:** done increment — explicit graph links for dust climbing
   solids/stepping down over air, canonical `none`/`side`/`up` connection states, and step-up
   world corpus. 359 tests; 22 corpus cases; 30 goldens unchanged; reproducible APKs. Exact

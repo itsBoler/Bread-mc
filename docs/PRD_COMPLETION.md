@@ -2,7 +2,7 @@
 
 **Created:** 2026-11-14
 **Source of truth:** `docs/PRD.md` (664 lines) and `docs/MASTER_ENGINEERING_DIRECTIVE`
-**Latest accepted baseline:** `461a3b25` (Phase 8k wire step-up/down)
+**Latest accepted baseline:** `3d88c851` (Phase 7c inventory/mining/persistence)
 **Status legend:** DONE = implemented + validated · PARTIAL = subset implemented ·
 MISSING = absent · BLOCKED = external dependency · UNVERIFIED = implemented but lacks
 required reference/hardware validation.
@@ -23,7 +23,7 @@ measurements, limitations, and requirements satisfied.
 | 4 World rendering | DONE | chunk meshing/culling, fixture + samples, goldens |
 | 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures + five specialized families done; remaining specialized families and water/transparency open |
 | 6 World & simulation foundations | PARTIAL | block states/collision, player-centered streaming + GPU eviction, BREADW01 v2 world+entity persistence, entity integration/event queue; entity behavior and budgeted/background streaming missing |
-| 7 Gameplay integration | PARTIAL | first playable loop: controller/physics/touch, raycast break/place, nine-slot hotbar, crosshair/HUD; no break timing/drops, item icons, slot persistence or crafting |
+| 7 Gameplay integration | PARTIAL | controller/physics/touch, raycast break/place, stacks/counts, held-break+drops, slot/player persistence, HUD; no crafting, real item icons, tools or hand rendering |
 | 8 Redstone engine | PARTIAL | canonical components, locking/burnout/push/sticky, wire step-up/down, deterministic order/replay; Bedrock order unproven |
 
 ---
@@ -39,7 +39,7 @@ measurements, limitations, and requirements satisfied.
 | 3 | Resource pack loading | PARTIAL | JSONC, atlas, blocks.json textures, texture sets, biomes, lighting/fog/atmos parsers | generic block models/geometry, animation metadata, dependency resolution/caching |
 | 4 | World/chunk management | PARTIAL | sparse world/chunks, revision, deterministic streaming/cold parking, persistence | budgeted/background generation, hardware memory validation |
 | 5 | Player movement/physics | PARTIAL | fixed-tick AABB controller, gravity/jump, collision table from state geometry, touch look/move/jump, first-person camera | Bedrock constants/parity, auto-step/sprint/swim/fly, hardware validation |
-| 6 | Block interaction/inventory | PARTIAL | deterministic raycast, instant break, selected-slot placement, nine-slot hotbar/selection, HUD | break timing/drops, item icons/counts, slot persistence, crafting, placement orientation |
+| 6 | Block interaction/inventory | PARTIAL | raycast break/place, stacks/counts, held-break with hardness timing, drops, slot/player persistence, HUD | real item icons, crafting, tools, placement orientation, item entities |
 | 7 | Entity simulation | PARTIAL | deterministic store, persistence and fixed-tick kinematic integration | Bedrock behaviors/AI/collision/rendering/spawn rules |
 | 8 | Lighting/environmental rendering | PARTIAL | PBR, AO, sky, fog, goldens | water/translucency blocked; shadows/advanced lighting unspecified |
 | 9 | Accurate Bedrock redstone | PARTIAL | all listed components, locking, burnout, replay/order, corpora | Bedrock order parity, timer persistence, slime/honey, live-client validation |
@@ -155,10 +155,10 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | ARM64 support | PARTIAL | builds, never run | hardware blocked |
 | Native lifecycle | DONE | android-activity events | none |
-| Touch input | DONE (basic) | motion events → joystick/look/jump + break/place/hotbar, multi-touch roles | UI scaling/options, key/gamepad bindings |
+| Touch input | DONE (basic) | motion events → joystick/look/jump + held break/place/hotbar, content-rect zones, multi-touch roles | UI scaling/options, key/gamepad bindings |
 | GPU integration | DONE | wgpu Vulkan | none |
 | Asset access | DONE | AssetManager fixtures | none |
-| Storage management | MISSING | — | Phase 6 persistence |
+| Storage management | DONE (player) | app-private `BREADP01` player/hotbar save/restore on pause/destroy | general settings/world save UI |
 | Efficient memory | UNVERIFIED | no hardware measurements | ARM64 |
 | Background/foreground | PARTIAL | pause/resume logs, renderer lifecycle | suspend/resume policy |
 | Crash diagnostics | DONE | panics, FATAL markers, harness | none |
@@ -186,7 +186,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
 | Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
-| Regression tests | PARTIAL | 359 tests, 30 goldens + 22 redstone corpus cases | live-client behavioral corpus |
+| Regression tests | PARTIAL | 366 tests, 30 goldens + 22 redstone corpus cases | live-client behavioral corpus |
 
 ---
 
@@ -218,8 +218,9 @@ Block update/neighbor/event system (6c) — PARTIAL
 
 Player controller/touch/collision (7a) — DONE increment
   ├─ first-person camera — DONE increment
-  └─ block interaction/inventory/HUD (7b) — DONE increment
-      └─ break timing/drops, icons, slot persistence, crafting remain open
+  ├─ block interaction/inventory/HUD (7b) — DONE increment
+  └─ stacks/held-break/drops + player persistence (7c) — DONE increment
+      └─ item icons/entities, tools, crafting, hand rendering remain open
 
 Redstone engine (8) — PARTIAL (8a–8k)
   ├─ dust/torch/repeater/comparator/observer/piston/locking/burnout/step-up — headless
@@ -302,8 +303,12 @@ spawn/save/restore/integrate. Bedrock entity behavior/AI remains open.
   selected slot.
 - DoD: playable fixture walkthrough, interaction tests, AVD screenshots.
 - Status: DONE increment (`2dc62ddf`) for raycast break/place, nine-slot hotbar,
-  HUD overlay and touch actions; break timing/drops, item icons/counts, selected
-  slot persistence and crafting remain open. First playable loop is available.
+  HUD overlay and touch actions; first playable loop available.
+- **7c — Stacks, held breaking/drops, persistence:** DONE increment
+  (`3d88c851`). Stack counts, held-break hardness timing, direct hotbar drops,
+  `BREADP01` player/hotbar persistence, content-rect touch mapping and count
+  digits. Real item icons, item entities, tools, crafting and hand rendering
+  remain open.
 
 ### Phase 8 — Redstone engine
 
@@ -399,3 +404,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `b150c2ec` | Phase 8i | piston/head states, 4-tick inferred action, 12-block push, sticky pull; 354 tests; APKs db72f742/2028c929; AVD 4/4 | PRD §8.1 |
 | `a2f96980` | Phase 8j | deterministic phase order, combined replay + redstone snapshot persistence; 356 tests/21 corpus cases | PRD §8.1/§8 |
 | `461a3b25` | Phase 8k | wire step-up/down links + canonical up states; 359 tests/22 corpus cases; APKs 80863ea2/d80596b6; AVD 4/4 | PRD §8.1 |
+| `3d88c851` | Phase 7c | stacks/counts, held-break+drops, BREADP01 persistence, content-rect touch; 366 tests; APKs 6c124858/4a703a4b; AVD 4/4 | PRD §7 |

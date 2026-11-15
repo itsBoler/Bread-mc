@@ -446,6 +446,17 @@ emulator -list-avds → bread_test
 - Exact Bedrock vertical edge rules remain inferred. **ARM64 hardware: NOT
   VERIFIED.**
 
+## 10y. Phase 7c — stacks/breaking/persistence (2026-11-15)
+
+- **366/366** workspace tests; **10/10** samples-gated; **30/30** goldens
+  unchanged; Clippy/fmt clean.
+- Stack/mining/BREADP01 round-trip tests.
+- AVD harness 4/4; on-device hotbar tap selected slot 5, pause saved byte 5,
+  force-stop/relaunch restored it; HUD counts visible.
+- Clean-room APKs: arm64 `6c124858…`, x86_64 `4a703a4b…`; 44-file audit.
+- Placeholder icons, no entity drops/tools/crafting/hand rendering. **ARM64
+  hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

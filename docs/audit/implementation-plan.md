@@ -459,6 +459,17 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - 359 tests; 10/10 samples; 30/30 goldens; reproducible APKs; AVD 4/4.
 - Exact Bedrock vertical edge rules remain inferred.
 
+## 8y. Phase 7c — stacks, held breaking, persistence (DONE increment, 2026-11-15)
+
+**STATUS: DONE increment** (ADR-0030).
+- 64-item stacks, fill/consume/leftover, placement consumption.
+- Held-break progress from per-state hardness, direct hotbar drops.
+- `BREADP01` player/hotbar persistence; Android save/restore; content-rect
+  touch mapping; bitmap stack counts.
+- 366 tests; 10/10 samples; 30/30 goldens; reproducible APKs; AVD 4/4 and
+  on-device selected-slot persistence.
+- Placeholder item icons, no entity drops/tools/crafting/hand rendering.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.
