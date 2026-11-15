@@ -1553,6 +1553,45 @@ mod tests {
         assert_eq!(world.get_block(pos(2, 2, 0)), sys.states().lamp_on());
     }
 
+    fn combined_world(sys: &VanillaWireSystem) -> World {
+        let s = sys.states();
+        let mut world = World::new(s.air());
+        world.set_block(pos(0, 1, 0), s.redstone_block()).unwrap();
+        world
+            .set_block(pos(1, 1, 0), s.repeater_state(Face::East, 0, false))
+            .unwrap();
+        world.set_block(pos(2, 1, 0), s.wire_state(0, 0)).unwrap();
+        world
+            .set_block(pos(3, 1, 0), s.comparator_state(Face::East, false, false))
+            .unwrap();
+        world.set_block(pos(4, 1, 0), s.wire_state(0, 0)).unwrap();
+        world.set_block(pos(5, 1, 0), s.lamp_off()).unwrap();
+        world
+    }
+
+    #[test]
+    fn combined_circuit_replay_is_deterministic() {
+        let (_, mut a) = setup();
+        let (_, mut b) = setup();
+        let mut wa = combined_world(&a);
+        let mut wb = combined_world(&b);
+        for tick in 1..=12 {
+            if tick == 6 {
+                wa.set_block(pos(0, 1, 0), a.states().air()).unwrap();
+                wb.set_block(pos(0, 1, 0), b.states().air()).unwrap();
+            }
+            assert_eq!(a.step(&mut wa), b.step(&mut wb), "tick {tick}");
+            assert_eq!(wa.chunk_positions(), wb.chunk_positions());
+        }
+        for x in 0..=5 {
+            assert_eq!(
+                wa.get_block(pos(x, 1, 0)),
+                wb.get_block(pos(x, 1, 0)),
+                "block {x}"
+            );
+        }
+    }
+
     #[test]
     fn component_stepping_is_deterministic_for_identical_worlds() {
         let (_, mut a) = setup();

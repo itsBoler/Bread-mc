@@ -422,6 +422,43 @@ mod tests {
     }
 
     #[test]
+    fn vanilla_redstone_states_survive_engine_snapshot_restore() {
+        let mut e = Engine::initialize(EngineConfig::default()).unwrap();
+        e.enable_vanilla_wire().unwrap();
+        let states = e.vanilla_wire().unwrap().states();
+        let block = states.redstone_block();
+        let repeater = states.repeater_state(bread_simulation::Face::East, 0, false);
+        let wire = states.wire_state(0, 0);
+        let lamp_off = states.lamp_off();
+        let lamp_on = states.lamp_on();
+        e.set_block(BlockPos::new(0, 1, 0), block).unwrap();
+        e.set_block(BlockPos::new(1, 1, 0), repeater).unwrap();
+        e.set_block(BlockPos::new(2, 1, 0), wire).unwrap();
+        e.set_block(BlockPos::new(3, 1, 0), lamp_off).unwrap();
+        e.run_headless(2);
+        assert_eq!(e.world().get_block(BlockPos::new(3, 1, 0)), lamp_on);
+        let saved = e.save_world();
+
+        let mut restored = Engine::initialize(EngineConfig::default()).unwrap();
+        restored.restore_world(&saved).unwrap();
+        restored.enable_vanilla_wire().unwrap();
+        restored.run_headless(1);
+        let states = restored.vanilla_wire().unwrap().states();
+        assert_eq!(
+            restored.world().get_block(BlockPos::new(1, 1, 0)),
+            states.repeater_state(bread_simulation::Face::East, 0, true)
+        );
+        assert_eq!(
+            states.wire_signal(restored.world().get_block(BlockPos::new(2, 1, 0))),
+            Some(15)
+        );
+        assert_eq!(
+            restored.world().get_block(BlockPos::new(3, 1, 0)),
+            states.lamp_on()
+        );
+    }
+
+    #[test]
     fn entities_survive_engine_save_restore_and_tick() {
         let mut a = Engine::initialize(EngineConfig::default()).unwrap();
         let pig = a.spawn_entity("minecraft:pig", [1.0, 64.0, -2.0]);
