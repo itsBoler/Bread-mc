@@ -146,10 +146,29 @@ pub fn is_replaceable(world: &World, pos: BlockPos, air: StateId) -> bool {
     world.get_block(pos) == air
 }
 
-/// Nine-slot hotbar with one selected slot.
+/// Maximum stack size.
+pub const MAX_STACK: u8 = 64;
+
+/// One hotbar item stack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ItemStack {
+    pub state: StateId,
+    pub count: u8,
+}
+
+impl ItemStack {
+    pub fn new(state: StateId, count: u8) -> Option<Self> {
+        (count > 0).then_some(Self {
+            state,
+            count: count.min(MAX_STACK),
+        })
+    }
+}
+
+/// Nine-slot hotbar with item stacks and one selected slot.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Inventory {
-    slots: [Option<StateId>; HOTBAR_SLOTS],
+    slots: [Option<ItemStack>; HOTBAR_SLOTS],
     selected: usize,
 }
 
@@ -163,8 +182,19 @@ impl Default for Inventory {
 }
 
 impl Inventory {
+    /// Compatibility constructor: one item per non-empty slot.
     pub fn with_slots(slots: [Option<StateId>; HOTBAR_SLOTS]) -> Self {
-        Self { slots, selected: 0 }
+        Self {
+            slots: slots.map(|s| s.and_then(|state| ItemStack::new(state, 1))),
+            selected: 0,
+        }
+    }
+
+    pub fn with_stacks(slots: [Option<(StateId, u8)>; HOTBAR_SLOTS]) -> Self {
+        Self {
+            slots: slots.map(|s| s.and_then(|(state, count)| ItemStack::new(state, count))),
+            selected: 0,
+        }
     }
 
     pub fn selected_index(&self) -> usize {
@@ -172,11 +202,71 @@ impl Inventory {
     }
 
     pub fn selected_item(&self) -> Option<StateId> {
+        self.slots[self.selected].map(|s| s.state)
+    }
+
+    pub fn selected_stack(&self) -> Option<ItemStack> {
         self.slots[self.selected]
     }
 
     pub fn slot(&self, index: usize) -> Option<StateId> {
-        self.slots.get(index).copied().flatten()
+        self.slots.get(index).and_then(|s| s.map(|s| s.state))
+    }
+
+    pub fn slot_stack(&self, index: usize) -> Option<ItemStack> {
+        self.slots.get(index).and_then(|s| *s)
+    }
+
+    pub fn set_stack(&mut self, index: usize, stack: Option<ItemStack>) -> bool {
+        if index >= HOTBAR_SLOTS {
+            return false;
+        }
+        self.slots[index] = stack;
+        true
+    }
+
+    /// Insert items, filling matching stacks first and then empty slots in
+    /// index order. Returns the leftover count when the hotbar is full.
+    pub fn add_item(&mut self, state: StateId, mut count: u8) -> u8 {
+        for slot in &mut self.slots {
+            if count == 0 {
+                break;
+            }
+            if let Some(stack) = slot {
+                if stack.state == state && stack.count < MAX_STACK {
+                    let room = MAX_STACK - stack.count;
+                    let take = room.min(count);
+                    stack.count += take;
+                    count -= take;
+                }
+            }
+        }
+        for slot in &mut self.slots {
+            if count == 0 {
+                break;
+            }
+            if slot.is_none() {
+                let take = count.min(MAX_STACK);
+                *slot = ItemStack::new(state, take);
+                count -= take;
+            }
+        }
+        count
+    }
+
+    /// Consume `count` items from the selected stack.
+    pub fn consume_selected(&mut self, count: u8) -> bool {
+        let Some(stack) = self.slots[self.selected].as_mut() else {
+            return false;
+        };
+        if stack.count < count {
+            return false;
+        }
+        stack.count -= count;
+        if stack.count == 0 {
+            self.slots[self.selected] = None;
+        }
+        true
     }
 
     pub fn select(&mut self, index: usize) -> bool {
@@ -197,6 +287,56 @@ impl Inventory {
             }
         }
         self.selected
+    }
+}
+
+/// Held-break progress for the targeted block.
+#[derive(Clone, Debug, Default)]
+pub struct MiningProgress {
+    target: Option<BlockPos>,
+    elapsed: f64,
+}
+
+impl MiningProgress {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn target(&self) -> Option<BlockPos> {
+        self.target
+    }
+
+    /// BREAD-defined break time: `max(0.05s, hardness × 0.25s)`. Bedrock
+    /// hardness timing is not published; this is not a parity claim.
+    pub fn break_seconds(hardness: f32) -> f64 {
+        (hardness.max(0.0) as f64 * 0.25).max(0.05)
+    }
+
+    /// Advance progress. Returns true exactly once when the target completes.
+    pub fn update(&mut self, target: Option<BlockPos>, hardness: f32, held: bool, dt: f64) -> bool {
+        if !held || target.is_none() {
+            self.target = None;
+            self.elapsed = 0.0;
+            return false;
+        }
+        let target = target.expect("target checked");
+        if self.target != Some(target) {
+            self.target = Some(target);
+            self.elapsed = 0.0;
+        }
+        if hardness <= 0.0 {
+            self.target = None;
+            self.elapsed = 0.0;
+            return true;
+        }
+        self.elapsed += dt.max(0.0);
+        if self.elapsed >= Self::break_seconds(hardness) {
+            self.target = None;
+            self.elapsed = 0.0;
+            true
+        } else {
+            false
+        }
     }
 }
 
@@ -295,5 +435,81 @@ mod tests {
         assert!(!inv.select(HOTBAR_SLOTS));
         assert_eq!(inv.selected_index(), 0);
         assert_eq!(inv.slot(1), None);
+    }
+
+    #[test]
+    fn stacks_fill_existing_then_empty_slots_and_keep_leftover() {
+        let mut inv = Inventory::with_stacks([
+            Some((STONE, 60)),
+            None,
+            Some((StateId(2), 1)),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        ]);
+        assert_eq!(inv.add_item(STONE, 10), 0);
+        assert_eq!(
+            inv.slot_stack(0),
+            Some(ItemStack {
+                state: STONE,
+                count: 64
+            })
+        );
+        assert_eq!(
+            inv.slot_stack(1),
+            Some(ItemStack {
+                state: STONE,
+                count: 6
+            })
+        );
+        assert_eq!(inv.add_item(STONE, 255), 0);
+        assert_eq!(inv.slot_stack(1).unwrap().count, 64);
+        assert_eq!(inv.slot_stack(6).unwrap().count, 5);
+        assert!(inv.slot_stack(7).is_none());
+    }
+
+    #[test]
+    fn selected_stack_consumes_and_clears_at_zero() {
+        let mut inv = Inventory::with_stacks([
+            Some((STONE, 2)),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        ]);
+        assert_eq!(inv.selected_stack().unwrap().count, 2);
+        assert!(inv.consume_selected(1));
+        assert_eq!(inv.selected_item(), Some(STONE));
+        assert!(inv.consume_selected(1));
+        assert_eq!(inv.selected_item(), None);
+        assert!(!inv.consume_selected(1));
+    }
+
+    #[test]
+    fn mining_progress_resets_on_target_change_and_completes_once() {
+        let mut mining = MiningProgress::new();
+        let a = BlockPos::new(1, 2, 3);
+        let b = BlockPos::new(2, 2, 3);
+        assert!(!mining.update(Some(a), 1.0, true, 0.1));
+        assert!(!mining.update(Some(b), 1.0, true, 0.1));
+        assert_eq!(mining.target(), Some(b));
+        assert!(!mining.update(Some(b), 1.0, false, 0.1));
+        assert_eq!(mining.target(), None);
+        assert!(mining.update(Some(a), 0.0, true, 0.0));
+        assert_eq!(mining.target(), None);
+        assert!(!mining.update(Some(a), 0.0, false, 0.0));
+    }
+
+    #[test]
+    fn mining_time_is_bread_defined_and_positive() {
+        assert!(MiningProgress::break_seconds(0.0) >= 0.05);
+        assert!(MiningProgress::break_seconds(4.0) > MiningProgress::break_seconds(1.0));
     }
 }

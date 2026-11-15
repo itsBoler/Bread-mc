@@ -25,8 +25,8 @@ use glam::{Mat4, Vec3};
 
 use crate::error::RuntimeError;
 use crate::interaction::{
-    BlockHit, DEFAULT_REACH, HOTBAR_SLOTS, Inventory, is_replaceable, player_intersects_block,
-    raycast,
+    BlockHit, DEFAULT_REACH, HOTBAR_SLOTS, Inventory, MiningProgress, is_replaceable,
+    player_intersects_block, raycast,
 };
 use crate::player::{PlayerConfig, PlayerController, PlayerInput, build_collision_table};
 use crate::redstone::RedstoneSystem;
@@ -88,6 +88,9 @@ pub struct Game {
     player: PlayerController,
     /// Hotbar contents/selection (gameplay state, never renderer state).
     inventory: Inventory,
+    /// Held-break progress and per-state hardness.
+    mining: MiningProgress,
+    break_hardness: Vec<f32>,
     /// Generic redstone bindings for fixture components.
     redstone: RedstoneSystem,
     /// Player-centered chunk streaming.
@@ -130,6 +133,15 @@ impl Game {
         // Collision lookup is resolved once from the same canonical state
         // table the renderer uses, so physics cannot drift from block data.
         let colliders = build_collision_table(&registry, &table);
+        let break_hardness: Vec<f32> = (0..registry.len())
+            .map(|i| {
+                registry
+                    .state(StateId(i as u16))
+                    .and_then(|state| table.get_for_state(&state.name))
+                    .map(|def| def.hardness)
+                    .unwrap_or(1.0)
+            })
+            .collect();
         let mut redstone = RedstoneSystem::new();
         redstone.bind(&registry, "bread:redstone_wire", RedstoneRole::Wire);
         redstone.bind(
@@ -155,16 +167,16 @@ impl Game {
             1,
         );
 
-        let inventory = Inventory::with_slots([
-            Some(fixture_state(&registry, "bread:stone")),
-            Some(fixture_state(&registry, "bread:dirt")),
-            Some(fixture_state(&registry, "bread:grass")),
-            Some(fixture_state(&registry, "bread:slab_bottom")),
-            Some(fixture_state(&registry, "bread:stairs_north")),
-            Some(fixture_state(&registry, "bread:fence")),
-            Some(fixture_state(&registry, "bread:redstone_wire")),
-            Some(fixture_state(&registry, "bread:redstone_torch")),
-            Some(fixture_state(&registry, "bread:redstone_lamp_off")),
+        let inventory = Inventory::with_stacks([
+            Some((fixture_state(&registry, "bread:stone"), 64)),
+            Some((fixture_state(&registry, "bread:dirt"), 64)),
+            Some((fixture_state(&registry, "bread:grass"), 64)),
+            Some((fixture_state(&registry, "bread:slab_bottom"), 64)),
+            Some((fixture_state(&registry, "bread:stairs_north"), 64)),
+            Some((fixture_state(&registry, "bread:fence"), 64)),
+            Some((fixture_state(&registry, "bread:redstone_wire"), 64)),
+            Some((fixture_state(&registry, "bread:redstone_torch"), 64)),
+            Some((fixture_state(&registry, "bread:redstone_lamp_off"), 64)),
         ]);
 
         // Biome identity lives in the world; colours come from the resource
@@ -267,6 +279,8 @@ impl Game {
                 colliders,
             ),
             inventory,
+            mining: MiningProgress::new(),
+            break_hardness,
             redstone,
             streamer: ChunkStreamer::new(
                 StreamConfig::new(STREAM_RADIUS, STREAM_KEEP_RADIUS),
@@ -347,6 +361,23 @@ impl Game {
         &self.inventory
     }
 
+    /// Encode the authoritative player pose + hotbar (`BREADP01`).
+    pub fn player_state_bytes(&self) -> Result<Vec<u8>, RuntimeError> {
+        crate::player_state::encode_player_state(
+            &self.registry,
+            self.player.player(),
+            &self.inventory,
+        )
+    }
+
+    /// Restore player pose + hotbar from `BREADP01` bytes.
+    pub fn restore_player_state(&mut self, bytes: &[u8]) -> Result<(), RuntimeError> {
+        let saved = crate::player_state::decode_player_state(bytes, &self.registry)?;
+        *self.player.player_mut() = saved.player;
+        self.inventory = saved.inventory;
+        Ok(())
+    }
+
     /// Currently targeted block within reach, if any.
     pub fn target(&self) -> Option<BlockHit> {
         let player = self.player.player();
@@ -360,18 +391,47 @@ impl Game {
         )
     }
 
-    /// Break the targeted block. Instant in this slice; hardness timing is
-    /// not implemented. Returns the changed position.
-    pub fn break_target(&mut self) -> Option<BlockPos> {
-        let hit = self.target()?;
-        let air = self.world.default_state_id();
-        if self.world.get_block(hit.block) == air {
+    fn hardness_at(&self, state: StateId) -> f32 {
+        self.break_hardness
+            .get(state.0 as usize)
+            .copied()
+            .unwrap_or(1.0)
+    }
+
+    /// Advance held-break progress at the current target. Completes at most
+    /// once and drops the broken block into the hotbar.
+    pub fn update_mining(&mut self, held: bool, dt: f64) -> Option<BlockPos> {
+        let target = self.target().map(|hit| hit.block);
+        let hardness = target
+            .map(|pos| self.hardness_at(self.world.get_block(pos)))
+            .unwrap_or(1.0);
+        if !self.mining.update(target, hardness, held, dt) {
             return None;
         }
-        if self.world.set_block(hit.block, air).ok()?.is_some() {
-            self.mesher.notify_changed(hit.block);
+        self.break_block_with_drop(target?)
+    }
+
+    /// Break the targeted block immediately (tooling/tests), dropping it into
+    /// the hotbar.
+    pub fn break_target(&mut self) -> Option<BlockPos> {
+        let hit = self.target()?;
+        self.break_block_with_drop(hit.block)
+    }
+
+    fn break_block_with_drop(&mut self, pos: BlockPos) -> Option<BlockPos> {
+        let air = self.world.default_state_id();
+        let state = self.world.get_block(pos);
+        if state == air {
+            return None;
+        }
+        if self.world.set_block(pos, air).ok()?.is_some() {
+            self.mesher.notify_changed(pos);
             self.sync_redstone();
-            Some(hit.block)
+            let leftover = self.inventory.add_item(state, 1);
+            if leftover > 0 {
+                tracing::warn!(?pos, "hotbar full; broken block drop lost");
+            }
+            Some(pos)
         } else {
             None
         }
@@ -401,6 +461,9 @@ impl Game {
         if self.world.set_block(hit.adjacent, item).ok()?.is_some() {
             self.mesher.notify_changed(hit.adjacent);
             self.sync_redstone();
+            if !self.inventory.consume_selected(1) {
+                tracing::warn!("placed block but selected stack was already empty");
+            }
             Some(hit.adjacent)
         } else {
             tracing::info!(?hit, "place skipped: write had no effect");
@@ -449,13 +512,16 @@ impl Game {
                 );
             }
             ui.rect([x0, y0], [x1, y1], [0.05, 0.05, 0.06, 0.75]);
-            if let Some(state) = self.inventory.slot(index) {
-                let c = slot_color(state);
+            if let Some(stack) = self.inventory.slot_stack(index) {
+                let c = slot_color(stack.state);
                 ui.rect(
                     [x0 + 0.008, y0 + 0.008],
                     [x1 - 0.008, y1 - 0.008],
                     [c[0], c[1], c[2], 0.95],
                 );
+                if stack.count > 1 {
+                    draw_stack_count(&mut ui, x1 - 0.004, y1 - 0.004, stack.count);
+                }
             }
         }
 
@@ -513,6 +579,53 @@ impl Game {
             self.sync_redstone();
         }
         Ok(changed)
+    }
+}
+
+/// 3×5 bitmap digits for stack counts (no font dependency).
+const DIGITS: [[u8; 5]; 10] = [
+    [0b111, 0b101, 0b101, 0b101, 0b111],
+    [0b010, 0b110, 0b010, 0b010, 0b111],
+    [0b111, 0b001, 0b111, 0b100, 0b111],
+    [0b111, 0b001, 0b111, 0b001, 0b111],
+    [0b101, 0b101, 0b111, 0b001, 0b001],
+    [0b111, 0b100, 0b111, 0b001, 0b111],
+    [0b111, 0b100, 0b111, 0b101, 0b111],
+    [0b111, 0b001, 0b001, 0b001, 0b001],
+    [0b111, 0b101, 0b111, 0b101, 0b111],
+    [0b111, 0b101, 0b111, 0b001, 0b111],
+];
+
+fn draw_stack_count(ui: &mut UiOverlay, right: f32, bottom: f32, count: u8) {
+    let digits: Vec<u8> = count
+        .to_string()
+        .bytes()
+        .map(|b| b.saturating_sub(b'0'))
+        .collect();
+    let pw = 0.0026;
+    let ph = 0.0032;
+    let gap = 0.0012;
+    let total_w = digits.len() as f32 * (pw * 3.0 + gap) - gap;
+    let x0 = right - total_w;
+    let y0 = bottom - ph * 5.0;
+    ui.rect(
+        [x0 - 0.002, y0 - 0.002],
+        [right + 0.001, bottom + 0.001],
+        [0.02, 0.02, 0.02, 0.8],
+    );
+    for (i, digit) in digits.iter().enumerate() {
+        let dx = x0 + i as f32 * (pw * 3.0 + gap);
+        for (row, bits) in DIGITS[*digit as usize].iter().enumerate() {
+            for col in 0..3 {
+                if bits & (1 << (2 - col)) != 0 {
+                    ui.rect(
+                        [dx + col as f32 * pw, y0 + row as f32 * ph],
+                        [dx + (col + 1) as f32 * pw, y0 + (row + 1) as f32 * ph],
+                        [0.95, 0.95, 0.95, 0.95],
+                    );
+                }
+            }
+        }
     }
 }
 

@@ -37,7 +37,13 @@ pub extern "Rust" fn android_main(app: AndroidApp) {
                     Some(window) => {
                         let (w, h) = (window.width(), window.height());
                         let assets = app.asset_manager();
-                        match AndroidRenderer::new(window, &assets) {
+                        let data_dir = app.internal_data_path();
+                        let rect = app.content_rect();
+                        let touch_size = (
+                            (rect.right - rect.left).max(1) as u32,
+                            (rect.bottom - rect.top).max(1) as u32,
+                        );
+                        match AndroidRenderer::new(window, &assets, data_dir, touch_size) {
                             Ok(r) => {
                                 tracing::info!(width = w, height = h, "renderer online");
                                 renderer = Some(r);
@@ -67,13 +73,21 @@ pub extern "Rust" fn android_main(app: AndroidApp) {
             PollEvent::Main(MainEvent::WindowResized { .. }) => {
                 if let (Some(r), Some(window)) = (renderer.as_mut(), app.native_window()) {
                     r.resize(window.width().max(0) as u32, window.height().max(0) as u32);
+                    let rect = app.content_rect();
+                    r.set_touch_size(
+                        (rect.right - rect.left).max(1) as u32,
+                        (rect.bottom - rect.top).max(1) as u32,
+                    );
                 }
             }
             PollEvent::Main(MainEvent::Resume { .. }) => {
                 tracing::info!("activity resumed");
             }
             PollEvent::Main(MainEvent::Pause) => {
-                tracing::info!("activity paused");
+                if let Some(r) = renderer.as_ref() {
+                    r.save_player_state();
+                }
+                tracing::info!("activity paused; player state saved");
             }
             PollEvent::Main(MainEvent::GainedFocus) => {
                 tracing::info!("activity gained focus");
@@ -88,7 +102,10 @@ pub extern "Rust" fn android_main(app: AndroidApp) {
                 // We render continuously; no special-casing needed.
             }
             PollEvent::Main(MainEvent::Destroy) => {
-                tracing::info!("activity destroyed; exiting frame loop");
+                if let Some(r) = renderer.as_ref() {
+                    r.save_player_state();
+                }
+                tracing::info!("activity destroyed; player state saved; exiting frame loop");
                 destroy_requested = true;
             }
             PollEvent::Main(MainEvent::InputAvailable) => {

@@ -278,12 +278,18 @@ pub struct AndroidRenderer {
     sim_accum: std::time::Duration,
     last_sim_frame: Instant,
     sim_tick: u64,
+    player_data_path: Option<std::path::PathBuf>,
 }
 
 impl AndroidRenderer {
     /// Full bootstrap: assets → table/atlas → instance/surface/device →
     /// world mesh → scene upload. Any failure is an error; the caller logs FATAL.
-    pub fn new(window: NativeWindow, assets: &AssetManager) -> Result<Self, AndroidError> {
+    pub fn new(
+        window: NativeWindow,
+        assets: &AssetManager,
+        player_data_dir: Option<std::path::PathBuf>,
+        touch_size: (u32, u32),
+    ) -> Result<Self, AndroidError> {
         let width = window.width().max(0) as u32;
         let height = window.height().max(0) as u32;
 
@@ -291,6 +297,19 @@ impl AndroidRenderer {
         let game_assets = load_fixture_assets(assets)?;
         let atlas_image = game_assets.atlas.clone();
         let mut game = Game::new(game_assets)?;
+        let player_data_path = player_data_dir.map(|dir| dir.join("bread_player.dat"));
+        if let Some(path) = &player_data_path {
+            match std::fs::read(path) {
+                Ok(bytes) => match game.restore_player_state(&bytes) {
+                    Ok(()) => tracing::info!(path = %path.display(), "player state restored"),
+                    Err(e) => tracing::warn!("player state restore failed: {e}"),
+                },
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    tracing::info!("no saved player state; using defaults");
+                }
+                Err(e) => tracing::warn!("player state read failed: {e}"),
+            }
+        }
 
         // Surface first (wgpu requires adapter/surface compatibility).
         let mut instance_desc = wgpu::InstanceDescriptor::new_without_display_handle();
@@ -351,16 +370,40 @@ impl AndroidRenderer {
             animation_tick: 0,
             animation_accum: std::time::Duration::ZERO,
             last_animation_frame: Instant::now(),
-            touch: TouchInput::new(width, height),
+            touch: TouchInput::new(touch_size.0.max(1), touch_size.1.max(1)),
             sim_accum: std::time::Duration::ZERO,
             last_sim_frame: Instant::now(),
             sim_tick: 0,
+            player_data_path,
         })
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
         self.surface.resize(&self.core, width, height);
-        self.touch.resize(width, height);
+    }
+
+    /// MotionEvent coordinates are content-relative; keep touch zones aligned
+    /// with the activity content rect rather than the full display.
+    pub fn set_touch_size(&mut self, width: u32, height: u32) {
+        self.touch.resize(width.max(1), height.max(1));
+    }
+
+    /// Persist the player pose + hotbar to app-private storage.
+    pub fn save_player_state(&self) {
+        let Some(path) = &self.player_data_path else {
+            return;
+        };
+        match self.game.player_state_bytes() {
+            Ok(bytes) => {
+                if let Some(parent) = path.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                if let Err(e) = std::fs::write(path, bytes) {
+                    tracing::warn!("player state write failed: {e}");
+                }
+            }
+            Err(e) => tracing::warn!("player state encode failed: {e}"),
+        }
     }
 
     /// Feed one Android motion event into the platform-neutral touch layout.
@@ -368,8 +411,9 @@ impl AndroidRenderer {
         match event.action() {
             MotionAction::Down | MotionAction::PointerDown => {
                 let pointer = event.pointer_at_index(event.pointer_index());
-                self.touch
-                    .down(pointer.pointer_id(), pointer.x(), pointer.y());
+                let (x, y) = (pointer.x(), pointer.y());
+                tracing::info!(x, y, "touch down");
+                self.touch.down(pointer.pointer_id(), x, y);
             }
             MotionAction::Move => {
                 for pointer in event.pointers() {
@@ -421,18 +465,14 @@ impl AndroidRenderer {
         if look != [0.0, 0.0] {
             self.game.apply_touch_look(look);
         }
-        if self.touch.take_break() {
-            if let Some(pos) = self.game.break_target() {
-                tracing::info!(?pos, "block broken");
-            }
-        }
         if self.touch.take_place() {
             if let Some(pos) = self.game.place_target() {
                 tracing::info!(?pos, "block placed");
             }
         }
         if let Some(slot) = self.touch.take_slot() {
-            self.game.select_slot(slot);
+            let selected = self.game.select_slot(slot);
+            tracing::info!(slot, selected, "hotbar slot selected");
         }
         let tick = std::time::Duration::from_millis(50);
         while self.sim_accum >= tick {
@@ -444,6 +484,9 @@ impl AndroidRenderer {
                 jump: self.touch.jump(),
                 ..PlayerInput::default()
             });
+            if let Some(pos) = self.game.update_mining(self.touch.break_held(), 0.05) {
+                tracing::info!(?pos, "block broken");
+            }
             self.sim_tick += 1;
         }
 

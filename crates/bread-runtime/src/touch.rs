@@ -21,6 +21,8 @@ pub struct TouchInput {
     pending_break: bool,
     pending_place: bool,
     pending_slot: Option<usize>,
+    break_pointer: Option<i32>,
+    break_held: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -49,6 +51,8 @@ impl TouchInput {
             pending_break: false,
             pending_place: false,
             pending_slot: None,
+            break_pointer: None,
+            break_held: false,
         }
     }
 
@@ -77,6 +81,11 @@ impl TouchInput {
     /// One-shot break action from a button press.
     pub fn take_break(&mut self) -> bool {
         std::mem::take(&mut self.pending_break)
+    }
+
+    /// Whether the break button is currently held (for break timing).
+    pub fn break_held(&self) -> bool {
+        self.break_held
     }
 
     /// One-shot place action from a button press.
@@ -128,6 +137,8 @@ impl TouchInput {
             self.jump = true;
         } else if self.break_zone(x, y) {
             self.pending_break = true;
+            self.break_pointer = Some(id);
+            self.break_held = true;
         } else if self.place_zone(x, y) {
             self.pending_place = true;
         } else if let Some(slot) = self.hotbar_slot(x, y) {
@@ -163,6 +174,10 @@ impl TouchInput {
         if self.jump_pointer == Some(id) {
             self.jump_pointer = None;
             self.jump = false;
+        }
+        if self.break_pointer == Some(id) {
+            self.break_pointer = None;
+            self.break_held = false;
         }
         if self.move_pointer.is_some_and(|m| m.id == id) {
             self.move_pointer = None;
@@ -223,10 +238,24 @@ mod tests {
         t.down(5, 900.0, 365.0); // place marker
         assert!(t.take_place());
         assert!(!t.take_place());
+        t.up(4);
+        assert!(!t.break_held(), "released break button");
         t.down(6, 484.0, 480.0); // fifth hotbar slot
         assert_eq!(t.take_slot(), Some(4));
         assert_eq!(t.take_slot(), None);
         assert!(!t.jump(), "action taps must not jump");
+    }
+
+    #[test]
+    fn break_button_tracks_hold_until_pointer_release() {
+        let mut t = TouchInput::new(1000, 500);
+        t.down(7, 900.0, 410.0);
+        assert!(t.break_held());
+        assert!(t.take_break());
+        t.move_pointer(7, 900.0, 410.0);
+        assert!(t.break_held());
+        t.up(7);
+        assert!(!t.break_held());
     }
 
     #[test]

@@ -10,6 +10,7 @@ pub mod engine;
 pub mod game;
 pub mod interaction;
 pub mod player;
+pub mod player_state;
 pub mod redstone;
 pub mod touch;
 pub mod vanilla_redstone;
@@ -18,13 +19,14 @@ mod error;
 pub use engine::Engine;
 pub use error::RuntimeError;
 pub use interaction::{
-    BlockHit, DEFAULT_REACH, HOTBAR_SLOTS, HitFace, Inventory, is_replaceable,
-    player_intersects_block, raycast,
+    BlockHit, DEFAULT_REACH, HOTBAR_SLOTS, HitFace, Inventory, ItemStack, MAX_STACK,
+    MiningProgress, is_replaceable, player_intersects_block, raycast,
 };
 pub use player::{
     PLAYER_TICK_SECONDS, Player, PlayerConfig, PlayerController, PlayerInput, PlayerTickResult,
     build_collision_table,
 };
+pub use player_state::{PlayerStateError, SavedPlayer, decode_player_state, encode_player_state};
 pub use redstone::RedstoneSystem;
 pub use touch::TouchInput;
 pub use vanilla_redstone::{VanillaWireStates, VanillaWireSystem};

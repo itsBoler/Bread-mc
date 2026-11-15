@@ -19,6 +19,10 @@ pub enum RuntimeError {
     #[error(transparent)]
     World(#[from] bread_world::WorldError),
 
+    /// Player/inventory persistence failure.
+    #[error(transparent)]
+    PlayerState(#[from] crate::player_state::PlayerStateError),
+
     /// Renderer/scene setup failure (e.g. invalid lighting).
     #[error(transparent)]
     Render(#[from] bread_render::RenderError),
