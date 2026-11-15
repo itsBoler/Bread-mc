@@ -435,6 +435,17 @@ emulator -list-avds → bread_test
 - Bedrock update-order parity and timer persistence remain open. **ARM64
   hardware: NOT VERIFIED.**
 
+## 10x. Phase 8k — wire step-up/down (2026-11-15)
+
+- **359/359** workspace tests; **10/10** samples-gated; **30/30** goldens
+  unchanged; Clippy/fmt clean.
+- Step-up/down propagation, `up`/`side` masks and lamp activation tests; world
+  corpus case.
+- Clean-room APKs: arm64 `80863ea2…`, x86_64 `d80596b6…`; 44-file audit;
+  AVD 4/4.
+- Exact Bedrock vertical edge rules remain inferred. **ARM64 hardware: NOT
+  VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

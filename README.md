@@ -94,6 +94,10 @@ fidelity against the Bedrock reference; not a voxel demo.
   deterministic generic producer/conductor/insulator/wire/consumer power graph, and an
   evidence-tagged behavioral corpus runner. No vanilla component behavior/timings are claimed
   or implemented yet. 306 tests; 29 goldens unchanged.
+- **Phase 8k — wire step-up/down:** done increment — explicit graph links for dust climbing
+  solids/stepping down over air, canonical `none`/`side`/`up` connection states, and step-up
+  world corpus. 359 tests; 22 corpus cases; 30 goldens unchanged; reproducible APKs. Exact
+  Bedrock vertical edge rules remain inferred.
 - **Phase 8j — deterministic order/replay:** done increment — explicit redstone tick phase order,
   combined repeater→comparator replay, and snapshot resume of canonical redstone states. 356 tests;
   21 corpus cases; 30 goldens unchanged. Bedrock update-order parity and in-flight timer persistence

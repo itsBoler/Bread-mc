@@ -132,8 +132,8 @@ available in this environment.
 - Comparator modes, side inputs, signal strength propagation.
 - Observer pulse timing and front/back update ordering.
 - Piston push/pull limits, block movement order, sticky behavior, quasiconnectivity.
-- Wire step-down/`up` connection rules beyond the horizontal `none`/`side`
-  model.
+- Exact Bedrock step-up/down edge cases beyond BREAD's inferred solid/air rule
+  (vertical wire shape generation remains unverified).
 - Exact comparator/observer update phases and Bedrock 0-tick/edge differences.
 - Torch burnout self-power-loop and world block-update wake wiring.
 - Exact piston timing/order, slime/honey propagation, entity pushing and

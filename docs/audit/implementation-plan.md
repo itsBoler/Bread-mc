@@ -450,6 +450,15 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - 356 tests; 21 corpus cases; 10/10 samples; 30/30 goldens.
 - Bedrock order parity and runtime timer/pulse persistence remain open.
 
+## 8x. Phase 8k — wire step-up/down (DONE increment, 2026-11-15)
+
+**STATUS: DONE increment** (ADR-0029).
+- 81 wire connection masks/signal with `none`/`side`/`up`.
+- PowerGraph explicit wire links; step-up over solids, step-down over air.
+- Unit tests for signal/masks/lamp plus world corpus.
+- 359 tests; 10/10 samples; 30/30 goldens; reproducible APKs; AVD 4/4.
+- Exact Bedrock vertical edge rules remain inferred.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.
