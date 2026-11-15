@@ -463,6 +463,30 @@ fn hud_overlay_matches_golden() {
             ],
         );
     }
+    let icon_states = [
+        "bread:stone",
+        "bread:dirt",
+        "bread:grass",
+        "bread:slab_bottom",
+        "bread:stairs_north",
+        "bread:fence",
+        "bread:redstone_wire",
+        "bread:redstone_torch",
+        "bread:redstone_lamp_off",
+    ];
+    for (index, name) in icon_states.iter().enumerate() {
+        let state = registry.find(name).expect("fixture icon state");
+        if let Some(visual) = art.visual(state) {
+            let uv = visual.face_tiles[0];
+            let x0 = 0.25 + index as f32 * 0.056;
+            ui.icon(
+                [x0 + 0.006, 0.926],
+                [x0 + 0.046, 0.969],
+                [uv.u0, uv.v0, uv.u1, uv.v1],
+                [1.0, 1.0, 1.0, 1.0],
+            );
+        }
+    }
     for (i, color) in [
         [0.25, 0.85, 0.35, 0.85],
         [0.90, 0.30, 0.25, 0.85],

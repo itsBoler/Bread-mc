@@ -519,6 +519,15 @@ impl Game {
                     [x1 - 0.008, y1 - 0.008],
                     [c[0], c[1], c[2], 0.95],
                 );
+                if let Some(visual) = self.art.visual(stack.state) {
+                    let uv = visual.face_tiles[0];
+                    ui.icon(
+                        [x0 + 0.006, y0 + 0.006],
+                        [x1 - 0.006, y1 - 0.006],
+                        [uv.u0, uv.v0, uv.u1, uv.v1],
+                        [1.0, 1.0, 1.0, 1.0],
+                    );
+                }
                 if stack.count > 1 {
                     draw_stack_count(&mut ui, x1 - 0.004, y1 - 0.004, stack.count);
                 }

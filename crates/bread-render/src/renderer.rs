@@ -26,9 +26,9 @@ use crate::lighting::WorldLighting;
 use crate::material::MaterialSystem;
 use crate::material_resources::MaterialResources;
 use crate::mesh::{Mesh, MeshBuffers};
-use crate::shader::UI_WGSL;
+use crate::shader::{UI_ICON_WGSL, UI_WGSL};
 use crate::texture::Texture2D;
-use crate::ui::{UiOverlay, vertex_layout as ui_vertex_layout};
+use crate::ui::{UiOverlay, icon_vertex_layout, vertex_layout as ui_vertex_layout};
 
 /// Depth attachment format, fixed for the whole renderer.
 pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth24Plus;
@@ -377,12 +377,20 @@ pub struct RenderWorld {
     cutout_pbr_pipeline: wgpu::RenderPipeline,
     sky_pipeline: wgpu::RenderPipeline,
     ui_pipeline: wgpu::RenderPipeline,
+    ui_icon_pipeline: wgpu::RenderPipeline,
     ui_overlay: UiOverlay,
     ui_buffers: Option<UiBuffers>,
+    ui_icon_buffers: Option<UiIconBuffers>,
     animator: Option<AtlasAnimator>,
 }
 
 struct UiBuffers {
+    vertex: wgpu::Buffer,
+    index: wgpu::Buffer,
+    index_count: u32,
+}
+
+struct UiIconBuffers {
     vertex: wgpu::Buffer,
     index: wgpu::Buffer,
     index_count: u32,
@@ -512,6 +520,56 @@ impl RenderWorld {
                 multiview_mask: None,
                 cache: None,
             });
+        let ui_icon_shader = core
+            .device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("bread-ui-icon-shader"),
+                source: wgpu::ShaderSource::Wgsl(UI_ICON_WGSL.into()),
+            });
+        let ui_icon_layout = core
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("bread-ui-icon-pipeline-layout"),
+                bind_group_layouts: &[Some(&core.materials.atlas_layout)],
+                immediate_size: 0,
+            });
+        let ui_icon_pipeline =
+            core.device
+                .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some("bread-ui-icon-pipeline"),
+                    layout: Some(&ui_icon_layout),
+                    vertex: wgpu::VertexState {
+                        module: &ui_icon_shader,
+                        entry_point: Some("vs_ui_icon"),
+                        compilation_options: Default::default(),
+                        buffers: &[Some(icon_vertex_layout())],
+                    },
+                    fragment: Some(wgpu::FragmentState {
+                        module: &ui_icon_shader,
+                        entry_point: Some("fs_ui_icon"),
+                        compilation_options: Default::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format: core.color_format,
+                            blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    primitive: wgpu::PrimitiveState {
+                        topology: wgpu::PrimitiveTopology::TriangleList,
+                        cull_mode: None,
+                        ..Default::default()
+                    },
+                    depth_stencil: Some(wgpu::DepthStencilState {
+                        format: DEPTH_FORMAT,
+                        depth_write_enabled: Some(false),
+                        depth_compare: Some(wgpu::CompareFunction::Always),
+                        stencil: wgpu::StencilState::default(),
+                        bias: wgpu::DepthBiasState::default(),
+                    }),
+                    multisample: wgpu::MultisampleState::default(),
+                    multiview_mask: None,
+                    cache: None,
+                });
         Ok(Self {
             store: MeshStore::new(),
             atlas_texture,
@@ -528,8 +586,10 @@ impl RenderWorld {
             cutout_pbr_pipeline,
             sky_pipeline,
             ui_pipeline,
+            ui_icon_pipeline,
             ui_overlay: UiOverlay::new(),
             ui_buffers: None,
+            ui_icon_buffers: None,
             animator: None,
         })
     }
@@ -613,27 +673,47 @@ impl RenderWorld {
             return;
         }
         self.ui_overlay = overlay;
+        use wgpu::util::{BufferInitDescriptor, DeviceExt};
         let (vertices, indices) = self.ui_overlay.vertices();
         if vertices.is_empty() {
             self.ui_buffers = None;
-            return;
+        } else {
+            let vertex = core.device.create_buffer_init(&BufferInitDescriptor {
+                label: Some("bread-ui-vertices"),
+                contents: bytemuck::cast_slice(&vertices),
+                usage: wgpu::BufferUsages::VERTEX,
+            });
+            let index = core.device.create_buffer_init(&BufferInitDescriptor {
+                label: Some("bread-ui-indices"),
+                contents: bytemuck::cast_slice(&indices),
+                usage: wgpu::BufferUsages::INDEX,
+            });
+            self.ui_buffers = Some(UiBuffers {
+                vertex,
+                index,
+                index_count: indices.len() as u32,
+            });
         }
-        use wgpu::util::{BufferInitDescriptor, DeviceExt};
-        let vertex = core.device.create_buffer_init(&BufferInitDescriptor {
-            label: Some("bread-ui-vertices"),
-            contents: bytemuck::cast_slice(&vertices),
-            usage: wgpu::BufferUsages::VERTEX,
-        });
-        let index = core.device.create_buffer_init(&BufferInitDescriptor {
-            label: Some("bread-ui-indices"),
-            contents: bytemuck::cast_slice(&indices),
-            usage: wgpu::BufferUsages::INDEX,
-        });
-        self.ui_buffers = Some(UiBuffers {
-            vertex,
-            index,
-            index_count: indices.len() as u32,
-        });
+        let (vertices, indices) = self.ui_overlay.icon_vertices();
+        if vertices.is_empty() {
+            self.ui_icon_buffers = None;
+        } else {
+            let vertex = core.device.create_buffer_init(&BufferInitDescriptor {
+                label: Some("bread-ui-icon-vertices"),
+                contents: bytemuck::cast_slice(&vertices),
+                usage: wgpu::BufferUsages::VERTEX,
+            });
+            let index = core.device.create_buffer_init(&BufferInitDescriptor {
+                label: Some("bread-ui-icon-indices"),
+                contents: bytemuck::cast_slice(&indices),
+                usage: wgpu::BufferUsages::INDEX,
+            });
+            self.ui_icon_buffers = Some(UiIconBuffers {
+                vertex,
+                index,
+                index_count: indices.len() as u32,
+            });
+        }
     }
 
     pub fn ui_overlay(&self) -> &UiOverlay {
@@ -846,6 +926,15 @@ fn draw_store(
         pass.draw_indexed(0..ui.index_count, 0, 0..1);
         stats.draw_calls += 1;
         stats.indices += ui.index_count;
+    }
+    if let Some(icons) = world.ui_icon_buffers.as_ref() {
+        pass.set_pipeline(&world.ui_icon_pipeline);
+        pass.set_bind_group(0, &world.atlas_bind_group, &[]);
+        pass.set_vertex_buffer(0, icons.vertex.slice(..));
+        pass.set_index_buffer(icons.index.slice(..), wgpu::IndexFormat::Uint32);
+        pass.draw_indexed(0..icons.index_count, 0, 0..1);
+        stats.draw_calls += 1;
+        stats.indices += icons.index_count;
     }
 
     // Vertices: count once per section with any visible geometry.

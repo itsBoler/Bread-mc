@@ -39,6 +39,37 @@ fn fs_ui(in: VsOut) -> @location(0) vec4<f32> {
 }
 "#;
 
+/// Atlas-sampled 2D icons (hotbar item icons). Uses the shared atlas bind
+/// group; positions are top-left normalized, UVs atlas-normalized.
+pub const UI_ICON_WGSL: &str = r#"
+@group(0) @binding(0) var atlas: texture_2d<f32>;
+@group(0) @binding(1) var atlas_sampler: sampler;
+
+struct VsOut {
+    @builtin(position) position: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+    @location(1) color: vec4<f32>,
+};
+
+@vertex
+fn vs_ui_icon(
+    @location(0) position: vec2<f32>,
+    @location(1) uv: vec2<f32>,
+    @location(2) color: vec4<f32>,
+) -> VsOut {
+    var out: VsOut;
+    out.position = vec4<f32>(position.x * 2.0 - 1.0, 1.0 - position.y * 2.0, 0.0, 1.0);
+    out.uv = uv;
+    out.color = color;
+    return out;
+}
+
+@fragment
+fn fs_ui_icon(in: VsOut) -> @location(0) vec4<f32> {
+    return textureSample(atlas, atlas_sampler, in.uv) * in.color;
+}
+"#;
+
 pub const TEXTURED_WGSL: &str = r#"
 struct Camera {
     view_proj: mat4x4<f32>,
@@ -333,6 +364,24 @@ mod tests {
             .collect();
         assert!(names.contains(&"vs_ui"));
         assert!(names.contains(&"fs_ui"));
+    }
+
+    #[test]
+    fn ui_icon_wgsl_is_valid_wgsl() {
+        let module = naga::front::wgsl::parse_str(UI_ICON_WGSL).expect("icon WGSL parses");
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .expect("icon WGSL validates");
+        let names: Vec<_> = module
+            .entry_points
+            .iter()
+            .map(|e| e.name.as_str())
+            .collect();
+        assert!(names.contains(&"vs_ui_icon"));
+        assert!(names.contains(&"fs_ui_icon"));
     }
 
     #[test]
