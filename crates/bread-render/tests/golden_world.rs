@@ -565,6 +565,123 @@ fn redstone_components_match_golden() {
     compare_or_update_golden("redstone_320x180.png", &pixels);
 }
 
+/// Canonical vanilla redstone component states rendered with BREAD fixture
+/// textures. This is a rendering-path proof, not a vanilla model parity claim.
+#[test]
+fn vanilla_redstone_components_match_golden() {
+    let core = headless_core();
+    let table = BlockTable::from_str(
+        r#"{ "format_version": "1.0.0", "blocks": {
+            "bread:stone": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "face_bottom" },
+            "minecraft:redstone_wire": { "geometry": "cross", "occlusion": "none", "material": "cutout", "textures": "redstone_wire", "collision": "none" },
+            "minecraft:redstone_torch": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "redstone_torch" },
+            "minecraft:unlit_redstone_torch": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "redstone_torch" },
+            "minecraft:redstone_block": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "face_side" },
+            "minecraft:powered_repeater": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "face_side" },
+            "minecraft:unpowered_repeater": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "face_side" },
+            "minecraft:powered_comparator": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "face_side" },
+            "minecraft:unpowered_comparator": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "face_side" },
+            "minecraft:observer": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "face_side" },
+            "minecraft:piston": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "face_side" },
+            "minecraft:piston_arm_collision": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "face_side" },
+            "minecraft:redstone_lamp": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "redstone_lamp_off" },
+            "minecraft:lit_redstone_lamp": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "redstone_lamp_on" }
+        } }"#,
+        "vanilla-redstone.json",
+    )
+    .unwrap();
+    let mut registry = StateRegistry::new();
+    let mut states = Vec::new();
+    let mut add = |name: &str| {
+        let id = registry.register(name).unwrap();
+        states.push(id);
+    };
+    add("minecraft:air");
+    add("bread:stone");
+    add("minecraft:redstone_block");
+    add("minecraft:redstone_torch[torch_facing_direction=top]");
+    add(
+        "minecraft:redstone_wire[redstone_east=side,redstone_north=none,redstone_signal=15,redstone_south=none,redstone_west=side]",
+    );
+    add(
+        "minecraft:redstone_wire[redstone_east=side,redstone_north=none,redstone_signal=14,redstone_south=none,redstone_west=side]",
+    );
+    add("minecraft:powered_repeater[minecraft:cardinal_direction=east,repeater_delay=0]");
+    add(
+        "minecraft:powered_comparator[minecraft:cardinal_direction=east,output_lit_bit=true,output_subtract_bit=false]",
+    );
+    add("minecraft:observer[minecraft:facing_direction=east,powered_bit=true]");
+    add("minecraft:piston[facing_direction=4]");
+    add("minecraft:piston_arm_collision[facing_direction=4]");
+    add("minecraft:redstone_lamp");
+    add("minecraft:lit_redstone_lamp");
+    let stone = registry.find("bread:stone").unwrap();
+    let block = registry.find("minecraft:redstone_block").unwrap();
+    let torch = registry
+        .find("minecraft:redstone_torch[torch_facing_direction=top]")
+        .unwrap();
+    let wire15 = registry
+        .find("minecraft:redstone_wire[redstone_east=side,redstone_north=none,redstone_signal=15,redstone_south=none,redstone_west=side]")
+        .unwrap();
+    let wire14 = registry
+        .find("minecraft:redstone_wire[redstone_east=side,redstone_north=none,redstone_signal=14,redstone_south=none,redstone_west=side]")
+        .unwrap();
+    let repeater = registry
+        .find("minecraft:powered_repeater[minecraft:cardinal_direction=east,repeater_delay=0]")
+        .unwrap();
+    let comparator = registry
+        .find("minecraft:powered_comparator[minecraft:cardinal_direction=east,output_lit_bit=true,output_subtract_bit=false]")
+        .unwrap();
+    let observer = registry
+        .find("minecraft:observer[minecraft:facing_direction=east,powered_bit=true]")
+        .unwrap();
+    let piston = registry
+        .find("minecraft:piston[facing_direction=4]")
+        .unwrap();
+    let head = registry
+        .find("minecraft:piston_arm_collision[facing_direction=4]")
+        .unwrap();
+    let lamp_off = registry.find("minecraft:redstone_lamp").unwrap();
+    let lamp_on = registry.find("minecraft:lit_redstone_lamp").unwrap();
+
+    let mut world = World::new(StateId(0));
+    for x in 0..14 {
+        for z in 0..4 {
+            world.set_block(BlockPos::new(x, 0, z), stone).unwrap();
+        }
+    }
+    for (pos, state) in [
+        (BlockPos::new(1, 1, 1), block),
+        (BlockPos::new(1, 2, 1), torch),
+        (BlockPos::new(2, 1, 1), wire15),
+        (BlockPos::new(3, 1, 1), wire14),
+        (BlockPos::new(4, 1, 1), repeater),
+        (BlockPos::new(5, 1, 1), comparator),
+        (BlockPos::new(6, 1, 1), observer),
+        (BlockPos::new(7, 1, 1), piston),
+        (BlockPos::new(8, 1, 1), head),
+        (BlockPos::new(9, 1, 1), lamp_off),
+        (BlockPos::new(10, 1, 1), lamp_on),
+    ] {
+        world.set_block(pos, state).unwrap();
+    }
+    let atlas_image = load_fixture_atlas();
+    let art = BlockArt::resolve(&registry, &table, &atlas_image, &mut Vec::new());
+    let sections = [SectionPos::new(0, 0, 0)];
+    let camera = PerspectiveCamera::look_at(
+        Vec3::new(5.5, 4.8, 8.5),
+        Vec3::new(5.5, 1.4, 1.0),
+        48.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        200.0,
+    )
+    .expect("camera");
+    let pixels = render_world(&core, &world, &art, &atlas_image, &sections, &camera);
+    assert_scene_content(&pixels, "vanilla redstone components");
+    compare_or_update_golden("vanilla_redstone_320x180.png", &pixels);
+}
+
 /// Shape showcase: one of every implemented archetype, side by side, so the
 /// golden image covers slabs, stairs, walls, fences and plants individually.
 #[test]
