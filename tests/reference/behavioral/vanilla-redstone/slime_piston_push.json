@@ -1,0 +1,19 @@
+{
+  "id": "slime_piston_push",
+  "evidence_class": "COMMUNITY_DOCUMENTED",
+  "source": "Minecraft Wiki Piston/Slime Block (accessed 2026-11-15): slime blocks drag adjacent movable blocks when pushed; BREAD propagates one level through sticky blocks up to the 12-block limit",
+  "steps": 5,
+  "blocks": [
+    {"pos": [-1, 1, 0], "state": "minecraft:redstone_block"},
+    {"pos": [0, 1, 0], "state": "minecraft:piston[facing_direction=4]"},
+    {"pos": [1, 1, 0], "state": "minecraft:slime_block"},
+    {"pos": [2, 1, 0], "state": "minecraft:stone"},
+    {"pos": [1, 2, 0], "state": "minecraft:stone"}
+  ],
+  "expected": [
+    {"pos": [1, 1, 0], "state": "minecraft:piston_arm_collision[facing_direction=4]"},
+    {"pos": [2, 1, 0], "state": "minecraft:slime_block"},
+    {"pos": [3, 1, 0], "state": "minecraft:stone"},
+    {"pos": [2, 2, 0], "state": "minecraft:stone"}
+  ]
+}

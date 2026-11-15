@@ -124,6 +124,7 @@ pub struct VanillaWireStates {
     heads: BTreeMap<(Face, bool), StateId>,
     head_info: BTreeMap<StateId, (Face, bool)>,
     immovable: BTreeSet<StateId>,
+    sticky_move: BTreeSet<StateId>,
     redstone_block: StateId,
     lamp_off: StateId,
     lamp_on: StateId,
@@ -246,6 +247,9 @@ impl VanillaWireStates {
         let mut immovable = BTreeSet::new();
         immovable.insert(registry.register("minecraft:obsidian")?);
         immovable.insert(registry.register("minecraft:bedrock")?);
+        let mut sticky_move = BTreeSet::new();
+        sticky_move.insert(registry.register("minecraft:slime_block")?);
+        sticky_move.insert(registry.register("minecraft:honey_block")?);
 
         let redstone_block = registry.register("minecraft:redstone_block")?;
         let lamp_off = registry.register("minecraft:redstone_lamp")?;
@@ -279,6 +283,7 @@ impl VanillaWireStates {
             heads,
             head_info,
             immovable,
+            sticky_move,
             redstone_block,
             lamp_off,
             lamp_on,
@@ -932,18 +937,7 @@ impl VanillaWireSystem {
     }
 
     fn can_extend(&self, world: &World, pos: BlockPos, front: Face) -> bool {
-        let mut at = offset(pos, front);
-        for _ in 0..12 {
-            let state = world.get_block(at);
-            if state == self.states.air() {
-                return true;
-            }
-            if !self.is_movable(state) {
-                return false;
-            }
-            at = offset(at, front);
-        }
-        world.get_block(at) == self.states.air()
+        self.plan_push(world, pos, front).is_some()
     }
 
     fn is_movable(&self, state: StateId) -> bool {
@@ -953,36 +947,98 @@ impl VanillaWireSystem {
             && !self.states.immovable.contains(&state)
     }
 
-    fn extend_piston(&self, world: &mut World, entry: &PistonEntry) -> Vec<BlockPos> {
-        let front = offset(entry.pos, entry.front);
-        let mut cells = Vec::new();
-        let mut at = front;
+    fn is_sticky_move(&self, state: StateId) -> bool {
+        self.states.sticky_move.contains(&state)
+    }
+
+    /// Plan the complete push set. Direct front blocks move unconditionally;
+    /// adjacent blocks of slime/honey blocks are pulled along recursively,
+    /// bounded by 12. Returns `None` when blocked or over the limit.
+    fn plan_push(
+        &self,
+        world: &World,
+        pos: BlockPos,
+        front: Face,
+    ) -> Option<BTreeMap<BlockPos, StateId>> {
+        let mut moving = BTreeMap::new();
+        let mut at = offset(pos, front);
         for _ in 0..12 {
             let state = world.get_block(at);
             if state == self.states.air() {
                 break;
             }
             if !self.is_movable(state) {
-                return Vec::new();
+                return None;
             }
-            cells.push((at, state));
-            at = offset(at, entry.front);
+            moving.insert(at, state);
+            at = offset(at, front);
         }
-        if cells.len() == 12 && world.get_block(at) != self.states.air() {
+        if moving.len() == 12 && world.get_block(at) != self.states.air() {
+            return None;
+        }
+
+        let mut queue: Vec<BlockPos> = moving
+            .iter()
+            .filter(|(_, state)| self.is_sticky_move(**state))
+            .map(|(pos, _)| *pos)
+            .collect();
+        let mut index = 0;
+        while index < queue.len() {
+            let sticky = queue[index];
+            index += 1;
+            for face in Face::ALL {
+                let neighbor = offset(sticky, face);
+                if neighbor == pos || moving.contains_key(&neighbor) {
+                    continue;
+                }
+                let state = world.get_block(neighbor);
+                if state == self.states.air() || !self.is_movable(state) {
+                    continue;
+                }
+                if moving.len() >= 12 {
+                    return None;
+                }
+                moving.insert(neighbor, state);
+                if self.is_sticky_move(state) {
+                    queue.push(neighbor);
+                }
+            }
+        }
+
+        for source in moving.keys() {
+            let dest = offset(*source, front);
+            if moving.contains_key(&dest) {
+                continue;
+            }
+            if world.get_block(dest) != self.states.air() {
+                return None;
+            }
+        }
+        Some(moving)
+    }
+
+    fn extend_piston(&self, world: &mut World, entry: &PistonEntry) -> Vec<BlockPos> {
+        let front = offset(entry.pos, entry.front);
+        let Some(plan) = self.plan_push(world, entry.pos, entry.front) else {
             return Vec::new();
+        };
+        let mut changed = BTreeSet::new();
+        for source in plan.keys() {
+            if world.set_block(*source, self.states.air()).is_ok() {
+                changed.insert(*source);
+            }
         }
-        let mut changed = Vec::new();
-        for (pos, state) in cells.iter().rev() {
-            let dest = offset(*pos, entry.front);
+        for (source, state) in &plan {
+            let dest = offset(*source, entry.front);
             if world.set_block(dest, *state).is_ok() {
-                changed.push(dest);
+                changed.insert(dest);
             }
         }
         let head = self.states.head_state(entry.front, entry.sticky);
         if world.set_block(front, head).is_ok() {
-            changed.push(front);
+            changed.insert(front);
         }
-        changed
+        changed.into_iter().collect()
     }
 
     fn retract_piston(&self, world: &mut World, entry: &PistonEntry) -> Vec<BlockPos> {
@@ -1847,6 +1903,60 @@ mod tests {
         }
         assert_eq!(world.get_block(pos(1, 1, 0)), stone);
         assert_eq!(world.get_block(pos(2, 1, 0)), sys.states().air());
+    }
+
+    #[test]
+    fn slime_piston_drags_adjacent_movable_blocks() {
+        let (reg, mut sys) = setup();
+        let stone = reg.find("minecraft:stone").unwrap();
+        let slime = reg.find("minecraft:slime_block").unwrap();
+        let mut world = piston_world(&sys, false);
+        world.set_block(pos(1, 1, 0), slime).unwrap();
+        world.set_block(pos(2, 1, 0), stone).unwrap();
+        world.set_block(pos(1, 2, 0), stone).unwrap();
+        for _ in 0..5 {
+            sys.step(&mut world);
+        }
+        assert_eq!(
+            world.get_block(pos(1, 1, 0)),
+            sys.states().head_state(Face::East, false)
+        );
+        assert_eq!(world.get_block(pos(2, 1, 0)), slime);
+        assert_eq!(world.get_block(pos(3, 1, 0)), stone);
+        assert_eq!(
+            world.get_block(pos(2, 2, 0)),
+            stone,
+            "block attached to slime is dragged along"
+        );
+    }
+
+    #[test]
+    fn slime_piston_refuses_structures_over_twelve_blocks() {
+        let (reg, mut sys) = setup();
+        let stone = reg.find("minecraft:stone").unwrap();
+        let slime = reg.find("minecraft:slime_block").unwrap();
+        let mut world = piston_world(&sys, false);
+        world.set_block(pos(1, 1, 0), slime).unwrap();
+        // Twelve additional blocks around the slime exceed the 12 limit.
+        let mut count = 0;
+        for dy in -1..=1 {
+            for dz in -1..=1 {
+                for dx in -1..=1 {
+                    let p = pos(2 + dx, 1 + dy, dz);
+                    if p == pos(1, 1, 0) || world.get_block(p) != sys.states().air() {
+                        continue;
+                    }
+                    if count < 12 {
+                        world.set_block(p, stone).unwrap();
+                        count += 1;
+                    }
+                }
+            }
+        }
+        for _ in 0..5 {
+            sys.step(&mut world);
+        }
+        assert_eq!(world.get_block(pos(1, 1, 0)), slime);
     }
 
     #[test]
