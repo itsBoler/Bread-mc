@@ -34,8 +34,12 @@ const NORTH: u8 = 1 << 0;
 const EAST: u8 = 1 << 1;
 const SOUTH: u8 = 1 << 2;
 const WEST: u8 = 1 << 3;
+const UP_NORTH: u8 = 1 << 4;
+const UP_EAST: u8 = 1 << 5;
+const UP_SOUTH: u8 = 1 << 6;
+const UP_WEST: u8 = 1 << 7;
 
-fn face_bit(face: Face) -> Option<u8> {
+fn side_bit(face: Face) -> Option<u8> {
     match face {
         Face::North => Some(NORTH),
         Face::East => Some(EAST),
@@ -43,6 +47,24 @@ fn face_bit(face: Face) -> Option<u8> {
         Face::West => Some(WEST),
         Face::Up | Face::Down => None,
     }
+}
+
+fn up_bit(face: Face) -> Option<u8> {
+    match face {
+        Face::North => Some(UP_NORTH),
+        Face::East => Some(UP_EAST),
+        Face::South => Some(UP_SOUTH),
+        Face::West => Some(UP_WEST),
+        Face::Up | Face::Down => None,
+    }
+}
+
+fn valid_wire_mask(mask: u8) -> bool {
+    (0..4).all(|i| {
+        let side = 1 << i;
+        let up = 1 << (i + 4);
+        !(mask & side != 0 && mask & up != 0)
+    })
 }
 
 fn horizontal_faces() -> [Face; 4] {
@@ -113,7 +135,10 @@ impl VanillaWireStates {
         let mut wire = BTreeMap::new();
         let mut wire_info = BTreeMap::new();
         for signal in 0..=15u8 {
-            for mask in 0..=15u8 {
+            for mask in 0..=u8::MAX {
+                if !valid_wire_mask(mask) {
+                    continue;
+                }
                 let id = registry.register(wire_name(mask, signal))?;
                 wire.insert((signal, mask), id);
                 wire_info.insert(id, (signal, mask));
@@ -265,7 +290,7 @@ impl VanillaWireStates {
     }
 
     pub fn wire_state(&self, signal: u8, mask: u8) -> StateId {
-        self.wire[&(signal.min(15), mask & 0x0F)]
+        self.wire[&(signal.min(15), if valid_wire_mask(mask) { mask } else { 0 })]
     }
 
     pub fn wire_signal(&self, state: StateId) -> Option<u8> {
@@ -349,15 +374,24 @@ impl VanillaWireStates {
     }
 }
 
+fn wire_connection(mask: u8, side: u8, up: u8) -> &'static str {
+    if mask & up != 0 {
+        "up"
+    } else if mask & side != 0 {
+        "side"
+    } else {
+        "none"
+    }
+}
+
 fn wire_name(mask: u8, signal: u8) -> String {
-    let side = |bit: u8| if mask & bit != 0 { "side" } else { "none" };
     format!(
         "minecraft:redstone_wire[redstone_east={},redstone_north={},redstone_signal={},redstone_south={},redstone_west={}]",
-        side(EAST),
-        side(NORTH),
+        wire_connection(mask, EAST, UP_EAST),
+        wire_connection(mask, NORTH, UP_NORTH),
         signal.min(15),
-        side(SOUTH),
-        side(WEST)
+        wire_connection(mask, SOUTH, UP_SOUTH),
+        wire_connection(mask, WEST, UP_WEST)
     )
 }
 
@@ -928,6 +962,27 @@ impl VanillaWireSystem {
         for entry in &mut scan.repeaters {
             entry.locked = self.is_repeater_locked(world, entry.pos, entry.front);
         }
+        // Explicit step-up/down links: a wire climbs a solid neighbour when a
+        // wire sits above it, or steps down over air to a wire below.
+        for &pos in scan.wires.keys() {
+            for face in horizontal_faces() {
+                let neighbor = offset(pos, face);
+                let state = world.get_block(neighbor);
+                if state == self.states.air() {
+                    let below = offset(neighbor, Face::Down);
+                    if self.states.is_wire(world.get_block(below)) {
+                        scan.graph.link_wires(pos, below);
+                    }
+                } else if !self.states.is_connectable(state)
+                    && self.states.head_info(state).is_none()
+                {
+                    let above = offset(neighbor, Face::Up);
+                    if self.states.is_wire(world.get_block(above)) {
+                        scan.graph.link_wires(pos, above);
+                    }
+                }
+            }
+        }
         scan
     }
 
@@ -959,13 +1014,32 @@ impl VanillaWireSystem {
     fn connection_mask(&self, world: &World, pos: BlockPos) -> u8 {
         let mut mask = 0;
         for face in horizontal_faces() {
-            let Some(bit) = face_bit(face) else {
+            let Some(side) = side_bit(face) else {
+                continue;
+            };
+            let Some(up) = up_bit(face) else {
                 continue;
             };
             let neighbor = offset(pos, face);
             let state = world.get_block(neighbor);
             if self.states.is_connectable(state) {
-                mask |= bit;
+                mask |= side;
+            } else if state == self.states.air() {
+                // Down-step over air.
+                if self
+                    .states
+                    .is_wire(world.get_block(offset(neighbor, Face::Down)))
+                {
+                    mask |= side;
+                }
+            } else if self.states.head_info(state).is_none() {
+                // Step-up over a solid neighbour.
+                if self
+                    .states
+                    .is_wire(world.get_block(offset(neighbor, Face::Up)))
+                {
+                    mask |= up;
+                }
             }
         }
         mask
@@ -1105,6 +1179,64 @@ mod tests {
         assert_eq!(sys.states().wire_signal(corner), Some(14));
         assert_eq!(sys.states().wire_connections(corner), Some(NORTH | SOUTH));
         assert_eq!(world.get_block(pos(1, 1, 2)), sys.states().lamp_on());
+    }
+
+    #[test]
+    fn wire_steps_up_a_solid_block_and_powers_the_upper_line() {
+        let (reg, sys) = setup();
+        let stone = reg.find("minecraft:stone").unwrap();
+        let mut world = World::new(sys.states().air());
+        world
+            .set_block(pos(0, 1, 0), sys.states().redstone_block())
+            .unwrap();
+        world
+            .set_block(pos(0, 1, 1), sys.states().wire_state(0, 0))
+            .unwrap();
+        world.set_block(pos(1, 1, 1), stone).unwrap();
+        world
+            .set_block(pos(1, 2, 1), sys.states().wire_state(0, 0))
+            .unwrap();
+        world
+            .set_block(pos(2, 2, 1), sys.states().wire_state(0, 0))
+            .unwrap();
+        world
+            .set_block(pos(3, 2, 1), sys.states().lamp_off())
+            .unwrap();
+        sys.sync(&mut world);
+        let lower = world.get_block(pos(0, 1, 1));
+        assert_eq!(sys.states().wire_signal(lower), Some(15));
+        assert_eq!(sys.states().wire_connections(lower), Some(NORTH | UP_EAST));
+        let upper = world.get_block(pos(1, 2, 1));
+        assert_eq!(sys.states().wire_signal(upper), Some(14));
+        // It connects east to the next wire and west back down to the lower
+        // wire; the `up` link itself is on the lower wire's east side.
+        assert_eq!(sys.states().wire_connections(upper), Some(WEST | EAST));
+        assert_eq!(world.get_block(pos(3, 2, 1)), sys.states().lamp_on());
+    }
+
+    #[test]
+    fn wire_steps_down_over_air() {
+        let (_, sys) = setup();
+        let mut world = World::new(sys.states().air());
+        world
+            .set_block(pos(0, 2, 0), sys.states().redstone_block())
+            .unwrap();
+        world
+            .set_block(pos(1, 2, 0), sys.states().wire_state(0, 0))
+            .unwrap();
+        world
+            .set_block(pos(2, 1, 0), sys.states().wire_state(0, 0))
+            .unwrap();
+        world
+            .set_block(pos(3, 1, 0), sys.states().lamp_off())
+            .unwrap();
+        sys.sync(&mut world);
+        let upper = world.get_block(pos(1, 2, 0));
+        assert_eq!(sys.states().wire_signal(upper), Some(15));
+        assert_eq!(sys.states().wire_connections(upper), Some(WEST | EAST));
+        let lower = world.get_block(pos(2, 1, 0));
+        assert_eq!(sys.states().wire_signal(lower), Some(14));
+        assert_eq!(world.get_block(pos(3, 1, 0)), sys.states().lamp_on());
     }
 
     #[test]

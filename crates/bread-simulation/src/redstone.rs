@@ -121,6 +121,9 @@ pub enum RedstoneRole {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PowerGraph {
     nodes: BTreeMap<BlockPos, RedstoneRole>,
+    /// Extra wire-to-wire links for step-up/down connections that are not
+    /// direct cube adjacency.
+    wire_links: std::collections::BTreeSet<(BlockPos, BlockPos)>,
 }
 
 impl PowerGraph {
@@ -130,6 +133,14 @@ impl PowerGraph {
 
     pub fn insert(&mut self, pos: BlockPos, role: RedstoneRole) {
         self.nodes.insert(pos, role);
+    }
+
+    /// Add a non-adjacent wire link (wire step-up/down). The link is stored in
+    /// canonical endpoint order and only participates when both endpoints are
+    /// wire nodes.
+    pub fn link_wires(&mut self, a: BlockPos, b: BlockPos) {
+        let pair = if a <= b { (a, b) } else { (b, a) };
+        self.wire_links.insert(pair);
     }
 
     pub fn remove(&mut self, pos: BlockPos) -> Option<RedstoneRole> {
@@ -224,6 +235,20 @@ impl PowerGraph {
                             wire.insert(next, candidate);
                             changed = true;
                         }
+                    }
+                }
+            }
+            for &(a, b) in &self.wire_links {
+                if let (Some(&la), Some(&lb)) = (wire.get(&a), wire.get(&b)) {
+                    let ca = lb.saturating_sub(1);
+                    let cb = la.saturating_sub(1);
+                    if ca > la {
+                        wire.insert(a, ca);
+                        changed = true;
+                    }
+                    if cb > lb {
+                        wire.insert(b, cb);
+                        changed = true;
                     }
                 }
             }
@@ -765,6 +790,19 @@ mod tests {
         let state = g.solve();
         assert_eq!(state.level(pos(0, 1, 0)), 0);
         assert!(!state.is_lit(pos(0, 1, 0)));
+    }
+
+    #[test]
+    fn explicit_wire_links_decay_like_adjacency() {
+        let mut g = PowerGraph::new();
+        g.insert(pos(0, 0, 0), producer(15, &[Face::East], Face::Up));
+        g.insert(pos(1, 0, 0), RedstoneRole::Wire);
+        // Non-adjacent step-up wire at (2, 1, 0).
+        g.insert(pos(2, 1, 0), RedstoneRole::Wire);
+        g.link_wires(pos(1, 0, 0), pos(2, 1, 0));
+        let state = g.solve();
+        assert_eq!(state.level(pos(1, 0, 0)), 15);
+        assert_eq!(state.level(pos(2, 1, 0)), 14);
     }
 
     #[test]
