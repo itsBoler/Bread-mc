@@ -63,7 +63,32 @@ fn vanilla_redstone_world_corpus() {
             world.set_block(pos(&block["pos"]), id).unwrap();
         }
         let steps = case["steps"].as_u64().expect("steps");
-        for _ in 0..steps {
+        let mut events: Vec<(u64, Vec<(BlockPos, bread_world::StateId)>)> = Vec::new();
+        if let Some(list) = case.get("events").and_then(Value::as_array) {
+            for event in list {
+                let tick = event["tick"].as_u64().expect("event tick");
+                let mut blocks = Vec::new();
+                for block in event["blocks"].as_array().expect("event blocks") {
+                    let name = block["state"].as_str().expect("event state");
+                    let id = registry.find(name).unwrap_or_else(|| {
+                        panic!(
+                            "case `{}` event references unknown state `{name}`",
+                            case["id"]
+                        )
+                    });
+                    blocks.push((pos(&block["pos"]), id));
+                }
+                events.push((tick, blocks));
+            }
+        }
+        for tick in 1..=steps {
+            for (event_tick, blocks) in &events {
+                if *event_tick == tick {
+                    for (at, state) in blocks {
+                        world.set_block(*at, *state).unwrap();
+                    }
+                }
+            }
             system.step(&mut world);
         }
         for expected in case["expected"].as_array().expect("expected") {

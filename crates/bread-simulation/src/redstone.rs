@@ -399,6 +399,19 @@ impl Repeater {
     /// Advance one game tick with the current back-side input. Returns the new
     /// output when it changes on this tick.
     pub fn tick(&mut self, now: u64, input_power: u8) -> Option<u8> {
+        self.tick_with_lock(now, input_power, false)
+    }
+
+    /// Advance one game tick with a lock input. A locked repeater holds its
+    /// current output and discards pending transitions; unlocking resumes
+    /// sampling on the next P-tick. Locking is documented by the Minecraft
+    /// Wiki as side-powering by another repeater/comparator.
+    pub fn tick_with_lock(&mut self, now: u64, input_power: u8, locked: bool) -> Option<u8> {
+        if locked {
+            self.queue.clear();
+            self.last_sampled = self.output;
+            return None;
+        }
         let mut changed = None;
         if !is_produce_tick(now) {
             while self.queue.front().is_some_and(|t| t.due <= now) {
@@ -431,6 +444,60 @@ impl Repeater {
 
     pub fn pending_transitions(&self) -> usize {
         self.queue.len()
+    }
+}
+
+/// Observer edge detector: emits a one-redstone-tick pulse when the block in
+/// front changes state.
+///
+/// Evidence: Minecraft Wiki / Bedrock redstone community docs describe the
+/// observer as an edge detector emitting a short 1-tick pulse from its back.
+/// Exact Bedrock phase/update order is **COMMUNITY_DOCUMENTED/UNKNOWN**.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Observer {
+    last_seen: u16,
+    powered: bool,
+    pulse_until: Option<u64>,
+}
+
+impl Observer {
+    pub fn new(initial_front_state: u16) -> Self {
+        Self {
+            last_seen: initial_front_state,
+            powered: false,
+            pulse_until: None,
+        }
+    }
+
+    pub fn with_state(initial_front_state: u16, powered: bool, now: u64) -> Self {
+        Self {
+            last_seen: initial_front_state,
+            powered,
+            pulse_until: powered.then_some(now + 2),
+        }
+    }
+
+    pub fn is_powered(&self) -> bool {
+        self.powered
+    }
+
+    pub fn has_pulse(&self) -> bool {
+        self.pulse_until.is_some()
+    }
+
+    /// Advance one game tick. Returns the new powered state when it changes.
+    pub fn tick(&mut self, now: u64, front_state: u16) -> Option<bool> {
+        let before = self.powered;
+        if self.pulse_until.is_some_and(|until| now >= until) {
+            self.powered = false;
+            self.pulse_until = None;
+        }
+        if front_state != self.last_seen {
+            self.last_seen = front_state;
+            self.powered = true;
+            self.pulse_until = Some(now + 2);
+        }
+        (self.powered != before).then_some(self.powered)
     }
 }
 
@@ -662,6 +729,43 @@ mod tests {
         assert!(Repeater::new(0).is_none());
         assert!(Repeater::new(5).is_none());
         assert!(Repeater::new(4).is_some());
+    }
+
+    #[test]
+    fn repeater_lock_holds_output_and_discards_pending_transitions() {
+        let mut r = Repeater::new(1).unwrap();
+        r.tick(1, 15);
+        assert_eq!(r.tick(2, 15), Some(15));
+        assert_eq!(r.tick_with_lock(3, 0, true), None);
+        assert_eq!(r.output(), 15);
+        for tick in 4..=10 {
+            assert_eq!(r.tick_with_lock(tick, 0, true), None);
+            assert_eq!(r.output(), 15);
+        }
+        // Unlock: next P-tick samples the low input, C-tick writes off.
+        assert_eq!(r.tick_with_lock(11, 0, false), None);
+        assert_eq!(r.tick_with_lock(12, 0, false), Some(0));
+    }
+
+    #[test]
+    fn lock_before_a_pending_output_cancels_it() {
+        let mut r = Repeater::new(4).unwrap();
+        r.tick(1, 15); // scheduled for tick 8
+        assert_eq!(r.tick_with_lock(3, 15, true), None);
+        assert_eq!(r.tick_with_lock(8, 15, true), None);
+        assert_eq!(r.output(), 0);
+        assert_eq!(r.pending_transitions(), 0);
+    }
+
+    #[test]
+    fn observer_pulses_for_one_redstone_tick_on_front_change() {
+        let mut observer = Observer::new(0);
+        assert_eq!(observer.tick(1, 0), None);
+        assert_eq!(observer.tick(2, 1), Some(true));
+        assert_eq!(observer.tick(3, 1), None);
+        assert_eq!(observer.tick(4, 1), Some(false));
+        assert!(!observer.is_powered());
+        assert_eq!(observer.tick(5, 0), Some(true));
     }
 
     #[test]

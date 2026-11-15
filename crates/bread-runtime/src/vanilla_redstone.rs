@@ -25,7 +25,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bread_core::grid::BlockPos;
-use bread_simulation::{Face, FaceMask, PowerGraph, RedstoneRole, RedstoneTorch, Repeater};
+use bread_simulation::{
+    Face, FaceMask, Observer, PowerGraph, RedstoneRole, RedstoneTorch, Repeater,
+};
 use bread_world::{StateId, StateRegistry, World};
 
 const NORTH: u8 = 1 << 0;
@@ -79,6 +81,10 @@ pub struct VanillaWireStates {
     torch_info: BTreeMap<StateId, (Face, bool)>,
     repeaters: BTreeMap<(Face, u8, bool), StateId>,
     repeater_info: BTreeMap<StateId, (Face, u8, bool)>,
+    comparators: BTreeMap<(Face, bool, bool), StateId>,
+    comparator_info: BTreeMap<StateId, (Face, bool, bool)>,
+    observers: BTreeMap<(Face, bool), StateId>,
+    observer_info: BTreeMap<StateId, (Face, bool)>,
     redstone_block: StateId,
     lamp_off: StateId,
     lamp_on: StateId,
@@ -136,6 +142,39 @@ impl VanillaWireStates {
             }
         }
 
+        let mut comparators = BTreeMap::new();
+        let mut comparator_info = BTreeMap::new();
+        for front in [Face::North, Face::South, Face::East, Face::West] {
+            for lit in [false, true] {
+                for subtract in [false, true] {
+                    let block = if lit {
+                        "minecraft:powered_comparator"
+                    } else {
+                        "minecraft:unpowered_comparator"
+                    };
+                    let id = registry.register(format!(
+                        "{block}[minecraft:cardinal_direction={},output_lit_bit={lit},output_subtract_bit={subtract}]",
+                        cardinal_name(front)
+                    ))?;
+                    comparators.insert((front, subtract, lit), id);
+                    comparator_info.insert(id, (front, subtract, lit));
+                }
+            }
+        }
+
+        let mut observers = BTreeMap::new();
+        let mut observer_info = BTreeMap::new();
+        for front in Face::ALL {
+            for powered in [false, true] {
+                let id = registry.register(format!(
+                    "minecraft:observer[minecraft:facing_direction={},powered_bit={powered}]",
+                    cardinal_name(front)
+                ))?;
+                observers.insert((front, powered), id);
+                observer_info.insert(id, (front, powered));
+            }
+        }
+
         let redstone_block = registry.register("minecraft:redstone_block")?;
         let lamp_off = registry.register("minecraft:redstone_lamp")?;
         let lamp_on = registry.register("minecraft:lit_redstone_lamp")?;
@@ -144,6 +183,8 @@ impl VanillaWireStates {
         connectable.extend(wire.values().copied());
         connectable.extend(torches.values().copied());
         connectable.extend(repeaters.values().copied());
+        connectable.extend(comparators.values().copied());
+        connectable.extend(observers.values().copied());
         connectable.insert(redstone_block);
         connectable.insert(lamp_off);
         connectable.insert(lamp_on);
@@ -156,6 +197,10 @@ impl VanillaWireStates {
             torch_info,
             repeaters,
             repeater_info,
+            comparators,
+            comparator_info,
+            observers,
+            observer_info,
             redstone_block,
             lamp_off,
             lamp_on,
@@ -199,6 +244,22 @@ impl VanillaWireStates {
         self.repeater_info.get(&state).copied()
     }
 
+    pub fn comparator_state(&self, front: Face, subtract: bool, lit: bool) -> StateId {
+        self.comparators[&(front, subtract, lit)]
+    }
+
+    pub fn comparator_info(&self, state: StateId) -> Option<(Face, bool, bool)> {
+        self.comparator_info.get(&state).copied()
+    }
+
+    pub fn observer_state(&self, front: Face, powered: bool) -> StateId {
+        self.observers[&(front, powered)]
+    }
+
+    pub fn observer_info(&self, state: StateId) -> Option<(Face, bool)> {
+        self.observer_info.get(&state).copied()
+    }
+
     pub fn redstone_block(&self) -> StateId {
         self.redstone_block
     }
@@ -239,6 +300,8 @@ struct Scan {
     lamps: BTreeMap<BlockPos, StateId>,
     repeaters: Vec<RepeaterEntry>,
     torches: Vec<TorchEntry>,
+    comparators: Vec<ComparatorEntry>,
+    observers: Vec<ObserverEntry>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -247,6 +310,7 @@ struct RepeaterEntry {
     front: Face,
     delay: u8,
     powered: bool,
+    locked: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -254,6 +318,21 @@ struct TorchEntry {
     pos: BlockPos,
     attached: Face,
     lit: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct ComparatorEntry {
+    pos: BlockPos,
+    front: Face,
+    subtract: bool,
+    lit: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct ObserverEntry {
+    pos: BlockPos,
+    front: Face,
+    powered: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -275,7 +354,15 @@ pub struct VanillaWireSystem {
     states: VanillaWireStates,
     repeaters: BTreeMap<BlockPos, RepeaterRuntime>,
     torches: BTreeMap<BlockPos, TorchRuntime>,
+    comparators: BTreeMap<BlockPos, u8>,
+    observers: BTreeMap<BlockPos, ObserverRuntime>,
     tick: u64,
+}
+
+#[derive(Clone, Debug)]
+struct ObserverRuntime {
+    machine: Observer,
+    front: Face,
 }
 
 impl VanillaWireSystem {
@@ -284,6 +371,8 @@ impl VanillaWireSystem {
             states,
             repeaters: BTreeMap::new(),
             torches: BTreeMap::new(),
+            comparators: BTreeMap::new(),
+            observers: BTreeMap::new(),
             tick: 0,
         }
     }
@@ -338,7 +427,10 @@ impl VanillaWireSystem {
             }
             let back = offset(entry.pos, entry.front.opposite());
             let input = power.level(back);
-            if let Some(output) = runtime.machine.tick(self.tick, input) {
+            if let Some(output) = runtime
+                .machine
+                .tick_with_lock(self.tick, input, entry.locked)
+            {
                 let desired = self
                     .states
                     .repeater_state(entry.front, entry.delay, output > 0);
@@ -378,7 +470,86 @@ impl VanillaWireSystem {
         self.repeaters.retain(|pos, _| seen_repeaters.contains(pos));
         self.torches.retain(|pos, _| seen_torches.contains(pos));
 
+        // Comparators are combinational analog components; iterate to a fixed
+        // point so chains settle deterministically within this tick.
+        let mut seen_comparators = BTreeSet::new();
+        for _ in 0..16 {
+            let scan = self.scan(world);
+            let power = scan.graph.solve();
+            let mut any = false;
+            for entry in &scan.comparators {
+                seen_comparators.insert(entry.pos);
+                let back = power.level(offset(entry.pos, entry.front.opposite()));
+                let sides = side_faces(entry.front)
+                    .into_iter()
+                    .map(|face| power.level(offset(entry.pos, face)))
+                    .max()
+                    .unwrap_or(0);
+                let output = if entry.subtract {
+                    back.saturating_sub(sides)
+                } else if sides > back {
+                    0
+                } else {
+                    back
+                };
+                let lit = output > 0;
+                let current = self.comparators.get(&entry.pos).copied().unwrap_or(0);
+                let desired = self
+                    .states
+                    .comparator_state(entry.front, entry.subtract, lit);
+                if current != output || (entry.lit != lit) {
+                    self.comparators.insert(entry.pos, output);
+                    if world.set_block(entry.pos, desired).is_ok() {
+                        changed.push(entry.pos);
+                    }
+                    any = true;
+                }
+            }
+            if !any {
+                break;
+            }
+        }
+        self.comparators
+            .retain(|pos, _| seen_comparators.contains(pos));
+
         changed.extend(self.apply_static(world));
+
+        // Observers detect post-update front states and emit their pulse from
+        // the back; a pulse change is propagated through wires/lamps in the
+        // same game tick.
+        let scan = self.scan(world);
+        let mut seen_observers = BTreeSet::new();
+        let mut observer_changed = false;
+        for entry in &scan.observers {
+            seen_observers.insert(entry.pos);
+            let front_state = world.get_block(offset(entry.pos, entry.front)).0;
+            let runtime = self
+                .observers
+                .entry(entry.pos)
+                .or_insert_with(|| ObserverRuntime {
+                    machine: Observer::with_state(front_state, entry.powered, self.tick),
+                    front: entry.front,
+                });
+            if runtime.front != entry.front
+                || (!runtime.machine.has_pulse() && runtime.machine.is_powered() != entry.powered)
+            {
+                *runtime = ObserverRuntime {
+                    machine: Observer::with_state(front_state, entry.powered, self.tick),
+                    front: entry.front,
+                };
+            }
+            if let Some(powered) = runtime.machine.tick(self.tick, front_state) {
+                let desired = self.states.observer_state(entry.front, powered);
+                if world.set_block(entry.pos, desired).is_ok() {
+                    changed.push(entry.pos);
+                    observer_changed = true;
+                }
+            }
+        }
+        self.observers.retain(|pos, _| seen_observers.contains(pos));
+        if observer_changed {
+            changed.extend(self.apply_static(world));
+        }
         changed
     }
 
@@ -416,6 +587,8 @@ impl VanillaWireSystem {
             lamps: BTreeMap::new(),
             repeaters: Vec::new(),
             torches: Vec::new(),
+            comparators: Vec::new(),
+            observers: Vec::new(),
         };
         for chunk_pos in world.chunk_positions() {
             let Some(chunk) = world.chunk(chunk_pos) else {
@@ -459,6 +632,7 @@ impl VanillaWireSystem {
                                     front,
                                     delay,
                                     powered,
+                                    locked: false,
                                 });
                                 if powered {
                                     scan.graph.insert(
@@ -467,6 +641,42 @@ impl VanillaWireSystem {
                                             power: 15,
                                             faces: FaceMask::from_faces(&[front]),
                                             strong_face: front,
+                                        },
+                                    );
+                                }
+                            } else if let Some((front, subtract, lit)) =
+                                self.states.comparator_info(state)
+                            {
+                                scan.comparators.push(ComparatorEntry {
+                                    pos,
+                                    front,
+                                    subtract,
+                                    lit,
+                                });
+                                let output = self.comparators.get(&pos).copied().unwrap_or(0);
+                                scan.graph.insert(
+                                    pos,
+                                    RedstoneRole::Producer {
+                                        power: output,
+                                        faces: FaceMask::from_faces(&[front]),
+                                        strong_face: front,
+                                    },
+                                );
+                            } else if let Some((front, powered)) = self.states.observer_info(state)
+                            {
+                                scan.observers.push(ObserverEntry {
+                                    pos,
+                                    front,
+                                    powered,
+                                });
+                                if powered {
+                                    let back = front.opposite();
+                                    scan.graph.insert(
+                                        pos,
+                                        RedstoneRole::Producer {
+                                            power: 15,
+                                            faces: FaceMask::from_faces(&[back]),
+                                            strong_face: back,
                                         },
                                     );
                                 }
@@ -493,7 +703,35 @@ impl VanillaWireSystem {
                 }
             }
         }
+        for entry in &mut scan.repeaters {
+            entry.locked = self.is_repeater_locked(world, entry.pos, entry.front);
+        }
         scan
+    }
+
+    /// A repeater is locked when a powered repeater points into either of its
+    /// sides. Comparator locking is added with the comparator milestone.
+    fn is_repeater_locked(&self, world: &World, pos: BlockPos, front: Face) -> bool {
+        let sides = match front {
+            Face::North | Face::South => [Face::East, Face::West],
+            Face::East | Face::West => [Face::North, Face::South],
+            Face::Up | Face::Down => return false,
+        };
+        for side in sides {
+            let neighbor = offset(pos, side);
+            let state = world.get_block(neighbor);
+            if let Some((nfront, _, true)) = self.states.repeater_info(state) {
+                if offset(neighbor, nfront) == pos {
+                    return true;
+                }
+            }
+            if let Some((nfront, _, true)) = self.states.comparator_info(state) {
+                if offset(neighbor, nfront) == pos {
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     fn connection_mask(&self, world: &World, pos: BlockPos) -> u8 {
@@ -515,6 +753,30 @@ impl VanillaWireSystem {
 fn offset(pos: BlockPos, face: Face) -> BlockPos {
     let [dx, dy, dz] = face.offset();
     BlockPos::new(pos.x + dx, pos.y + dy, pos.z + dz)
+}
+
+/// Comparator transfer function. `back`/`side` are 0..15.
+/// Compare mode outputs the back level unless the side is stronger; subtract
+/// mode outputs `back - side` clamped at zero. Evidence: Microsoft Learn guide
+/// (guide-level), with exact phase/edge behavior still INFERRED.
+pub fn comparator_output(back: u8, side: u8, subtract: bool) -> u8 {
+    let back = back.min(15);
+    let side = side.min(15);
+    if subtract {
+        back.saturating_sub(side)
+    } else if side > back {
+        0
+    } else {
+        back
+    }
+}
+
+fn side_faces(front: Face) -> [Face; 2] {
+    match front {
+        Face::North | Face::South => [Face::East, Face::West],
+        Face::East | Face::West => [Face::North, Face::South],
+        Face::Up | Face::Down => [Face::North, Face::South],
+    }
 }
 
 fn faces_except(face: Face) -> FaceMask {
@@ -759,6 +1021,187 @@ mod tests {
     fn wire_state_at_back(world: &World, sys: &VanillaWireSystem, x: i32) -> u8 {
         let state = world.get_block(pos(x, 1, 0));
         sys.states().wire_signal(state).expect("wire signal")
+    }
+
+    #[test]
+    fn comparator_transfer_function_compares_and_subtracts() {
+        assert_eq!(comparator_output(15, 0, false), 15);
+        assert_eq!(comparator_output(10, 8, false), 10);
+        assert_eq!(comparator_output(10, 12, false), 0);
+        assert_eq!(comparator_output(10, 10, false), 10);
+        assert_eq!(comparator_output(15, 4, true), 11);
+        assert_eq!(comparator_output(4, 15, true), 0);
+        assert_eq!(comparator_output(255, 0, false), 15);
+    }
+
+    #[test]
+    fn comparator_drives_wire_and_lamp_and_turns_off() {
+        let (_, mut sys) = setup();
+        let mut world = World::new(sys.states().air());
+        world
+            .set_block(pos(0, 1, 0), sys.states().redstone_block())
+            .unwrap();
+        world
+            .set_block(
+                pos(1, 1, 0),
+                sys.states().comparator_state(Face::East, false, false),
+            )
+            .unwrap();
+        world
+            .set_block(pos(2, 1, 0), sys.states().wire_state(0, 0))
+            .unwrap();
+        world
+            .set_block(pos(3, 1, 0), sys.states().lamp_off())
+            .unwrap();
+        sys.step(&mut world);
+        assert_eq!(
+            world.get_block(pos(1, 1, 0)),
+            sys.states().comparator_state(Face::East, false, true)
+        );
+        assert_eq!(wire_state_at(&world, &sys, 2).0, 15);
+        assert_eq!(world.get_block(pos(3, 1, 0)), sys.states().lamp_on());
+
+        world.set_block(pos(0, 1, 0), sys.states().air()).unwrap();
+        sys.step(&mut world);
+        assert_eq!(
+            world.get_block(pos(1, 1, 0)),
+            sys.states().comparator_state(Face::East, false, false)
+        );
+        assert_eq!(wire_state_at(&world, &sys, 2).0, 0);
+        assert_eq!(world.get_block(pos(3, 1, 0)), sys.states().lamp_off());
+    }
+
+    #[test]
+    fn comparator_compare_mode_is_blocked_by_a_stronger_side_input() {
+        let (_, mut sys) = setup();
+        let mut world = World::new(sys.states().air());
+        world
+            .set_block(pos(0, 1, 0), sys.states().redstone_block())
+            .unwrap();
+        for x in 1..=4 {
+            world
+                .set_block(pos(x, 1, 0), sys.states().wire_state(0, 0))
+                .unwrap();
+        }
+        world
+            .set_block(
+                pos(5, 1, 0),
+                sys.states().comparator_state(Face::East, false, false),
+            )
+            .unwrap();
+        // Back wire is 12; side source is 15, so compare outputs zero.
+        world
+            .set_block(pos(5, 1, 1), sys.states().redstone_block())
+            .unwrap();
+        world
+            .set_block(pos(6, 1, 0), sys.states().wire_state(0, 0))
+            .unwrap();
+        world
+            .set_block(pos(7, 1, 0), sys.states().lamp_off())
+            .unwrap();
+        sys.step(&mut world);
+        assert_eq!(
+            world.get_block(pos(5, 1, 0)),
+            sys.states().comparator_state(Face::East, false, false)
+        );
+        assert_eq!(wire_state_at(&world, &sys, 6).0, 0);
+        assert_eq!(world.get_block(pos(7, 1, 0)), sys.states().lamp_off());
+    }
+
+    #[test]
+    fn observer_pulses_back_when_its_front_block_changes() {
+        let (reg, mut sys) = setup();
+        let stone = reg.find("minecraft:stone").unwrap();
+        let mut world = World::new(sys.states().air());
+        world
+            .set_block(pos(0, 1, 0), sys.states().observer_state(Face::East, false))
+            .unwrap();
+        world
+            .set_block(pos(-1, 1, 0), sys.states().wire_state(0, 0))
+            .unwrap();
+        world
+            .set_block(pos(-2, 1, 0), sys.states().lamp_off())
+            .unwrap();
+
+        sys.step(&mut world); // initialize last-seen front (air)
+        assert_eq!(world.get_block(pos(-2, 1, 0)), sys.states().lamp_off());
+
+        world.set_block(pos(1, 1, 0), stone).unwrap();
+        sys.step(&mut world); // detect change -> pulse
+        assert_eq!(
+            world.get_block(pos(0, 1, 0)),
+            sys.states().observer_state(Face::East, true)
+        );
+        assert_eq!(
+            sys.states().wire_signal(world.get_block(pos(-1, 1, 0))),
+            Some(15)
+        );
+        assert_eq!(world.get_block(pos(-2, 1, 0)), sys.states().lamp_on());
+
+        sys.step(&mut world); // pulse still held
+        assert_eq!(world.get_block(pos(-2, 1, 0)), sys.states().lamp_on());
+        sys.step(&mut world); // one redstone tick elapsed -> pulse ends
+        assert_eq!(
+            world.get_block(pos(0, 1, 0)),
+            sys.states().observer_state(Face::East, false)
+        );
+        assert_eq!(world.get_block(pos(-2, 1, 0)), sys.states().lamp_off());
+
+        world.set_block(pos(1, 1, 0), sys.states().air()).unwrap();
+        sys.step(&mut world);
+        assert_eq!(world.get_block(pos(-2, 1, 0)), sys.states().lamp_on());
+    }
+
+    #[test]
+    fn powered_side_repeater_locks_output_and_unlocking_resumes() {
+        let (_, mut sys) = setup();
+        let mut world = repeater_world(&sys, 0);
+        // Lock source on the north side, pointing south into the repeater.
+        world
+            .set_block(
+                pos(1, 1, -1),
+                sys.states().repeater_state(Face::South, 0, false),
+            )
+            .unwrap();
+        world
+            .set_block(pos(1, 1, -2), sys.states().redstone_block())
+            .unwrap();
+        sys.step(&mut world);
+        sys.step(&mut world);
+        assert_eq!(world.get_block(pos(3, 1, 0)), sys.states().lamp_on());
+
+        // Lock and remove the input; output must freeze.
+        world
+            .set_block(
+                pos(1, 1, -1),
+                sys.states().repeater_state(Face::South, 0, true),
+            )
+            .unwrap();
+        world.set_block(pos(0, 1, 0), sys.states().air()).unwrap();
+        for _ in 0..6 {
+            sys.step(&mut world);
+        }
+        assert_eq!(
+            world.get_block(pos(1, 1, 0)),
+            sys.states().repeater_state(Face::East, 0, true)
+        );
+        assert_eq!(world.get_block(pos(3, 1, 0)), sys.states().lamp_on());
+
+        // Unlock: remove the lock source and let the low input turn A off.
+        world.set_block(pos(1, 1, -2), sys.states().air()).unwrap();
+        world
+            .set_block(
+                pos(1, 1, -1),
+                sys.states().repeater_state(Face::South, 0, false),
+            )
+            .unwrap();
+        sys.step(&mut world);
+        sys.step(&mut world);
+        assert_eq!(
+            world.get_block(pos(1, 1, 0)),
+            sys.states().repeater_state(Face::East, 0, false)
+        );
+        assert_eq!(world.get_block(pos(3, 1, 0)), sys.states().lamp_off());
     }
 
     #[test]
