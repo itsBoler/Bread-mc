@@ -467,6 +467,18 @@ emulator -list-avds → bread_test
 - Flat up-face icons only; vanilla item models/hand rendering remain open.
   **ARM64 hardware: NOT VERIFIED.**
 
+## 10aa. Phase 8l — runtime/scheduler persistence (2026-11-15)
+
+- **382/382** workspace tests; **10/10** samples-gated; **30/30** goldens
+  unchanged; Clippy/fmt clean.
+- Container/runtime codec round-trip/corruption tests; queue/scheduler restore;
+  continuation equivalence for repeater, torch, observer, comparator, piston
+  and pending block-update queue.
+- Clean-room APKs: arm64 `29e5a49b…`, x86_64 `51849b10…`; 44-file audit;
+  AVD 4/4.
+- Android world-save UX and Bedrock save-format compatibility remain open.
+  **ARM64 hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

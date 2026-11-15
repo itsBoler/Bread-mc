@@ -478,6 +478,18 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - 368 tests; 10/10 samples; 30/30 goldens; reproducible APKs; AVD 4/4.
 - Flat block-face icons only; no vanilla item models/hand rendering.
 
+## 9a. Phase 8l — runtime/scheduler persistence (DONE increment, 2026-11-15)
+
+**STATUS: DONE increment** (ADR-0032).
+- `BREADSIM1` container: world/entities + tick + pending block updates +
+  counters + redstone runtime.
+- Redstone codec for repeater queues, torch timers/burnout, comparator outputs,
+  observer pulses, piston timers.
+- Deterministic continuation tests for five pending-state scenarios and queued
+  updates.
+- 382 tests; 10/10 samples; 30/30 goldens; reproducible APKs; AVD 4/4.
+- Android world-save UX and Bedrock save compatibility remain open.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

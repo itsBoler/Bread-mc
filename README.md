@@ -94,6 +94,11 @@ fidelity against the Bedrock reference; not a voxel demo.
   deterministic generic producer/conductor/insulator/wire/consumer power graph, and an
   evidence-tagged behavioral corpus runner. No vanilla component behavior/timings are claimed
   or implemented yet. 306 tests; 29 goldens unchanged.
+- **Phase 8l — redstone/scheduler persistence:** done increment — `BREADSIM1` saves scheduler
+  tick, pending block updates, counters and in-flight redstone timers/pulses; save/restore
+  continuation matches uninterrupted runs for repeaters, torches, observers, comparators,
+  pistons and queued updates. 382 tests; 30 goldens unchanged; reproducible APKs; AVD 4/4.
+  Android world-save UX and Bedrock save compatibility remain open.
 - **Phase 7d — atlas item icons:** done increment — a textured UI pipeline samples block up-face
   tiles from the atlas for hotbar icons, under bitmap stack counts; HUD golden regenerated.
   368 tests; 30 goldens; reproducible APKs; icons verified on AVD. Vanilla item models, hand
