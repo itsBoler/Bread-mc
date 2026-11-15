@@ -413,6 +413,17 @@ emulator -list-avds → bread_test
 - Exact comparator/observer phase, Bedrock burnout self-loop/wake wiring,
   pistons and live-client parity remain open. **ARM64 hardware: NOT VERIFIED.**
 
+## 10v. Phase 8i — pistons (2026-11-15)
+
+- **354/354** workspace tests; **10/10** samples-gated; **30/30** goldens
+  unchanged; Clippy/fmt clean.
+- Piston timing/push/sticky/13-block refusal tests; world corpus for push and
+  sticky retraction.
+- Clean-room APKs: arm64 `db72f742…`, x86_64 `2028c929…`; 44-file audit;
+  AVD 4/4.
+- Exact Bedrock timing/order, slime/honey, entities and block-breaking
+  movement remain open. **ARM64 hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

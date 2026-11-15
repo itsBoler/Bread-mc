@@ -94,6 +94,11 @@ fidelity against the Bedrock reference; not a voxel demo.
   deterministic generic producer/conductor/insulator/wire/consumer power graph, and an
   evidence-tagged behavioral corpus runner. No vanilla component behavior/timings are claimed
   or implemented yet. 306 tests; 29 goldens unchanged.
+- **Phase 8i — pistons:** done increment — canonical piston/sticky-piston and head states,
+  inferred four-game-tick action, 12-block contiguous push with immovable refusal, and
+  normal/sticky retraction. 354 tests; 20 redstone corpus cases; 30 goldens unchanged;
+  reproducible APKs. No slime/honey chaining, entity/block-breaking movement or exact
+  Bedrock timing claims.
 - **Phase 8f/8g/8h — comparator, observer, locking, burnout:** done increment — analog
   compare/subtract comparator with side inputs and fixed-point chains, powered-side repeater/
   comparator locking, observer front-change pulses, and an inferred torch burnout/wake rate

@@ -431,6 +431,16 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
   reproducible APKs; AVD 4/4.
 - Pistons, full ordering/persistence and live-client comparison remain open.
 
+## 8v. Phase 8i — pistons (DONE increment, 2026-11-15)
+
+**STATUS: DONE increment** (ADR-0027).
+- Canonical piston/sticky/head states and facing_direction mapping.
+- Inferred four-game-tick action; 12-block contiguous push, immovable refusal,
+  normal/sticky retraction; world corpus.
+- 354 tests; 10/10 samples; 30/30 goldens; reproducible APKs; AVD 4/4.
+- No slime/honey, entities, block breaking, block entities or exact Bedrock
+  timing/order.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

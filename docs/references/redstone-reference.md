@@ -82,6 +82,18 @@ available in this environment.
     and wakes on a block update; Bedrock self-power-loop nuances are noted but
     not fully specified.
 
+### R3d — Pistons (community)
+
+- URLs: https://minecraft.wiki/w/Piston,
+  https://minecraft.wiki/w/Bedrock_Edition_data_values (accessed 2026-11-15)
+- Class: **COMMUNITY_DOCUMENTED**
+- Statements used:
+  - Pistons push at most 12 blocks; immovable/piston/head obstacles prevent a
+    push; sticky pistons pull one block back.
+  - `facing_direction` 0..5 maps to down/up/south/north/east/west.
+  - Start delay/extension/retraction timing is documented differently from
+    the Microsoft Learn guide; BREAD uses an inferred four-game-tick action.
+
 ### R3 — Bedrock P/C tick phases (community)
 
 - URLs: https://minecraft.wiki/w/Redstone_mechanics and
@@ -111,6 +123,7 @@ available in this environment.
 | Repeater locking | R3c | `Repeater::tick_with_lock`, world side detection | unit + world corpus |
 | Observer front-change pulse | R3c | `Observer`, world state wiring | unit + world corpus |
 | Torch burnout/wake | R3c | `RedstoneTorch` rate limiter | unit |
+| Piston extension/12-block push/sticky pull | R3d | `Piston` + world movement | unit + world corpus |
 
 ## 3. Explicitly UNKNOWN / not implemented
 
@@ -123,7 +136,9 @@ available in this environment.
   model.
 - Exact comparator/observer update phases and Bedrock 0-tick/edge differences.
 - Torch burnout self-power-loop and world block-update wake wiring.
-- Piston behavior and dynamic lamp lighting.
+- Exact piston timing/order, slime/honey propagation, entity pushing and
+  block-breaking movement rules.
+- Dynamic lamp lighting.
 - Comparator output-strength persistence (runtime state only).
 - Any behavior verified against a live Bedrock client.
 
