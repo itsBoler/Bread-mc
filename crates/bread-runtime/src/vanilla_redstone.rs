@@ -951,6 +951,63 @@ impl VanillaWireSystem {
         self.states.sticky_move.contains(&state)
     }
 
+    /// Plan a sticky retraction. The block directly behind the head is pulled
+    /// toward the piston; if it is slime/honey, movable neighbours join the
+    /// structure recursively (12-block limit). The head cell is treated as
+    /// vacated, so the target block may move into it.
+    fn plan_retract(
+        &self,
+        world: &World,
+        pos: BlockPos,
+        front: Face,
+    ) -> Option<BTreeMap<BlockPos, StateId>> {
+        let head = offset(pos, front);
+        let pull = front.opposite();
+        let first_pos = offset(head, front);
+        let first = world.get_block(first_pos);
+        if first == self.states.air() || !self.is_movable(first) {
+            return None;
+        }
+        let mut moving = BTreeMap::new();
+        moving.insert(first_pos, first);
+        let mut queue = Vec::new();
+        if self.is_sticky_move(first) {
+            queue.push(first_pos);
+        }
+        let mut index = 0;
+        while index < queue.len() {
+            let sticky = queue[index];
+            index += 1;
+            for face in Face::ALL {
+                let neighbor = offset(sticky, face);
+                if neighbor == pos || neighbor == head || moving.contains_key(&neighbor) {
+                    continue;
+                }
+                let state = world.get_block(neighbor);
+                if state == self.states.air() || !self.is_movable(state) {
+                    continue;
+                }
+                if moving.len() >= 12 {
+                    return None;
+                }
+                moving.insert(neighbor, state);
+                if self.is_sticky_move(state) {
+                    queue.push(neighbor);
+                }
+            }
+        }
+        for source in moving.keys() {
+            let dest = offset(*source, pull);
+            if dest == head || moving.contains_key(&dest) {
+                continue;
+            }
+            if world.get_block(dest) != self.states.air() {
+                return None;
+            }
+        }
+        Some(moving)
+    }
+
     /// Plan the complete push set. Direct front blocks move unconditionally;
     /// adjacent blocks of slime/honey blocks are pulled along recursively,
     /// bounded by 12. Returns `None` when blocked or over the limit.
@@ -1043,24 +1100,33 @@ impl VanillaWireSystem {
 
     fn retract_piston(&self, world: &mut World, entry: &PistonEntry) -> Vec<BlockPos> {
         let front = offset(entry.pos, entry.front);
-        let mut changed = Vec::new();
-        let head = self.states.head_info(world.get_block(front)).is_some();
-        if head && world.set_block(front, self.states.air()).is_ok() {
-            changed.push(front);
+        let head_present = self.states.head_info(world.get_block(front)).is_some();
+        if !head_present {
+            return Vec::new();
         }
-        if entry.sticky && head {
-            let behind = offset(front, entry.front);
-            let state = world.get_block(behind);
-            if self.is_movable(state) {
-                if world.set_block(front, state).is_ok() {
-                    changed.push(front);
+        let plan = if entry.sticky {
+            self.plan_retract(world, entry.pos, entry.front)
+        } else {
+            None
+        };
+        let mut changed = BTreeSet::new();
+        if world.set_block(front, self.states.air()).is_ok() {
+            changed.insert(front);
+        }
+        if let Some(plan) = plan {
+            for source in plan.keys() {
+                if world.set_block(*source, self.states.air()).is_ok() {
+                    changed.insert(*source);
                 }
-                if world.set_block(behind, self.states.air()).is_ok() {
-                    changed.push(behind);
+            }
+            for (source, state) in &plan {
+                let dest = offset(*source, entry.front.opposite());
+                if world.set_block(dest, *state).is_ok() {
+                    changed.insert(dest);
                 }
             }
         }
-        changed
+        changed.into_iter().collect()
     }
 
     fn apply_static(&self, world: &mut World) -> Vec<BlockPos> {
@@ -1906,6 +1972,33 @@ mod tests {
     }
 
     #[test]
+    fn sticky_piston_retraction_pulls_a_slime_chain_back() {
+        let (reg, mut sys) = setup();
+        let stone = reg.find("minecraft:stone").unwrap();
+        let slime = reg.find("minecraft:slime_block").unwrap();
+        let mut world = piston_world(&sys, true);
+        world.set_block(pos(1, 1, 0), slime).unwrap();
+        world.set_block(pos(2, 1, 0), stone).unwrap();
+        world.set_block(pos(1, 2, 0), stone).unwrap();
+        for _ in 0..5 {
+            sys.step(&mut world);
+        }
+        assert_eq!(world.get_block(pos(2, 1, 0)), slime);
+        assert_eq!(world.get_block(pos(3, 1, 0)), stone);
+        assert_eq!(world.get_block(pos(2, 2, 0)), stone);
+
+        world.set_block(pos(-1, 1, 0), sys.states().air()).unwrap();
+        for _ in 0..5 {
+            sys.step(&mut world);
+        }
+        assert_eq!(world.get_block(pos(1, 1, 0)), slime);
+        assert_eq!(world.get_block(pos(2, 1, 0)), stone);
+        assert_eq!(world.get_block(pos(1, 2, 0)), stone);
+        assert_eq!(world.get_block(pos(3, 1, 0)), sys.states().air());
+        assert_eq!(world.get_block(pos(2, 2, 0)), sys.states().air());
+    }
+
+    #[test]
     fn slime_piston_drags_adjacent_movable_blocks() {
         let (reg, mut sys) = setup();
         let stone = reg.find("minecraft:stone").unwrap();
@@ -1927,6 +2020,44 @@ mod tests {
             world.get_block(pos(2, 2, 0)),
             stone,
             "block attached to slime is dragged along"
+        );
+    }
+
+    #[test]
+    fn piston_refuses_conflicting_destinations_for_dragged_blocks() {
+        let (reg, mut sys) = setup();
+        let stone = reg.find("minecraft:stone").unwrap();
+        let slime = reg.find("minecraft:slime_block").unwrap();
+        let obsidian = reg.find("minecraft:obsidian").unwrap();
+        let mut world = piston_world(&sys, false);
+        world.set_block(pos(1, 1, 0), slime).unwrap();
+        world.set_block(pos(1, 2, 0), stone).unwrap();
+        // The side stone would move into an immovable cell.
+        world.set_block(pos(2, 2, 0), obsidian).unwrap();
+        for _ in 0..5 {
+            sys.step(&mut world);
+        }
+        assert_eq!(world.get_block(pos(1, 1, 0)), slime);
+        assert_eq!(world.get_block(pos(1, 2, 0)), stone);
+        assert_eq!(world.get_block(pos(2, 2, 0)), obsidian);
+    }
+
+    #[test]
+    fn piston_refuses_to_push_into_an_adjacent_piston() {
+        let (reg, mut sys) = setup();
+        let stone = reg.find("minecraft:stone").unwrap();
+        let mut world = piston_world(&sys, false);
+        world.set_block(pos(1, 1, 0), stone).unwrap();
+        world
+            .set_block(pos(2, 1, 0), sys.states().piston_state(Face::West, false))
+            .unwrap();
+        for _ in 0..5 {
+            sys.step(&mut world);
+        }
+        assert_eq!(world.get_block(pos(1, 1, 0)), stone);
+        assert_eq!(
+            world.get_block(pos(2, 1, 0)),
+            sys.states().piston_state(Face::West, false)
         );
     }
 

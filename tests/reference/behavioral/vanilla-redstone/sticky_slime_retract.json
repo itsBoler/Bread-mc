@@ -1,0 +1,23 @@
+{
+  "id": "sticky_slime_retract",
+  "evidence_class": "COMMUNITY_DOCUMENTED",
+  "source": "Minecraft Wiki Sticky Piston/Slime Block (accessed 2026-11-15): sticky blocks drag adjacent movable blocks when pulled; BREAD propagates one recursive sticky structure",
+  "steps": 10,
+  "blocks": [
+    {"pos": [-1, 1, 0], "state": "minecraft:redstone_block"},
+    {"pos": [0, 1, 0], "state": "minecraft:sticky_piston[facing_direction=4]"},
+    {"pos": [1, 1, 0], "state": "minecraft:slime_block"},
+    {"pos": [2, 1, 0], "state": "minecraft:stone"},
+    {"pos": [1, 2, 0], "state": "minecraft:stone"}
+  ],
+  "events": [
+    {"tick": 6, "blocks": [{"pos": [-1, 1, 0], "state": "minecraft:air"}]}
+  ],
+  "expected": [
+    {"pos": [1, 1, 0], "state": "minecraft:slime_block"},
+    {"pos": [2, 1, 0], "state": "minecraft:stone"},
+    {"pos": [1, 2, 0], "state": "minecraft:stone"},
+    {"pos": [3, 1, 0], "state": "minecraft:air"},
+    {"pos": [2, 2, 0], "state": "minecraft:air"}
+  ]
+}
