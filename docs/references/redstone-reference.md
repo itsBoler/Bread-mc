@@ -134,7 +134,9 @@ available in this environment.
 - Piston push/pull limits, block movement order, sticky behavior, quasiconnectivity.
 - Exact Bedrock step-up/down edge cases beyond BREAD's inferred solid/air rule
   (vertical wire shape generation remains unverified).
-- Exact comparator/observer update phases and Bedrock 0-tick/edge differences.
+- Exact comparator/observer update phases and Bedrock 0-tick/edge differences;
+  see `docs/validation/redstone-update-order-research.md` for the active
+  hypothesis/fixture track.
 - Torch burnout self-power-loop and world block-update wake wiring.
 - Exact piston timing/order, slime/honey propagation, entity pushing and
   block-breaking movement rules.

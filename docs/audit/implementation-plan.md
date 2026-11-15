@@ -508,6 +508,22 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - 387 tests; 10/10 samples; 30/30 goldens; reproducible APKs; AVD 4/4.
 - Entity transport and exact Bedrock ordering remain open.
 
+## 9d. Phase 8o — canonical redstone rendering (DONE increment, 2026-11-15)
+
+**STATUS: DONE increment** (ADR-0035).
+- Canonical vanilla redstone states rendered through the real mesh path with
+  BREAD fixture textures; new `vanilla_redstone_320x180.png` golden.
+- 388 tests; 10/10 samples; 31/31 goldens; APK hashes unchanged; AVD 4/4.
+- Vanilla component models/materials and in-game asset integration remain open.
+
+## 9e. Redstone update-order research track (ACTIVE, 2026-11-15)
+
+- `docs/validation/redstone-update-order-research.md` defines the reproducible
+  fixture set, competing hypotheses H1–H6, observation template and promotion
+  rules.
+- No hypothesis is treated as Bedrock truth; exact ordering remains UNKNOWN
+  until live observations exist.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

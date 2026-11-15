@@ -2,7 +2,7 @@
 
 **Created:** 2026-11-14
 **Source of truth:** `docs/PRD.md` (664 lines) and `docs/MASTER_ENGINEERING_DIRECTIVE`
-**Latest accepted baseline:** `0bde61a1` (Phase 8n sticky retraction chains)
+**Latest accepted baseline:** `39dfc727` (Phase 8o vanilla redstone rendering)
 **Status legend:** DONE = implemented + validated · PARTIAL = subset implemented ·
 MISSING = absent · BLOCKED = external dependency · UNVERIFIED = implemented but lacks
 required reference/hardware validation.
@@ -24,7 +24,7 @@ measurements, limitations, and requirements satisfied.
 | 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures + five specialized families done; remaining specialized families and water/transparency open |
 | 6 World & simulation foundations | PARTIAL | block states/collision, streaming + GPU eviction, BREADSIM1 world/entity/runtime persistence, entity integration/event queue; entity behavior and budgeted/background streaming missing |
 | 7 Gameplay integration | PARTIAL | controller/physics/touch, break/place, stacks/counts, held-break+drops, persistence, HUD, atlas item icons; no crafting, tools, item models or hand rendering |
-| 8 Redstone engine | PARTIAL | components, locking/burnout, push/sticky chains/slime-honey, order/replay, timer persistence; Bedrock order unproven |
+| 8 Redstone engine | PARTIAL | components, locking/burnout, piston chains, order/replay, timer persistence, canonical-state render golden; Bedrock order unproven |
 
 ---
 
@@ -147,7 +147,9 @@ measurements, limitations, and requirements satisfied.
 | Redstone components | PARTIAL | wire/repeater/torch/comparator/observer/piston/lamp states transition in the headless world; locking + burnout | slime/honey, behavior-handler breadth |
 | Signal propagation/ordering | PARTIAL | deterministic phase order + wire step-up/down links, replay + snapshot persistence | Bedrock update-order parity/vertical edge rules UNKNOWN |
 | Power calculations/interactions | PARTIAL | wire/comparator/torch/repeater, 12-block piston push, sticky/slime/honey retraction chains, destination/adjacent-piston validation | piston timing, entity transport, full immovable list |
-| Bedrock-specific validation | PARTIAL | 4 graph + 5 component + 15 world corpus cases; combined replay; samples-gated schemas | live-client reference captures |
+| Bedrock-specific validation | PARTIAL | 4 graph + 5 component + 15 world corpus cases; combined replay; canonical redstone render golden; samples-gated schemas | live-client reference captures |
+| Exact update ordering/timing | UNKNOWN | BREAD deterministic phase order + research track/hypotheses/fixtures | live Bedrock tick-by-tick observations |
+| Redstone component rendering | PARTIAL | canonical states through real mesh path with BREAD fixture textures (`vanilla_redstone_320x180.png`) | vanilla models/materials/animation and in-game asset integration |
 
 ### 2.8 Android runtime (PRD §9)
 
@@ -186,7 +188,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
 | Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
-| Regression tests | PARTIAL | 387 tests, 30 goldens + 24 redstone corpus cases | live-client behavioral corpus |
+| Regression tests | PARTIAL | 388 tests, 31 goldens + 24 redstone corpus cases | live-client behavioral corpus |
 
 ---
 
@@ -366,6 +368,10 @@ spawn/save/restore/integrate. Bedrock entity behavior/AI remains open.
   (`0bde61a1`). Reverse sticky structures, head-vacated/destination validation,
   conflicting-destination and adjacent-piston refusal, corpus. Entity transport,
   full immovable lists and exact ordering remain open.
+- **8o — Canonical redstone rendering:** DONE increment (`39dfc727`). Vanilla
+  component states render through the real mesh path with BREAD fixture
+  textures and a new golden. Vanilla models/materials and in-game asset
+  integration remain open.
 - DoD: behavioral tests against documented Bedrock semantics; performance budget;
   unresolved discrepancies documented as UNKNOWN/INFERRED.
 
@@ -423,3 +429,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `22df0b9e` | Phase 8l | BREADSIM1 scheduler/block-update/redstone runtime persistence, deterministic continuation tests; 382 tests; APKs 29e5a49b/51849b10; AVD 4/4 | PRD §7.2/§8 |
 | `4ddae2b6` | Phase 8m | slime/honey recursive piston drag, 12-limit/destination validation, corpus; 384 tests; APKs d68460ba/6bb8ce2f; AVD 4/4 | PRD §8.1 |
 | `0bde61a1` | Phase 8n | sticky slime/honey retraction chains, conflicting-destination/adjacent-piston validation; 387 tests; APKs 2d1010ac/bb5525c4; AVD 4/4 | PRD §8.1 |
+| `39dfc727` | Phase 8o | canonical vanilla redstone render golden (31st golden); 388 tests; APK hashes unchanged; AVD 4/4 | PRD §5.2/§8.1 |

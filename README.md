@@ -94,6 +94,10 @@ fidelity against the Bedrock reference; not a voxel demo.
   deterministic generic producer/conductor/insulator/wire/consumer power graph, and an
   evidence-tagged behavioral corpus runner. No vanilla component behavior/timings are claimed
   or implemented yet. 306 tests; 29 goldens unchanged.
+- **Phase 8o — vanilla redstone rendering:** done increment — canonical wire/torch/repeater/
+  comparator/observer/piston/lamp states render through the real block-table/mesher path with
+  BREAD fixture textures and a new golden. 388 tests; 31 goldens; APK hashes unchanged; AVD 4/4.
+  Vanilla component models/materials and in-game asset integration remain open.
 - **Phase 8n — sticky retraction chains:** done increment — reverse slime/honey structure pulls,
   destination/head validation, 12-block limit, conflicting-destination and adjacent-piston
   refusal; sticky slime-chain corpus. 387 tests; 30 goldens unchanged; reproducible APKs;

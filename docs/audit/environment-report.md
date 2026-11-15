@@ -500,6 +500,22 @@ emulator -list-avds → bread_test
 - Entity transport and exact Bedrock ordering remain open. **ARM64 hardware:
   NOT VERIFIED.**
 
+## 10dd. Phase 8o — canonical redstone rendering (2026-11-15)
+
+- **388/388** workspace tests; **10/10** samples-gated; **31/31** goldens
+  (prior 30 unchanged); Clippy/fmt clean.
+- New canonical redstone render golden through the real mesh path; AVD 4/4.
+- APK hashes unchanged: arm64 `2d1010ac…`, x86_64 `bb5525c4…`; 44-file audit.
+- BREAD fixture textures/cube stand-ins only; vanilla models/in-game assets
+  remain open. **ARM64 hardware: NOT VERIFIED.**
+
+## 10ee. Redstone update-order research track (2026-11-15)
+
+- Added `docs/validation/redstone-update-order-research.md`: canonical fixtures,
+  hypotheses H1–H6, observation record template and promotion rules.
+- Exact Bedrock update ordering remains **UNKNOWN**; no live reference run was
+  available. BREAD determinism is documented separately (ADR-0028).
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.
