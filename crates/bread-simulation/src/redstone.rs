@@ -447,6 +447,72 @@ impl Repeater {
     }
 }
 
+/// Piston extension/retraction scheduler.
+///
+/// Evidence is conflicting: the Microsoft Learn guide says one tick to extend
+/// and zero to retract, while the Minecraft Wiki documents a fixed 2-game-tick
+/// start delay plus 2-game-tick movement on Bedrock. BREAD uses the detailed
+/// community timing as an explicit **INFERRED** choice: four game ticks from a
+/// power change to the head state change. Push limits/movement are handled by
+/// the world adapter.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Piston {
+    extended: bool,
+    pending: Option<(u64, bool)>,
+}
+
+pub const PISTON_ACTION_GAME_TICKS: u64 = 4;
+
+impl Piston {
+    pub fn new() -> Self {
+        Self {
+            extended: false,
+            pending: None,
+        }
+    }
+
+    pub fn with_extended(extended: bool) -> Self {
+        Self {
+            extended,
+            pending: None,
+        }
+    }
+
+    pub fn is_extended(&self) -> bool {
+        self.extended
+    }
+
+    pub fn pending(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    /// Advance one game tick. Returns the new extended state on the tick the
+    /// head state changes.
+    pub fn tick(&mut self, now: u64, powered: bool) -> Option<bool> {
+        if let Some((due, desired)) = self.pending {
+            if now >= due {
+                self.pending = None;
+                self.extended = desired;
+                return Some(self.extended);
+            }
+            if desired != powered {
+                self.pending = Some((now + PISTON_ACTION_GAME_TICKS, powered));
+            }
+            return None;
+        }
+        if powered != self.extended {
+            self.pending = Some((now + PISTON_ACTION_GAME_TICKS, powered));
+        }
+        None
+    }
+}
+
+impl Default for Piston {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Observer edge detector: emits a one-redstone-tick pulse when the block in
 /// front changes state.
 ///
@@ -800,6 +866,21 @@ mod tests {
         assert_eq!(r.tick_with_lock(8, 15, true), None);
         assert_eq!(r.output(), 0);
         assert_eq!(r.pending_transitions(), 0);
+    }
+
+    #[test]
+    fn piston_extends_and_retracts_after_the_inferred_delay() {
+        let mut piston = Piston::new();
+        assert_eq!(piston.tick(1, true), None);
+        for tick in 2..5 {
+            assert_eq!(piston.tick(tick, true), None, "tick {tick}");
+        }
+        assert_eq!(piston.tick(5, true), Some(true));
+        assert_eq!(piston.tick(6, false), None);
+        for tick in 7..10 {
+            assert_eq!(piston.tick(tick, false), None, "tick {tick}");
+        }
+        assert_eq!(piston.tick(10, false), Some(false));
     }
 
     #[test]

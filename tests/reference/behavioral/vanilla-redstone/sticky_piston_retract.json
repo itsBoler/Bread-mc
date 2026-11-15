@@ -1,0 +1,18 @@
+{
+  "id": "sticky_piston_retract",
+  "evidence_class": "COMMUNITY_DOCUMENTED",
+  "source": "Minecraft Wiki Piston (accessed 2026-11-15): a sticky piston pulls one block back on retraction; timing is inferred",
+  "steps": 10,
+  "blocks": [
+    {"pos": [-1, 1, 0], "state": "minecraft:redstone_block"},
+    {"pos": [0, 1, 0], "state": "minecraft:sticky_piston[facing_direction=4]"},
+    {"pos": [1, 1, 0], "state": "minecraft:stone"}
+  ],
+  "events": [
+    {"tick": 6, "blocks": [{"pos": [-1, 1, 0], "state": "minecraft:air"}]}
+  ],
+  "expected": [
+    {"pos": [1, 1, 0], "state": "minecraft:stone"},
+    {"pos": [2, 1, 0], "state": "minecraft:air"}
+  ]
+}

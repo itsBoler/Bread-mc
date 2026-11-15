@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bread_core::grid::BlockPos;
 use bread_simulation::{
-    Face, FaceMask, Observer, PowerGraph, RedstoneRole, RedstoneTorch, Repeater,
+    Face, FaceMask, Observer, Piston, PowerGraph, RedstoneRole, RedstoneTorch, Repeater,
 };
 use bread_world::{StateId, StateRegistry, World};
 
@@ -47,6 +47,17 @@ fn face_bit(face: Face) -> Option<u8> {
 
 fn horizontal_faces() -> [Face; 4] {
     [Face::North, Face::East, Face::South, Face::West]
+}
+
+fn piston_value(face: Face) -> u8 {
+    match face {
+        Face::Down => 0,
+        Face::Up => 1,
+        Face::South => 2,
+        Face::North => 3,
+        Face::East => 4,
+        Face::West => 5,
+    }
 }
 
 fn cardinal_name(face: Face) -> &'static str {
@@ -85,6 +96,11 @@ pub struct VanillaWireStates {
     comparator_info: BTreeMap<StateId, (Face, bool, bool)>,
     observers: BTreeMap<(Face, bool), StateId>,
     observer_info: BTreeMap<StateId, (Face, bool)>,
+    pistons: BTreeMap<(Face, bool), StateId>,
+    piston_info: BTreeMap<StateId, (Face, bool)>,
+    heads: BTreeMap<(Face, bool), StateId>,
+    head_info: BTreeMap<StateId, (Face, bool)>,
+    immovable: BTreeSet<StateId>,
     redstone_block: StateId,
     lamp_off: StateId,
     lamp_on: StateId,
@@ -175,6 +191,36 @@ impl VanillaWireStates {
             }
         }
 
+        let mut pistons = BTreeMap::new();
+        let mut piston_info = BTreeMap::new();
+        let mut heads = BTreeMap::new();
+        let mut head_info = BTreeMap::new();
+        for front in Face::ALL {
+            for sticky in [false, true] {
+                let base = if sticky {
+                    "minecraft:sticky_piston"
+                } else {
+                    "minecraft:piston"
+                };
+                let id = registry
+                    .register(format!("{base}[facing_direction={}]", piston_value(front)))?;
+                pistons.insert((front, sticky), id);
+                piston_info.insert(id, (front, sticky));
+                let head = if sticky {
+                    "minecraft:sticky_piston_arm_collision"
+                } else {
+                    "minecraft:piston_arm_collision"
+                };
+                let id = registry
+                    .register(format!("{head}[facing_direction={}]", piston_value(front)))?;
+                heads.insert((front, sticky), id);
+                head_info.insert(id, (front, sticky));
+            }
+        }
+        let mut immovable = BTreeSet::new();
+        immovable.insert(registry.register("minecraft:obsidian")?);
+        immovable.insert(registry.register("minecraft:bedrock")?);
+
         let redstone_block = registry.register("minecraft:redstone_block")?;
         let lamp_off = registry.register("minecraft:redstone_lamp")?;
         let lamp_on = registry.register("minecraft:lit_redstone_lamp")?;
@@ -185,6 +231,7 @@ impl VanillaWireStates {
         connectable.extend(repeaters.values().copied());
         connectable.extend(comparators.values().copied());
         connectable.extend(observers.values().copied());
+        connectable.extend(pistons.values().copied());
         connectable.insert(redstone_block);
         connectable.insert(lamp_off);
         connectable.insert(lamp_on);
@@ -201,6 +248,11 @@ impl VanillaWireStates {
             comparator_info,
             observers,
             observer_info,
+            pistons,
+            piston_info,
+            heads,
+            head_info,
+            immovable,
             redstone_block,
             lamp_off,
             lamp_on,
@@ -260,6 +312,22 @@ impl VanillaWireStates {
         self.observer_info.get(&state).copied()
     }
 
+    pub fn piston_state(&self, front: Face, sticky: bool) -> StateId {
+        self.pistons[&(front, sticky)]
+    }
+
+    pub fn piston_info(&self, state: StateId) -> Option<(Face, bool)> {
+        self.piston_info.get(&state).copied()
+    }
+
+    pub fn head_state(&self, front: Face, sticky: bool) -> StateId {
+        self.heads[&(front, sticky)]
+    }
+
+    pub fn head_info(&self, state: StateId) -> Option<(Face, bool)> {
+        self.head_info.get(&state).copied()
+    }
+
     pub fn redstone_block(&self) -> StateId {
         self.redstone_block
     }
@@ -302,6 +370,7 @@ struct Scan {
     torches: Vec<TorchEntry>,
     comparators: Vec<ComparatorEntry>,
     observers: Vec<ObserverEntry>,
+    pistons: Vec<PistonEntry>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -335,6 +404,14 @@ struct ObserverEntry {
     powered: bool,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct PistonEntry {
+    pos: BlockPos,
+    front: Face,
+    sticky: bool,
+    extended: bool,
+}
+
 #[derive(Clone, Debug)]
 struct RepeaterRuntime {
     machine: Repeater,
@@ -356,6 +433,7 @@ pub struct VanillaWireSystem {
     torches: BTreeMap<BlockPos, TorchRuntime>,
     comparators: BTreeMap<BlockPos, u8>,
     observers: BTreeMap<BlockPos, ObserverRuntime>,
+    pistons: BTreeMap<BlockPos, PistonRuntime>,
     tick: u64,
 }
 
@@ -363,6 +441,13 @@ pub struct VanillaWireSystem {
 struct ObserverRuntime {
     machine: Observer,
     front: Face,
+}
+
+#[derive(Clone, Debug)]
+struct PistonRuntime {
+    machine: Piston,
+    front: Face,
+    sticky: bool,
 }
 
 impl VanillaWireSystem {
@@ -373,6 +458,7 @@ impl VanillaWireSystem {
             torches: BTreeMap::new(),
             comparators: BTreeMap::new(),
             observers: BTreeMap::new(),
+            pistons: BTreeMap::new(),
             tick: 0,
         }
     }
@@ -550,6 +636,128 @@ impl VanillaWireSystem {
         if observer_changed {
             changed.extend(self.apply_static(world));
         }
+
+        let scan = self.scan(world);
+        let power = scan.graph.solve();
+        let mut seen_pistons = BTreeSet::new();
+        let mut piston_changed = false;
+        for entry in &scan.pistons {
+            seen_pistons.insert(entry.pos);
+            let can_extend = self.can_extend(world, entry.pos, entry.front);
+            let runtime = self
+                .pistons
+                .entry(entry.pos)
+                .or_insert_with(|| PistonRuntime {
+                    machine: Piston::with_extended(entry.extended),
+                    front: entry.front,
+                    sticky: entry.sticky,
+                });
+            if runtime.front != entry.front
+                || runtime.sticky != entry.sticky
+                || (!runtime.machine.pending() && runtime.machine.is_extended() != entry.extended)
+            {
+                *runtime = PistonRuntime {
+                    machine: Piston::with_extended(entry.extended),
+                    front: entry.front,
+                    sticky: entry.sticky,
+                };
+            }
+            let mut powered = false;
+            for face in Face::ALL {
+                if face != entry.front {
+                    powered |= power.level(offset(entry.pos, face)) > 0;
+                }
+            }
+            let input = powered && (entry.extended || can_extend);
+            if let Some(extended) = runtime.machine.tick(self.tick, input) {
+                if extended {
+                    changed.extend(self.extend_piston(world, entry));
+                } else {
+                    changed.extend(self.retract_piston(world, entry));
+                }
+                piston_changed = true;
+            }
+        }
+        self.pistons.retain(|pos, _| seen_pistons.contains(pos));
+        if piston_changed {
+            changed.extend(self.apply_static(world));
+        }
+        changed
+    }
+
+    fn can_extend(&self, world: &World, pos: BlockPos, front: Face) -> bool {
+        let mut at = offset(pos, front);
+        for _ in 0..12 {
+            let state = world.get_block(at);
+            if state == self.states.air() {
+                return true;
+            }
+            if !self.is_movable(state) {
+                return false;
+            }
+            at = offset(at, front);
+        }
+        world.get_block(at) == self.states.air()
+    }
+
+    fn is_movable(&self, state: StateId) -> bool {
+        state != self.states.air()
+            && self.states.head_info(state).is_none()
+            && self.states.piston_info(state).is_none()
+            && !self.states.immovable.contains(&state)
+    }
+
+    fn extend_piston(&self, world: &mut World, entry: &PistonEntry) -> Vec<BlockPos> {
+        let front = offset(entry.pos, entry.front);
+        let mut cells = Vec::new();
+        let mut at = front;
+        for _ in 0..12 {
+            let state = world.get_block(at);
+            if state == self.states.air() {
+                break;
+            }
+            if !self.is_movable(state) {
+                return Vec::new();
+            }
+            cells.push((at, state));
+            at = offset(at, entry.front);
+        }
+        if cells.len() == 12 && world.get_block(at) != self.states.air() {
+            return Vec::new();
+        }
+        let mut changed = Vec::new();
+        for (pos, state) in cells.iter().rev() {
+            let dest = offset(*pos, entry.front);
+            if world.set_block(dest, *state).is_ok() {
+                changed.push(dest);
+            }
+        }
+        let head = self.states.head_state(entry.front, entry.sticky);
+        if world.set_block(front, head).is_ok() {
+            changed.push(front);
+        }
+        changed
+    }
+
+    fn retract_piston(&self, world: &mut World, entry: &PistonEntry) -> Vec<BlockPos> {
+        let front = offset(entry.pos, entry.front);
+        let mut changed = Vec::new();
+        let head = self.states.head_info(world.get_block(front)).is_some();
+        if head && world.set_block(front, self.states.air()).is_ok() {
+            changed.push(front);
+        }
+        if entry.sticky && head {
+            let behind = offset(front, entry.front);
+            let state = world.get_block(behind);
+            if self.is_movable(state) {
+                if world.set_block(front, state).is_ok() {
+                    changed.push(front);
+                }
+                if world.set_block(behind, self.states.air()).is_ok() {
+                    changed.push(behind);
+                }
+            }
+        }
         changed
     }
 
@@ -589,6 +797,7 @@ impl VanillaWireSystem {
             torches: Vec::new(),
             comparators: Vec::new(),
             observers: Vec::new(),
+            pistons: Vec::new(),
         };
         for chunk_pos in world.chunk_positions() {
             let Some(chunk) = world.chunk(chunk_pos) else {
@@ -680,6 +889,19 @@ impl VanillaWireSystem {
                                         },
                                     );
                                 }
+                            } else if let Some((front, sticky)) = self.states.piston_info(state) {
+                                let extended = self
+                                    .states
+                                    .head_info(world.get_block(offset(pos, front)))
+                                    .is_some();
+                                scan.pistons.push(PistonEntry {
+                                    pos,
+                                    front,
+                                    sticky,
+                                    extended,
+                                });
+                            } else if self.states.head_info(state).is_some() {
+                                // Piston heads are immovable and non-conductive.
                             } else if state == self.states.redstone_block() {
                                 scan.graph.insert(
                                     pos,
@@ -1106,6 +1328,82 @@ mod tests {
         );
         assert_eq!(wire_state_at(&world, &sys, 6).0, 0);
         assert_eq!(world.get_block(pos(7, 1, 0)), sys.states().lamp_off());
+    }
+
+    fn piston_world(sys: &VanillaWireSystem, sticky: bool) -> World {
+        let mut world = World::new(sys.states().air());
+        world
+            .set_block(pos(0, 1, 0), sys.states().piston_state(Face::East, sticky))
+            .unwrap();
+        world
+            .set_block(pos(-1, 1, 0), sys.states().redstone_block())
+            .unwrap();
+        world
+    }
+
+    #[test]
+    fn piston_pushes_one_block_and_places_head() {
+        let (reg, mut sys) = setup();
+        let stone = reg.find("minecraft:stone").unwrap();
+        let mut world = piston_world(&sys, false);
+        world.set_block(pos(1, 1, 0), stone).unwrap();
+        for _ in 0..5 {
+            sys.step(&mut world);
+        }
+        assert_eq!(
+            world.get_block(pos(1, 1, 0)),
+            sys.states().head_state(Face::East, false)
+        );
+        assert_eq!(world.get_block(pos(2, 1, 0)), stone);
+        assert_eq!(
+            world.get_block(pos(0, 1, 0)),
+            sys.states().piston_state(Face::East, false)
+        );
+
+        world.set_block(pos(-1, 1, 0), sys.states().air()).unwrap();
+        for _ in 0..5 {
+            sys.step(&mut world);
+        }
+        assert_eq!(world.get_block(pos(1, 1, 0)), sys.states().air());
+        assert_eq!(
+            world.get_block(pos(2, 1, 0)),
+            stone,
+            "normal piston leaves the pushed block"
+        );
+    }
+
+    #[test]
+    fn sticky_piston_pulls_one_block_back_on_retraction() {
+        let (reg, mut sys) = setup();
+        let stone = reg.find("minecraft:stone").unwrap();
+        let mut world = piston_world(&sys, true);
+        world.set_block(pos(1, 1, 0), stone).unwrap();
+        for _ in 0..5 {
+            sys.step(&mut world);
+        }
+        assert_eq!(world.get_block(pos(2, 1, 0)), stone);
+        world.set_block(pos(-1, 1, 0), sys.states().air()).unwrap();
+        for _ in 0..5 {
+            sys.step(&mut world);
+        }
+        assert_eq!(world.get_block(pos(1, 1, 0)), stone);
+        assert_eq!(world.get_block(pos(2, 1, 0)), sys.states().air());
+    }
+
+    #[test]
+    fn piston_refuses_to_push_thirteen_blocks() {
+        let (reg, mut sys) = setup();
+        let stone = reg.find("minecraft:stone").unwrap();
+        let mut world = piston_world(&sys, false);
+        for x in 1..=13 {
+            world.set_block(pos(x, 1, 0), stone).unwrap();
+        }
+        for _ in 0..5 {
+            sys.step(&mut world);
+        }
+        assert_eq!(world.get_block(pos(1, 1, 0)), stone);
+        assert_eq!(world.get_block(pos(13, 1, 0)), stone);
+        assert_eq!(world.get_block(pos(14, 1, 0)), sys.states().air());
     }
 
     #[test]
