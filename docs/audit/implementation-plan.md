@@ -441,6 +441,15 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - No slime/honey, entities, block breaking, block entities or exact Bedrock
   timing/order.
 
+## 8w. Phase 8j — deterministic order/replay/persistence (DONE increment, 2026-11-15)
+
+**STATUS: DONE increment** (ADR-0028).
+- Explicit redstone phase order with block-ordered scans/change lists.
+- Combined repeater→comparator corpus and 12-tick replay with source removal.
+- Engine snapshot/restore of canonical redstone states.
+- 356 tests; 21 corpus cases; 10/10 samples; 30/30 goldens.
+- Bedrock order parity and runtime timer/pulse persistence remain open.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

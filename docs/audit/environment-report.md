@@ -424,6 +424,17 @@ emulator -list-avds → bread_test
 - Exact Bedrock timing/order, slime/honey, entities and block-breaking
   movement remain open. **ARM64 hardware: NOT VERIFIED.**
 
+## 10w. Phase 8j — deterministic order/replay/persistence (2026-11-15)
+
+- **356/356** workspace tests; **10/10** samples-gated; **30/30** goldens
+  unchanged; Clippy/fmt clean.
+- Combined repeater→comparator replay (12 ticks, source removal), engine
+  snapshot/restore of redstone states, 21 redstone corpus cases.
+- APK hashes remain arm64 `db72f742…`, x86_64 `2028c929…` (no production
+  renderer changes in this slice).
+- Bedrock update-order parity and timer persistence remain open. **ARM64
+  hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

@@ -2,7 +2,7 @@
 
 **Created:** 2026-11-14
 **Source of truth:** `docs/PRD.md` (664 lines) and `docs/MASTER_ENGINEERING_DIRECTIVE`
-**Latest accepted baseline:** `b150c2ec` (Phase 8i pistons)
+**Latest accepted baseline:** `a2f96980` (Phase 8j replay/order)
 **Status legend:** DONE = implemented + validated · PARTIAL = subset implemented ·
 MISSING = absent · BLOCKED = external dependency · UNVERIFIED = implemented but lacks
 required reference/hardware validation.
@@ -24,7 +24,7 @@ measurements, limitations, and requirements satisfied.
 | 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures + five specialized families done; remaining specialized families and water/transparency open |
 | 6 World & simulation foundations | PARTIAL | block states/collision, player-centered streaming + GPU eviction, BREADW01 v2 world+entity persistence, entity integration/event queue; entity behavior and budgeted/background streaming missing |
 | 7 Gameplay integration | PARTIAL | first playable loop: controller/physics/touch, raycast break/place, nine-slot hotbar, crosshair/HUD; no break timing/drops, item icons, slot persistence or crafting |
-| 8 Redstone engine | PARTIAL | canonical wire/repeater/torch/lamp/comparator/observer/piston states, locking, burnout, push/sticky; no full ordering/persistence |
+| 8 Redstone engine | PARTIAL | canonical components, locking/burnout/push/sticky, deterministic phase order + replay/snapshot coverage; Bedrock order unproven |
 
 ---
 
@@ -42,7 +42,7 @@ measurements, limitations, and requirements satisfied.
 | 6 | Block interaction/inventory | PARTIAL | deterministic raycast, instant break, selected-slot placement, nine-slot hotbar/selection, HUD | break timing/drops, item icons/counts, slot persistence, crafting, placement orientation |
 | 7 | Entity simulation | PARTIAL | deterministic store, persistence and fixed-tick kinematic integration | Bedrock behaviors/AI/collision/rendering/spawn rules |
 | 8 | Lighting/environmental rendering | PARTIAL | PBR, AO, sky, fog, goldens | water/translucency blocked; shadows/advanced lighting unspecified |
-| 9 | Accurate Bedrock redstone | PARTIAL | wire/repeater/torch/lamp/comparator/observer/piston, locking, burnout, corpora | full ordering/timing/persistence, slime/honey, live-client validation |
+| 9 | Accurate Bedrock redstone | PARTIAL | all listed components, locking, burnout, replay/order, corpora | Bedrock order parity, timer persistence, slime/honey, live-client validation |
 | 10 | Android performance | UNVERIFIED | SwiftShader AVD + host benchmarks only | ARM64 hardware blocked |
 
 ### 2.2 Platform / language constraints (PRD §3)
@@ -145,9 +145,9 @@ measurements, limitations, and requirements satisfied.
 | Simulation state management | PARTIAL | world/scheduler/entities/events stores; world+entities persisted | integrated behavior consumer/redstone tick |
 | Deterministic testing | DONE | scheduler/queue tests | expand behavioral corpus |
 | Redstone components | PARTIAL | wire/repeater/torch/comparator/observer/piston/lamp states transition in the headless world; locking + burnout | slime/honey, behavior-handler breadth |
-| Signal propagation/ordering | PARTIAL | analog wire/comparator propagation, P/C repeaters/torches, observer pulses, fixed-point comparator chains | full Bedrock update order UNKNOWN |
-| Power calculations/interactions | PARTIAL | wire decay/weak power, repeater/locking, comparator compare/subtract, torch inversion/burnout, 12-block piston push/sticky pull | piston timing/movement edge rules, comparator persistence |
-| Bedrock-specific validation | PARTIAL | 4 graph + 5 component + 11 world corpus cases; samples-gated schemas; guide/community record | live-client reference captures |
+| Signal propagation/ordering | PARTIAL | deterministic phase order (repeater/torch → comparator → wire/lamp → observer → piston), replay + snapshot persistence | Bedrock update-order parity UNKNOWN |
+| Power calculations/interactions | PARTIAL | wire decay/weak power, repeater/locking, comparator compare/subtract, torch inversion/burnout, 12-block piston push/sticky pull | piston timing/movement edge rules, timer persistence |
+| Bedrock-specific validation | PARTIAL | 4 graph + 5 component + 12 world corpus cases; combined replay; samples-gated schemas | live-client reference captures |
 
 ### 2.8 Android runtime (PRD §9)
 
@@ -186,7 +186,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
 | Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
-| Regression tests | PARTIAL | 354 tests, 30 goldens + 20 redstone corpus cases | live-client behavioral corpus |
+| Regression tests | PARTIAL | 356 tests, 30 goldens + 21 redstone corpus cases | live-client behavioral corpus |
 
 ---
 
@@ -221,10 +221,10 @@ Player controller/touch/collision (7a) — DONE increment
   └─ block interaction/inventory/HUD (7b) — DONE increment
       └─ break timing/drops, icons, slot persistence, crafting remain open
 
-Redstone engine (8) — PARTIAL (8a–8i)
+Redstone engine (8) — PARTIAL (8a–8j)
   ├─ dust/torch/repeater/comparator/observer/piston/locking/burnout — headless
-  ├─ full update ordering/component persistence/slime-honey — open
-  ├─ Bedrock behavioral corpus — 4 graph + 5 component + 11 world cases
+  ├─ Bedrock order parity/timer persistence/slime-honey — open
+  ├─ Bedrock behavioral corpus — 4 graph + 5 component + 12 world cases
   └─ simulation-performance optimization — not started
 
 Water/translucency (5-remaining)
@@ -339,6 +339,10 @@ spawn/save/restore/integrate. Bedrock entity behavior/AI remains open.
   inferred four-game-tick action, 12-block contiguous push, immovable refusal,
   normal/sticky retraction. No slime/honey chaining, entity movement, block
   breaking or exact Bedrock timing/order.
+- **8j — Deterministic order/replay/persistence:** DONE increment
+  (`a2f96980`). Explicit per-tick phase order, combined repeater→comparator
+  replay, engine snapshot resume. Bedrock update order remains unproven;
+  in-flight timer/pulse state is not persisted.
 - DoD: behavioral tests against documented Bedrock semantics; performance budget;
   unresolved discrepancies documented as UNKNOWN/INFERRED.
 
@@ -389,3 +393,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `146cb753` | Phase 8f/8g | comparator compare/subtract + side locking, observer pulses, corpus; 349 tests | PRD §8.1 |
 | `f1ff05fe` | Phase 8h | inferred torch burnout/wake rate limiter; 350 tests; APKs f831460e/6fb4d5dc; AVD 4/4 | PRD §8.1 |
 | `b150c2ec` | Phase 8i | piston/head states, 4-tick inferred action, 12-block push, sticky pull; 354 tests; APKs db72f742/2028c929; AVD 4/4 | PRD §8.1 |
+| `a2f96980` | Phase 8j | deterministic phase order, combined replay + redstone snapshot persistence; 356 tests/21 corpus cases | PRD §8.1/§8 |

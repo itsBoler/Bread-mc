@@ -94,6 +94,10 @@ fidelity against the Bedrock reference; not a voxel demo.
   deterministic generic producer/conductor/insulator/wire/consumer power graph, and an
   evidence-tagged behavioral corpus runner. No vanilla component behavior/timings are claimed
   or implemented yet. 306 tests; 29 goldens unchanged.
+- **Phase 8j — deterministic order/replay:** done increment — explicit redstone tick phase order,
+  combined repeater→comparator replay, and snapshot resume of canonical redstone states. 356 tests;
+  21 corpus cases; 30 goldens unchanged. Bedrock update-order parity and in-flight timer persistence
+  remain open.
 - **Phase 8i — pistons:** done increment — canonical piston/sticky-piston and head states,
   inferred four-game-tick action, 12-block contiguous push with immovable refusal, and
   normal/sticky retraction. 354 tests; 20 redstone corpus cases; 30 goldens unchanged;
