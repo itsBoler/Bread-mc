@@ -4,14 +4,16 @@
 //! state name (ids are not portable across registries). This is BREAD-defined
 //! gameplay persistence; it does not imply Bedrock save-format compatibility.
 
-use bread_world::{StateId, StateRegistry};
+use bread_world::StateRegistry;
 
 use crate::error::RuntimeError;
-use crate::interaction::{HOTBAR_SLOTS, Inventory, MAX_STACK};
+use crate::interaction::{
+    HOTBAR_SLOTS, Inventory, ItemKind, ItemStack, MAX_STACK, ToolKind, ToolStack, ToolTier,
+};
 use crate::player::Player;
 
 const MAGIC: &[u8; 8] = b"BREADP01";
-const VERSION: u16 = 1;
+const VERSION: u16 = 2;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PlayerStateError {
@@ -45,20 +47,28 @@ pub fn encode_player_state(
     out.push(inventory.selected_index() as u8);
     for index in 0..HOTBAR_SLOTS {
         match inventory.slot_stack(index) {
-            Some(stack) => {
-                out.push(1);
-                let name = registry
-                    .state(stack.state)
-                    .map(|s| s.name.clone())
-                    .ok_or_else(|| {
-                        RuntimeError::Args(format!(
-                            "inventory slot {index} references unregistered state {}",
-                            stack.state.0
-                        ))
-                    })?;
-                put_str(&mut out, &name);
-                out.push(stack.count);
-            }
+            Some(stack) => match stack.kind {
+                ItemKind::Block(state) => {
+                    out.push(1);
+                    let name = registry
+                        .state(state)
+                        .map(|s| s.name.clone())
+                        .ok_or_else(|| {
+                            RuntimeError::Args(format!(
+                                "inventory slot {index} references unregistered state {}",
+                                state.0
+                            ))
+                        })?;
+                    put_str(&mut out, &name);
+                    out.push(stack.count);
+                }
+                ItemKind::Tool(tool) => {
+                    out.push(2);
+                    out.push(tool_kind_code(tool.kind));
+                    out.push(tool_tier_code(tool.tier));
+                    put_u16(&mut out, tool.durability);
+                }
+            },
             None => out.push(0),
         }
     }
@@ -73,7 +83,8 @@ pub fn decode_player_state(
     if r.bytes(8)? != MAGIC {
         return Err(invalid("bad magic"));
     }
-    if r.u16()? != VERSION {
+    let version = r.u16()?;
+    if !(1..=VERSION).contains(&version) {
         return Err(invalid("unsupported version"));
     }
     let mut position = [0.0; 3];
@@ -102,7 +113,7 @@ pub fn decode_player_state(
     if selected >= HOTBAR_SLOTS {
         return Err(invalid("selected slot out of range"));
     }
-    let mut slots: [Option<(StateId, u8)>; HOTBAR_SLOTS] = [None; HOTBAR_SLOTS];
+    let mut slots: [Option<ItemStack>; HOTBAR_SLOTS] = [None; HOTBAR_SLOTS];
     for slot in &mut slots {
         match r.u8()? {
             0 => {}
@@ -115,7 +126,23 @@ pub fn decode_player_state(
                 if count == 0 || count > MAX_STACK {
                     return Err(invalid("invalid stack count"));
                 }
-                *slot = Some((state, count));
+                *slot = ItemStack::block(state, count);
+            }
+            2 if version >= 2 => {
+                let kind = tool_kind_from(r.u8()?).ok_or_else(|| invalid("unknown tool kind"))?;
+                let tier = tool_tier_from(r.u8()?).ok_or_else(|| invalid("unknown tool tier"))?;
+                let durability = r.u16()?;
+                if durability == 0 || durability > tier.max_durability() {
+                    return Err(invalid("invalid tool durability"));
+                }
+                *slot = Some(ItemStack {
+                    kind: ItemKind::Tool(ToolStack {
+                        kind,
+                        tier,
+                        durability,
+                    }),
+                    count: 1,
+                });
             }
             _ => return Err(invalid("invalid slot flag")),
         }
@@ -123,7 +150,7 @@ pub fn decode_player_state(
     if r.at != bytes.len() {
         return Err(invalid("trailing bytes"));
     }
-    let mut inventory = Inventory::with_stacks(slots);
+    let mut inventory = Inventory::with_items(slots);
     if !inventory.select(selected) {
         return Err(invalid("selected slot out of range"));
     }
@@ -137,6 +164,42 @@ pub fn decode_player_state(
         },
         inventory,
     })
+}
+
+fn tool_kind_code(kind: ToolKind) -> u8 {
+    match kind {
+        ToolKind::Pickaxe => 0,
+        ToolKind::Axe => 1,
+        ToolKind::Shovel => 2,
+    }
+}
+
+fn tool_kind_from(code: u8) -> Option<ToolKind> {
+    match code {
+        0 => Some(ToolKind::Pickaxe),
+        1 => Some(ToolKind::Axe),
+        2 => Some(ToolKind::Shovel),
+        _ => None,
+    }
+}
+
+fn tool_tier_code(tier: ToolTier) -> u8 {
+    match tier {
+        ToolTier::Wood => 0,
+        ToolTier::Stone => 1,
+        ToolTier::Iron => 2,
+        ToolTier::Diamond => 3,
+    }
+}
+
+fn tool_tier_from(code: u8) -> Option<ToolTier> {
+    match code {
+        0 => Some(ToolTier::Wood),
+        1 => Some(ToolTier::Stone),
+        2 => Some(ToolTier::Iron),
+        3 => Some(ToolTier::Diamond),
+        _ => None,
+    }
 }
 
 fn invalid(message: &str) -> PlayerStateError {
@@ -235,6 +298,48 @@ mod tests {
         assert_eq!(saved.player, player);
         assert_eq!(saved.inventory, inv);
         assert_eq!(saved.inventory.selected_index(), 2);
+        assert_eq!(
+            encode_player_state(&reg, &saved.player, &saved.inventory).unwrap(),
+            bytes
+        );
+    }
+
+    #[test]
+    fn tool_stack_and_durability_roundtrip() {
+        let reg = registry();
+        let mut inv = Inventory::with_items([
+            Some(ItemStack::block(reg.find("minecraft:stone").unwrap(), 12).unwrap()),
+            Some(ItemStack {
+                kind: ItemKind::Tool(ToolStack {
+                    kind: ToolKind::Pickaxe,
+                    tier: ToolTier::Iron,
+                    durability: 77,
+                }),
+                count: 1,
+            }),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        ]);
+        inv.select(1);
+        let player = Player::new([1.0, 2.0, 3.0]);
+        let bytes = encode_player_state(&reg, &player, &inv).unwrap();
+        let saved = decode_player_state(&bytes, &reg).unwrap();
+        assert_eq!(saved.inventory, inv);
+        assert_eq!(
+            saved
+                .inventory
+                .selected_stack()
+                .unwrap()
+                .tool_stack()
+                .unwrap()
+                .durability,
+            77
+        );
         assert_eq!(
             encode_player_state(&reg, &saved.player, &saved.inventory).unwrap(),
             bytes

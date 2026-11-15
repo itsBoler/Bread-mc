@@ -20,8 +20,9 @@ mod error;
 pub use engine::Engine;
 pub use error::RuntimeError;
 pub use interaction::{
-    BlockHit, DEFAULT_REACH, HOTBAR_SLOTS, HitFace, Inventory, ItemStack, MAX_STACK,
-    MiningProgress, is_replaceable, player_intersects_block, raycast,
+    BlockHit, BreakPlan, DEFAULT_REACH, HOTBAR_SLOTS, HitFace, Inventory, ItemKind, ItemStack,
+    MAX_STACK, MiningProgress, ToolKind, ToolStack, ToolTier, break_plan, is_replaceable,
+    player_intersects_block, raycast,
 };
 pub use player::{
     PLAYER_TICK_SECONDS, Player, PlayerConfig, PlayerController, PlayerInput, PlayerTickResult,

@@ -25,8 +25,8 @@ use glam::{Mat4, Vec3};
 
 use crate::error::RuntimeError;
 use crate::interaction::{
-    BlockHit, DEFAULT_REACH, HOTBAR_SLOTS, Inventory, MiningProgress, is_replaceable,
-    player_intersects_block, raycast,
+    BlockHit, BreakPlan, DEFAULT_REACH, HOTBAR_SLOTS, Inventory, ItemStack, MiningProgress,
+    ToolKind, ToolStack, ToolTier, break_plan, is_replaceable, player_intersects_block, raycast,
 };
 use crate::player::{PlayerConfig, PlayerController, PlayerInput, build_collision_table};
 use crate::redstone::RedstoneSystem;
@@ -91,6 +91,7 @@ pub struct Game {
     /// Held-break progress and per-state hardness.
     mining: MiningProgress,
     break_hardness: Vec<f32>,
+    break_tool: Vec<Option<(ToolKind, u8)>>,
     /// Generic redstone bindings for fixture components.
     redstone: RedstoneSystem,
     /// Player-centered chunk streaming.
@@ -142,6 +143,23 @@ impl Game {
                     .unwrap_or(1.0)
             })
             .collect();
+        let break_tool: Vec<Option<(ToolKind, u8)>> = (0..registry.len())
+            .map(|i| {
+                registry
+                    .state(StateId(i as u16))
+                    .and_then(|state| table.get_for_state(&state.name))
+                    .and_then(|def| {
+                        def.tool.map(|tool| {
+                            let kind = match tool {
+                                bread_resources::ToolClass::Pickaxe => ToolKind::Pickaxe,
+                                bread_resources::ToolClass::Axe => ToolKind::Axe,
+                                bread_resources::ToolClass::Shovel => ToolKind::Shovel,
+                            };
+                            (kind, def.tool_tier)
+                        })
+                    })
+            })
+            .collect();
         let mut redstone = RedstoneSystem::new();
         redstone.bind(&registry, "bread:redstone_wire", RedstoneRole::Wire);
         redstone.bind(
@@ -167,16 +185,16 @@ impl Game {
             1,
         );
 
-        let inventory = Inventory::with_stacks([
-            Some((fixture_state(&registry, "bread:stone"), 64)),
-            Some((fixture_state(&registry, "bread:dirt"), 64)),
-            Some((fixture_state(&registry, "bread:grass"), 64)),
-            Some((fixture_state(&registry, "bread:slab_bottom"), 64)),
-            Some((fixture_state(&registry, "bread:stairs_north"), 64)),
-            Some((fixture_state(&registry, "bread:fence"), 64)),
-            Some((fixture_state(&registry, "bread:redstone_wire"), 64)),
-            Some((fixture_state(&registry, "bread:redstone_torch"), 64)),
-            Some((fixture_state(&registry, "bread:redstone_lamp_off"), 64)),
+        let inventory = Inventory::with_items([
+            ItemStack::block(fixture_state(&registry, "bread:stone"), 64),
+            ItemStack::block(fixture_state(&registry, "bread:dirt"), 64),
+            Some(ItemStack::tool(ToolKind::Pickaxe, ToolTier::Stone)),
+            Some(ItemStack::tool(ToolKind::Axe, ToolTier::Stone)),
+            Some(ItemStack::tool(ToolKind::Shovel, ToolTier::Stone)),
+            ItemStack::block(fixture_state(&registry, "bread:redstone_wire"), 64),
+            ItemStack::block(fixture_state(&registry, "bread:redstone_torch"), 64),
+            ItemStack::block(fixture_state(&registry, "bread:redstone_lamp_off"), 64),
+            ItemStack::block(fixture_state(&registry, "bread:slab_bottom"), 64),
         ]);
 
         // Biome identity lives in the world; colours come from the resource
@@ -281,6 +299,7 @@ impl Game {
             inventory,
             mining: MiningProgress::new(),
             break_hardness,
+            break_tool,
             redstone,
             streamer: ChunkStreamer::new(
                 StreamConfig::new(STREAM_RADIUS, STREAM_KEEP_RADIUS),
@@ -398,27 +417,37 @@ impl Game {
             .unwrap_or(1.0)
     }
 
-    /// Advance held-break progress at the current target. Completes at most
-    /// once and drops the broken block into the hotbar.
+    fn tool_requirement_at(&self, state: StateId) -> Option<(ToolKind, u8)> {
+        self.break_tool.get(state.0 as usize).copied().flatten()
+    }
+
+    /// Advance held-break progress at the current target using the selected
+    /// tool. Completes at most once; drops depend on correct tool class/tier
+    /// and a present tool loses one durability.
     pub fn update_mining(&mut self, held: bool, dt: f64) -> Option<BlockPos> {
         let target = self.target().map(|hit| hit.block);
-        let hardness = target
-            .map(|pos| self.hardness_at(self.world.get_block(pos)))
-            .unwrap_or(1.0);
-        if !self.mining.update(target, hardness, held, dt) {
+        let state = target.map(|pos| self.world.get_block(pos));
+        let hardness = state.map(|s| self.hardness_at(s)).unwrap_or(1.0);
+        let required = state.and_then(|s| self.tool_requirement_at(s));
+        let plan: BreakPlan = break_plan(hardness, required, self.inventory.selected_tool());
+        if !self.mining.update_with_time(target, plan.seconds, held, dt) {
             return None;
         }
-        self.break_block_with_drop(target?)
+        let broken = self.break_block(target?, plan.can_drop);
+        if broken.is_some() && plan.durability_cost > 0 {
+            self.inventory.damage_selected_tool(plan.durability_cost);
+        }
+        broken
     }
 
     /// Break the targeted block immediately (tooling/tests), dropping it into
     /// the hotbar.
     pub fn break_target(&mut self) -> Option<BlockPos> {
         let hit = self.target()?;
-        self.break_block_with_drop(hit.block)
+        self.break_block(hit.block, true)
     }
 
-    fn break_block_with_drop(&mut self, pos: BlockPos) -> Option<BlockPos> {
+    fn break_block(&mut self, pos: BlockPos, drop: bool) -> Option<BlockPos> {
         let air = self.world.default_state_id();
         let state = self.world.get_block(pos);
         if state == air {
@@ -427,9 +456,11 @@ impl Game {
         if self.world.set_block(pos, air).ok()?.is_some() {
             self.mesher.notify_changed(pos);
             self.sync_redstone();
-            let leftover = self.inventory.add_item(state, 1);
-            if leftover > 0 {
-                tracing::warn!(?pos, "hotbar full; broken block drop lost");
+            if drop {
+                let leftover = self.inventory.add_item(state, 1);
+                if leftover > 0 {
+                    tracing::warn!(?pos, "hotbar full; broken block drop lost");
+                }
             }
             Some(pos)
         } else {
@@ -513,19 +544,28 @@ impl Game {
             }
             ui.rect([x0, y0], [x1, y1], [0.05, 0.05, 0.06, 0.75]);
             if let Some(stack) = self.inventory.slot_stack(index) {
-                let c = slot_color(stack.state);
-                ui.rect(
-                    [x0 + 0.008, y0 + 0.008],
-                    [x1 - 0.008, y1 - 0.008],
-                    [c[0], c[1], c[2], 0.95],
-                );
-                if let Some(visual) = self.art.visual(stack.state) {
-                    let uv = visual.face_tiles[0];
-                    ui.icon(
-                        [x0 + 0.006, y0 + 0.006],
-                        [x1 - 0.006, y1 - 0.006],
-                        [uv.u0, uv.v0, uv.u1, uv.v1],
-                        [1.0, 1.0, 1.0, 1.0],
+                if let Some(state) = stack.state() {
+                    let c = slot_color(state);
+                    ui.rect(
+                        [x0 + 0.008, y0 + 0.008],
+                        [x1 - 0.008, y1 - 0.008],
+                        [c[0], c[1], c[2], 0.95],
+                    );
+                    if let Some(visual) = self.art.visual(state) {
+                        let uv = visual.face_tiles[0];
+                        ui.icon(
+                            [x0 + 0.006, y0 + 0.006],
+                            [x1 - 0.006, y1 - 0.006],
+                            [uv.u0, uv.v0, uv.u1, uv.v1],
+                            [1.0, 1.0, 1.0, 1.0],
+                        );
+                    }
+                } else if let Some(tool) = stack.tool_stack() {
+                    let c = tool_color(tool);
+                    ui.rect(
+                        [x0 + 0.008, y0 + 0.008],
+                        [x1 - 0.008, y1 - 0.008],
+                        [c[0], c[1], c[2], 0.95],
                     );
                 }
                 if stack.count > 1 {
@@ -636,6 +676,25 @@ fn draw_stack_count(ui: &mut UiOverlay, right: f32, bottom: f32, count: u8) {
             }
         }
     }
+}
+
+fn tool_color(tool: ToolStack) -> [f32; 3] {
+    let base: [f32; 3] = match tool.kind {
+        ToolKind::Pickaxe => [0.55, 0.60, 0.70],
+        ToolKind::Axe => [0.70, 0.50, 0.30],
+        ToolKind::Shovel => [0.60, 0.55, 0.40],
+    };
+    let tint: f32 = match tool.tier {
+        ToolTier::Wood => 0.75,
+        ToolTier::Stone => 0.90,
+        ToolTier::Iron => 1.0,
+        ToolTier::Diamond => 1.0,
+    };
+    [
+        (base[0] * tint).min(1.0),
+        (base[1] * tint).min(1.0),
+        (base[2] * tint).min(1.0),
+    ]
 }
 
 /// Stable pseudo-item colour for the text-free hotbar.

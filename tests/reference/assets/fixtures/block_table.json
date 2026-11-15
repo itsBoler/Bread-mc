@@ -6,14 +6,18 @@
             "occlusion": "full",
             "material": "opaque",
             "sound": "stone",
-            "textures": "face_bottom"
+            "textures": "face_bottom",
+            "tool": "pickaxe",
+            "tool_tier": 0
         },
         "bread:dirt": {
             "geometry": "cube",
             "occlusion": "full",
             "material": "opaque",
             "sound": "gravel",
-            "textures": "face_side"
+            "textures": "face_side",
+            "tool": "shovel",
+            "tool_tier": 0
         },
         "bread:grass": {
             "geometry": "cube",
@@ -24,7 +28,9 @@
                 "up": "face_top",
                 "side": "face_side",
                 "down": "face_bottom"
-            }
+            },
+            "tool": "shovel",
+            "tool_tier": 0
         },
         "bread:glass": {
             "geometry": "cube",
@@ -38,56 +44,72 @@
             "occlusion": "full",
             "material": "opaque",
             "sound": "stone",
-            "textures": "face_side"
+            "textures": "face_side",
+            "tool": "pickaxe",
+            "tool_tier": 0
         },
         "bread:slab_top": {
             "geometry": "slab_top",
             "occlusion": "full",
             "material": "opaque",
             "sound": "stone",
-            "textures": "face_side"
+            "textures": "face_side",
+            "tool": "pickaxe",
+            "tool_tier": 0
         },
         "bread:stairs_north": {
             "geometry": "stair_north",
             "occlusion": "full",
             "material": "opaque",
             "sound": "stone",
-            "textures": "face_side"
+            "textures": "face_side",
+            "tool": "axe",
+            "tool_tier": 0
         },
         "bread:stairs_north_inner_left": {
             "geometry": "stair_north_inner_left",
             "occlusion": "full",
             "material": "opaque",
             "sound": "stone",
-            "textures": "face_side"
+            "textures": "face_side",
+            "tool": "axe",
+            "tool_tier": 0
         },
         "bread:stairs_south": {
             "geometry": "stair_south",
             "occlusion": "full",
             "material": "opaque",
             "sound": "stone",
-            "textures": "face_side"
+            "textures": "face_side",
+            "tool": "axe",
+            "tool_tier": 0
         },
         "bread:stairs_west": {
             "geometry": "stair_west",
             "occlusion": "full",
             "material": "opaque",
             "sound": "stone",
-            "textures": "face_side"
+            "textures": "face_side",
+            "tool": "axe",
+            "tool_tier": 0
         },
         "bread:wall": {
             "geometry": "wall",
             "occlusion": "none",
             "material": "opaque",
             "sound": "stone",
-            "textures": "face_side"
+            "textures": "face_side",
+            "tool": "pickaxe",
+            "tool_tier": 0
         },
         "bread:fence": {
             "geometry": "fence",
             "occlusion": "none",
             "material": "opaque",
             "sound": "wood",
-            "textures": "face_side"
+            "textures": "face_side",
+            "tool": "axe",
+            "tool_tier": 0
         },
         "bread:plant": {
             "geometry": "cross",

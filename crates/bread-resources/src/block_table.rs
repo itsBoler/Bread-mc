@@ -255,6 +255,14 @@ fn corner_quarter(dir: StairDir, corner: StairCorner) -> (f32, f32, f32, f32) {
     }
 }
 
+/// Tool class required for efficient breaking (BREAD interaction metadata).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ToolClass {
+    Pickaxe,
+    Axe,
+    Shovel,
+}
+
 /// One collision box in 1/16 block units.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CollisionBox {
@@ -357,6 +365,10 @@ pub struct BlockDef {
     pub hardness: f32,
     /// Whether a block can be replaced by placement (air-like).
     pub replaceable: bool,
+    /// Required tool class for efficient breaking (optional BREAD metadata).
+    pub tool: Option<ToolClass>,
+    /// Minimum tool tier (0 wood .. 3 diamond) when `tool` is set.
+    pub tool_tier: u8,
 }
 
 impl BlockDef {
@@ -752,6 +764,28 @@ fn parse_block_def(name: &str, v: &Value, path_hint: &str) -> Result<BlockDef, R
         .get("replaceable")
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    let tool = match obj.get("tool").and_then(Value::as_str) {
+        None => None,
+        Some("pickaxe") => Some(ToolClass::Pickaxe),
+        Some("axe") => Some(ToolClass::Axe),
+        Some("shovel") => Some(ToolClass::Shovel),
+        Some(other) => {
+            return Err(ResourceError::InvalidValue {
+                path: path_hint.into(),
+                field: format!("{name}.tool"),
+                value: other.to_owned(),
+            });
+        }
+    };
+    let tool_tier = obj.get("tool_tier").and_then(Value::as_u64).unwrap_or(0);
+    if tool_tier > 3 {
+        return Err(ResourceError::InvalidValue {
+            path: path_hint.into(),
+            field: format!("{name}.tool_tier"),
+            value: tool_tier.to_string(),
+        });
+    }
+    let tool_tier = tool_tier as u8;
 
     Ok(BlockDef {
         name: name.to_owned(),
@@ -766,6 +800,8 @@ fn parse_block_def(name: &str, v: &Value, path_hint: &str) -> Result<BlockDef, R
         collision,
         hardness,
         replaceable,
+        tool,
+        tool_tier,
     })
 }
 
@@ -1433,6 +1469,31 @@ mod tests {
         assert_eq!(fence[0].max, [10.0, 16.0, 10.0]);
 
         assert!(boxes("a:plant").is_empty(), "plants do not collide");
+    }
+
+    #[test]
+    fn tool_requirement_metadata_parses() {
+        let table = BlockTable::from_str(
+            r#"{ "format_version": "1.0.0", "blocks": {
+                "a:ore": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "t", "hardness": 3.0, "tool": "pickaxe", "tool_tier": 2 },
+                "a:dirt": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "t", "tool": "shovel" },
+                "a:plain": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "t" }
+            } }"#,
+            "tools.json",
+        )
+        .unwrap();
+        let ore = table.get("a:ore").unwrap();
+        assert_eq!(ore.tool, Some(ToolClass::Pickaxe));
+        assert_eq!(ore.tool_tier, 2);
+        let dirt = table.get("a:dirt").unwrap();
+        assert_eq!(dirt.tool, Some(ToolClass::Shovel));
+        assert_eq!(dirt.tool_tier, 0);
+        assert!(table.get("a:plain").unwrap().tool.is_none());
+        assert!(BlockTable::from_str(
+            r#"{ "format_version": "1.0.0", "blocks": { "a:bad": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "t", "tool": "wrench" } } }"#,
+            "bad.json"
+        )
+        .is_err());
     }
 
     #[test]

@@ -31,7 +31,7 @@ pub use atmosphere::{AtmosphereSettings, parse_atmosphere_settings};
 pub use block_table::{
     AmbientOcclusion, BlockCollision, BlockDef, BlockMaterial, BlockTable, CardinalDirection,
     CollisionBox, FaceTint, GeometrySpec, Occlusion, StairCorner, StairDir, StateBox, TintSlot,
-    VerticalHalf, stair_boxes,
+    ToolClass, VerticalHalf, stair_boxes,
 };
 pub use colormap::{
     BiomeColors, BiomePalette, ClientBiome, Climate, Colormap, ColormapIndexing, ColormapLibrary,

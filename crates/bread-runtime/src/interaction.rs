@@ -149,19 +149,136 @@ pub fn is_replaceable(world: &World, pos: BlockPos, air: StateId) -> bool {
 /// Maximum stack size.
 pub const MAX_STACK: u8 = 64;
 
+/// Tool families supported by the first tool slice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ToolKind {
+    Pickaxe,
+    Axe,
+    Shovel,
+}
+
+/// Tool material tier. Durability/speed values are BREAD-defined/community
+/// approximations, not a Bedrock parity claim.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ToolTier {
+    Wood,
+    Stone,
+    Iron,
+    Diamond,
+}
+
+impl ToolTier {
+    pub fn max_durability(self) -> u16 {
+        match self {
+            Self::Wood => 60,
+            Self::Stone => 132,
+            Self::Iron => 251,
+            Self::Diamond => 1562,
+        }
+    }
+
+    pub fn speed_multiplier(self) -> f32 {
+        match self {
+            Self::Wood => 2.0,
+            Self::Stone => 4.0,
+            Self::Iron => 6.0,
+            Self::Diamond => 8.0,
+        }
+    }
+
+    pub fn rank(self) -> u8 {
+        match self {
+            Self::Wood => 0,
+            Self::Stone => 1,
+            Self::Iron => 2,
+            Self::Diamond => 3,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ToolStack {
+    pub kind: ToolKind,
+    pub tier: ToolTier,
+    pub durability: u16,
+}
+
+impl ToolStack {
+    pub fn new(kind: ToolKind, tier: ToolTier) -> Self {
+        Self {
+            kind,
+            tier,
+            durability: tier.max_durability(),
+        }
+    }
+
+    pub fn max_durability(&self) -> u16 {
+        self.tier.max_durability()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ItemKind {
+    Block(StateId),
+    Tool(ToolStack),
+}
+
+impl ItemKind {
+    pub fn as_block(self) -> Option<StateId> {
+        match self {
+            Self::Block(state) => Some(state),
+            Self::Tool(_) => None,
+        }
+    }
+
+    pub fn tool(self) -> Option<ToolStack> {
+        match self {
+            Self::Tool(tool) => Some(tool),
+            Self::Block(_) => None,
+        }
+    }
+
+    fn max_stack(self) -> u8 {
+        match self {
+            Self::Block(_) => MAX_STACK,
+            Self::Tool(_) => 1,
+        }
+    }
+}
+
 /// One hotbar item stack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ItemStack {
-    pub state: StateId,
+    pub kind: ItemKind,
     pub count: u8,
 }
 
 impl ItemStack {
+    /// Block-item constructor (compatibility with earlier slices).
     pub fn new(state: StateId, count: u8) -> Option<Self> {
+        Self::block(state, count)
+    }
+
+    pub fn block(state: StateId, count: u8) -> Option<Self> {
         (count > 0).then_some(Self {
-            state,
+            kind: ItemKind::Block(state),
             count: count.min(MAX_STACK),
         })
+    }
+
+    pub fn tool(kind: ToolKind, tier: ToolTier) -> Self {
+        Self {
+            kind: ItemKind::Tool(ToolStack::new(kind, tier)),
+            count: 1,
+        }
+    }
+
+    pub fn state(&self) -> Option<StateId> {
+        self.kind.as_block()
+    }
+
+    pub fn tool_stack(&self) -> Option<ToolStack> {
+        self.kind.tool()
     }
 }
 
@@ -197,12 +314,25 @@ impl Inventory {
         }
     }
 
+    pub fn with_items(slots: [Option<ItemStack>; HOTBAR_SLOTS]) -> Self {
+        Self { slots, selected: 0 }
+    }
+
     pub fn selected_index(&self) -> usize {
         self.selected
     }
 
+    /// Selected block-item state (tools return `None`).
     pub fn selected_item(&self) -> Option<StateId> {
-        self.slots[self.selected].map(|s| s.state)
+        self.slots[self.selected].and_then(|s| s.state())
+    }
+
+    pub fn selected_kind(&self) -> Option<ItemKind> {
+        self.slots[self.selected].map(|s| s.kind)
+    }
+
+    pub fn selected_tool(&self) -> Option<ToolStack> {
+        self.slots[self.selected].and_then(|s| s.tool_stack())
     }
 
     pub fn selected_stack(&self) -> Option<ItemStack> {
@@ -210,7 +340,9 @@ impl Inventory {
     }
 
     pub fn slot(&self, index: usize) -> Option<StateId> {
-        self.slots.get(index).and_then(|s| s.map(|s| s.state))
+        self.slots
+            .get(index)
+            .and_then(|s| s.and_then(|s| s.state()))
     }
 
     pub fn slot_stack(&self, index: usize) -> Option<ItemStack> {
@@ -225,33 +357,62 @@ impl Inventory {
         true
     }
 
-    /// Insert items, filling matching stacks first and then empty slots in
-    /// index order. Returns the leftover count when the hotbar is full.
-    pub fn add_item(&mut self, state: StateId, mut count: u8) -> u8 {
-        for slot in &mut self.slots {
-            if count == 0 {
-                break;
-            }
-            if let Some(stack) = slot {
-                if stack.state == state && stack.count < MAX_STACK {
-                    let room = MAX_STACK - stack.count;
-                    let take = room.min(count);
-                    stack.count += take;
-                    count -= take;
+    /// Insert block items, filling matching stacks first and then empty slots
+    /// in index order. Returns the leftover count when the hotbar is full.
+    pub fn add_item(&mut self, state: StateId, count: u8) -> u8 {
+        self.add_units(ItemKind::Block(state), count)
+    }
+
+    /// Insert a non-stackable tool into the first empty slot.
+    pub fn add_tool(&mut self, tool: ToolStack) -> bool {
+        self.add_units(ItemKind::Tool(tool), 1) == 0
+    }
+
+    fn add_units(&mut self, kind: ItemKind, mut count: u8) -> u8 {
+        let max = kind.max_stack();
+        if max > 1 {
+            for slot in &mut self.slots {
+                if count == 0 {
+                    break;
+                }
+                if let Some(stack) = slot {
+                    if stack.kind == kind && stack.count < max {
+                        let take = (max - stack.count).min(count);
+                        stack.count += take;
+                        count -= take;
+                    }
                 }
             }
+        } else {
+            count = count.min(1);
         }
         for slot in &mut self.slots {
             if count == 0 {
                 break;
             }
             if slot.is_none() {
-                let take = count.min(MAX_STACK);
-                *slot = ItemStack::new(state, take);
+                let take = count.min(max);
+                *slot = Some(ItemStack { kind, count: take });
                 count -= take;
             }
         }
         count
+    }
+
+    /// Damage the selected tool; removes it when durability reaches zero.
+    /// Returns true when a tool was present.
+    pub fn damage_selected_tool(&mut self, amount: u16) -> bool {
+        let Some(stack) = self.slots[self.selected].as_mut() else {
+            return false;
+        };
+        let ItemKind::Tool(tool) = &mut stack.kind else {
+            return false;
+        };
+        tool.durability = tool.durability.saturating_sub(amount);
+        if tool.durability == 0 {
+            self.slots[self.selected] = None;
+        }
+        true
     }
 
     /// Consume `count` items from the selected stack.
@@ -287,6 +448,40 @@ impl Inventory {
             }
         }
         self.selected
+    }
+}
+
+/// Result of matching a selected tool against a block requirement.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BreakPlan {
+    pub seconds: f64,
+    pub can_drop: bool,
+    pub durability_cost: u16,
+    pub correct_tool: bool,
+}
+
+/// BREAD-defined tool-dependent break plan. A required tool class/tier that is
+/// missing or too weak slows breaking and suppresses the drop. Vanilla
+/// break-speed formulas and drop rules are UNKNOWN; this is not a parity claim.
+pub fn break_plan(
+    hardness: f32,
+    required: Option<(ToolKind, u8)>,
+    tool: Option<ToolStack>,
+) -> BreakPlan {
+    let correct_tool = match required {
+        None => true,
+        Some((kind, tier)) => tool.is_some_and(|t| t.kind == kind && t.tier.rank() >= tier),
+    };
+    let speed = if required.is_some() && !correct_tool {
+        0.25
+    } else {
+        tool.map(|t| t.tier.speed_multiplier()).unwrap_or(1.0)
+    };
+    BreakPlan {
+        seconds: ((hardness.max(0.0) as f64 * 0.25) / speed as f64).max(0.05),
+        can_drop: correct_tool,
+        durability_cost: if tool.is_some() { 1 } else { 0 },
+        correct_tool,
     }
 }
 
@@ -331,6 +526,34 @@ impl MiningProgress {
         }
         self.elapsed += dt.max(0.0);
         if self.elapsed >= Self::break_seconds(hardness) {
+            self.target = None;
+            self.elapsed = 0.0;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Same state machine with an explicit break duration (tool-adjusted).
+    pub fn update_with_time(
+        &mut self,
+        target: Option<BlockPos>,
+        break_seconds: f64,
+        held: bool,
+        dt: f64,
+    ) -> bool {
+        if !held || target.is_none() {
+            self.target = None;
+            self.elapsed = 0.0;
+            return false;
+        }
+        let target = target.expect("target checked");
+        if self.target != Some(target) {
+            self.target = Some(target);
+            self.elapsed = 0.0;
+        }
+        self.elapsed += dt.max(0.0);
+        if self.elapsed >= break_seconds.max(0.0) {
             self.target = None;
             self.elapsed = 0.0;
             true
@@ -451,20 +674,8 @@ mod tests {
             None,
         ]);
         assert_eq!(inv.add_item(STONE, 10), 0);
-        assert_eq!(
-            inv.slot_stack(0),
-            Some(ItemStack {
-                state: STONE,
-                count: 64
-            })
-        );
-        assert_eq!(
-            inv.slot_stack(1),
-            Some(ItemStack {
-                state: STONE,
-                count: 6
-            })
-        );
+        assert_eq!(inv.slot_stack(0), ItemStack::block(STONE, 64));
+        assert_eq!(inv.slot_stack(1), ItemStack::block(STONE, 6));
         assert_eq!(inv.add_item(STONE, 255), 0);
         assert_eq!(inv.slot_stack(1).unwrap().count, 64);
         assert_eq!(inv.slot_stack(6).unwrap().count, 5);
@@ -505,6 +716,63 @@ mod tests {
         assert!(mining.update(Some(a), 0.0, true, 0.0));
         assert_eq!(mining.target(), None);
         assert!(!mining.update(Some(a), 0.0, false, 0.0));
+    }
+
+    #[test]
+    fn tool_break_plan_matches_requirement_and_tier() {
+        let pick = ToolStack::new(ToolKind::Pickaxe, ToolTier::Stone);
+        let correct = break_plan(2.0, Some((ToolKind::Pickaxe, 0)), Some(pick));
+        assert!(correct.correct_tool);
+        assert!(correct.can_drop);
+        assert_eq!(correct.durability_cost, 1);
+        assert!(correct.seconds < 0.5);
+
+        let weak = ToolStack::new(ToolKind::Pickaxe, ToolTier::Wood);
+        let too_weak = break_plan(2.0, Some((ToolKind::Pickaxe, 2)), Some(weak));
+        assert!(!too_weak.correct_tool);
+        assert!(!too_weak.can_drop);
+
+        let wrong = pressure_plan();
+        assert!(!wrong.correct_tool);
+        assert!(!wrong.can_drop);
+        assert!(wrong.seconds > correct.seconds);
+
+        let hand = break_plan(1.0, None, None);
+        assert!(hand.correct_tool);
+        assert_eq!(hand.durability_cost, 0);
+    }
+
+    fn pressure_plan() -> BreakPlan {
+        let axe = ToolStack::new(ToolKind::Axe, ToolTier::Diamond);
+        break_plan(2.0, Some((ToolKind::Pickaxe, 0)), Some(axe))
+    }
+
+    #[test]
+    fn tool_damage_removes_stack_at_zero_durability() {
+        let mut inv = Inventory::with_items([
+            Some(ItemStack {
+                kind: ItemKind::Tool(ToolStack {
+                    kind: ToolKind::Pickaxe,
+                    tier: ToolTier::Wood,
+                    durability: 2,
+                }),
+                count: 1,
+            }),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        ]);
+        assert!(inv.selected_tool().is_some());
+        assert!(inv.damage_selected_tool(1));
+        assert_eq!(inv.selected_tool().unwrap().durability, 1);
+        assert!(inv.damage_selected_tool(1));
+        assert!(inv.selected_tool().is_none());
+        assert!(!inv.damage_selected_tool(1));
     }
 
     #[test]
