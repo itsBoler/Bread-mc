@@ -50,6 +50,17 @@ impl Face {
         Face::West,
         Face::East,
     ];
+
+    pub fn opposite(self) -> Self {
+        match self {
+            Self::Down => Self::Up,
+            Self::Up => Self::Down,
+            Self::North => Self::South,
+            Self::South => Self::North,
+            Self::West => Self::East,
+            Self::East => Self::West,
+        }
+    }
 }
 
 /// Compact set of connected faces.
@@ -368,6 +379,15 @@ impl Repeater {
         })
     }
 
+    /// Rebuild a repeater at a persisted output level (used when loading a
+    /// world whose repeater state already reflects an output).
+    pub fn with_output(delay_redstone_ticks: u8, powered: bool) -> Option<Self> {
+        let mut repeater = Self::new(delay_redstone_ticks)?;
+        repeater.output = if powered { 15 } else { 0 };
+        repeater.last_sampled = repeater.output;
+        Some(repeater)
+    }
+
     pub fn delay_redstone_ticks(&self) -> u8 {
         (self.delay_game_ticks / 2) as u8
     }
@@ -441,8 +461,21 @@ impl RedstoneTorch {
         }
     }
 
+    /// Rebuild a torch at a persisted lit state.
+    pub fn with_lit(lit: bool) -> Self {
+        Self {
+            lit,
+            last_support: !lit,
+            pending: None,
+        }
+    }
+
     pub fn is_lit(&self) -> bool {
         self.lit
+    }
+
+    pub fn has_pending(&self) -> bool {
+        self.pending.is_some()
     }
 
     /// Advance one game tick with the support block's powered state.

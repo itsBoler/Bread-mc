@@ -1,0 +1,17 @@
+{
+  "id": "repeater_delay_1",
+  "evidence_class": "VERIFIED_OFFICIAL",
+  "source": "https://learn.microsoft.com/en-us/minecraft/creator/documents/redstoneguide (2024-03-28): repeater outputs 15 and has a one-tick default delay",
+  "steps": 2,
+  "blocks": [
+    {"pos": [0, 1, 0], "state": "minecraft:redstone_block"},
+    {"pos": [1, 1, 0], "state": "minecraft:unpowered_repeater[minecraft:cardinal_direction=east,repeater_delay=0]"},
+    {"pos": [2, 1, 0], "state": "minecraft:redstone_wire[redstone_east=none,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]"},
+    {"pos": [3, 1, 0], "state": "minecraft:redstone_lamp"}
+  ],
+  "expected": [
+    {"pos": [1, 1, 0], "state": "minecraft:powered_repeater[minecraft:cardinal_direction=east,repeater_delay=0]"},
+    {"pos": [2, 1, 0], "state": "minecraft:redstone_wire[redstone_east=side,redstone_north=none,redstone_signal=15,redstone_south=none,redstone_west=side]"},
+    {"pos": [3, 1, 0], "state": "minecraft:lit_redstone_lamp"}
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "id": "torch_support_powered",
+  "evidence_class": "VERIFIED_OFFICIAL",
+  "source": "https://learn.microsoft.com/en-us/minecraft/creator/documents/redstoneguide (2024-03-28): a redstone torch is deactivated by powering the block it is attached to",
+  "steps": 2,
+  "blocks": [
+    {"pos": [0, 1, 0], "state": "minecraft:redstone_block"},
+    {"pos": [0, 2, 0], "state": "minecraft:stone"},
+    {"pos": [0, 3, 0], "state": "minecraft:redstone_torch[torch_facing_direction=top]"}
+  ],
+  "expected": [
+    {"pos": [0, 3, 0], "state": "minecraft:unlit_redstone_torch[torch_facing_direction=top]"}
+  ]
+}

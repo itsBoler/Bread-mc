@@ -39,6 +39,29 @@ available in this environment.
     (north/south/east/west).
 - Corroborates R1's 1–4 redstone-tick delay range.
 
+### R3a — Microsoft Learn default block-state listing (official)
+
+- URL: https://learn.microsoft.com/en-us/minecraft/creator/reference/blockreference/examples/blockstateandtraitlistings
+- Class: **VERIFIED_OFFICIAL (listing)**
+- Statements used:
+  - `redstone_signal` is an integer 0–15.
+  - `repeater_delay` is an integer 0–3.
+  - `minecraft:cardinal_direction` values are north/south/east/west;
+    `minecraft:facing_direction` values include down/up/north/south/east/west.
+
+### R3b — Minecraft Wiki Bedrock data values / block states (community)
+
+- URLs: https://minecraft.wiki/w/Bedrock_Edition_data_values and
+  https://minecraft.wiki/w/Redstone_Wire, https://minecraft.wiki/w/Redstone_Torch,
+  https://minecraft.wiki/w/Redstone_Repeater (accessed 2026-11-15)
+- Class: **COMMUNITY_DOCUMENTED**
+- Statements used:
+  - Wire directional states `redstone_north/east/south/west` take
+    `none|side|up` (upcoming BE 26.60 in the wiki listing).
+  - Torch `torch_facing_direction` takes `west|east|north|south|top`.
+  - Repeater `repeater_delay` 0..3 = delay in redstone ticks minus 1;
+    `minecraft:cardinal_direction` is the cardinal facing.
+
 ### R3 — Bedrock P/C tick phases (community)
 
 - URLs: https://minecraft.wiki/w/Redstone_mechanics and
@@ -61,6 +84,9 @@ available in this environment.
 | P/C tick phase sampling/writes | R1/R3 | odd/even tick logic | unit + corpus |
 | Torch off when support block powered, ~1 redstone tick | R1/R3 | `bread_simulation::RedstoneTorch` | unit + corpus |
 | Lamp on when powered | R1 | generic consumer + fixture lamp sync (ADR-0021) | unit/render |
+| Canonical wire signal 0–15 + directional `none`/`side` states | R3a/R3b | `VanillaWireStates` | unit + world corpus |
+| Vanilla repeater/torch world states and P/C transitions | R1/R2/R3 | `VanillaWireSystem::step` | unit + world corpus + engine |
+| Wire weak power through solid blocks | R1/wiki concepts | generic conductor role | unit |
 
 ## 3. Explicitly UNKNOWN / not implemented
 
@@ -69,14 +95,18 @@ available in this environment.
 - Comparator modes, side inputs, signal strength propagation.
 - Observer pulse timing and front/back update ordering.
 - Piston push/pull limits, block movement order, sticky behavior, quasiconnectivity.
-- Wire step-down/shape rules beyond BREAD's generic graph.
+- Wire step-down/`up` connection rules beyond the horizontal `none`/`side`
+  model.
 - Repeater locking and 0-tick/edge-case differences.
-- Vanilla block state transitions/lighting for redstone lamps.
+- Vanilla block-state transitions for comparators/observers/pistons and
+  dynamic lamp lighting.
 - Any behavior verified against a live Bedrock client.
 
 ## 4. Behavioral cases
 
 - Graph cases: `tests/reference/behavioral/redstone/*.json`.
 - Component cases: `tests/reference/behavioral/redstone-components/*.json`.
+- World-level canonical-state cases:
+  `tests/reference/behavioral/vanilla-redstone/*.json`.
 - Both runners validate `evidence_class` and `source`; no case may claim
   VERIFIED_OFFICIAL unless the statement is in R1/R2.

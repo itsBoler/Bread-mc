@@ -12,6 +12,7 @@ pub mod interaction;
 pub mod player;
 pub mod redstone;
 pub mod touch;
+pub mod vanilla_redstone;
 
 mod error;
 pub use engine::Engine;
@@ -26,3 +27,4 @@ pub use player::{
 };
 pub use redstone::RedstoneSystem;
 pub use touch::TouchInput;
+pub use vanilla_redstone::{VanillaWireStates, VanillaWireSystem};

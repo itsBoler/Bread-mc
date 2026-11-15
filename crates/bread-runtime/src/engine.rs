@@ -17,6 +17,7 @@ use bread_world::{
 
 use crate::config::EngineConfig;
 use crate::error::RuntimeError;
+use crate::vanilla_redstone::VanillaWireSystem;
 
 /// Blocks the engine bootstraps on its own. This is engine plumbing, not
 /// vanilla content — BREAD ships no Mojang assets (see asset-inventory.md).
@@ -30,6 +31,7 @@ pub struct RunSummary {
     pub states_registered: usize,
     pub block_updates_processed: u64,
     pub entity_count: usize,
+    pub redstone_changes: u64,
 }
 
 /// The engine. Owns all subsystem handles; borrowing runs through methods.
@@ -45,6 +47,8 @@ pub struct Engine {
     block_updates_processed: u64,
     loaded_pack: Option<ResourcePack>,
     streamer: Option<ChunkStreamer>,
+    vanilla_wire: Option<VanillaWireSystem>,
+    redstone_changes: u64,
 }
 
 impl Engine {
@@ -107,6 +111,8 @@ impl Engine {
             block_updates_processed: 0,
             loaded_pack,
             streamer: None,
+            vanilla_wire: None,
+            redstone_changes: 0,
         })
     }
 
@@ -229,6 +235,36 @@ impl Engine {
         self.streamer.as_ref().map(ChunkStreamer::center)
     }
 
+    /// Register canonical vanilla wire/component states and enable wire
+    /// synchronization in the headless tick loop.
+    pub fn enable_vanilla_wire(&mut self) -> Result<(), RuntimeError> {
+        let states = crate::vanilla_redstone::VanillaWireStates::register(&mut self.registry)?;
+        self.vanilla_wire = Some(VanillaWireSystem::new(states));
+        Ok(())
+    }
+
+    pub fn vanilla_wire(&self) -> Option<&VanillaWireSystem> {
+        self.vanilla_wire.as_ref()
+    }
+
+    /// Recompute vanilla wire signal/connection states and lamps. Returns the
+    /// changed block positions.
+    pub fn sync_vanilla_wire(&mut self) -> Vec<BlockPos> {
+        let Some(system) = self.vanilla_wire.as_ref() else {
+            return Vec::new();
+        };
+        system.sync(&mut self.world)
+    }
+
+    /// Advance one redstone game tick (torch/repeater sampling/writes) and
+    /// recompute dependent wire/lamp states.
+    pub fn step_vanilla_redstone(&mut self) -> Vec<BlockPos> {
+        let Some(system) = self.vanilla_wire.as_mut() else {
+            return Vec::new();
+        };
+        system.step(&mut self.world)
+    }
+
     /// Advance the simulation `ticks` times. Deterministic: driven purely by
     /// the scheduler's fixed timestep, never by wall clock.
     pub fn run_headless(&mut self, ticks: u64) -> RunSummary {
@@ -238,6 +274,8 @@ impl Engine {
             let due = self.block_updates.drain_due(self.scheduler.tick());
             self.block_updates_processed += due.len() as u64;
             self.entities.integrate(dt);
+            let changed = self.step_vanilla_redstone();
+            self.redstone_changes += changed.len() as u64;
         }
         let summary = RunSummary {
             ticks_run: self.scheduler.tick(),
@@ -245,6 +283,7 @@ impl Engine {
             states_registered: self.registry.len(),
             block_updates_processed: self.block_updates_processed,
             entity_count: self.entities.len(),
+            redstone_changes: self.redstone_changes,
         };
         tracing::info!(
             ticks_run = summary.ticks_run,
@@ -252,6 +291,7 @@ impl Engine {
             states_registered = summary.states_registered,
             block_updates_processed = summary.block_updates_processed,
             entity_count = summary.entity_count,
+            redstone_changes = summary.redstone_changes,
             "headless run complete"
         );
         summary
@@ -320,6 +360,64 @@ mod tests {
             f.save_world(),
             saved,
             "restored snapshots are deterministic"
+        );
+    }
+
+    #[test]
+    fn vanilla_wire_states_run_in_the_headless_tick_loop() {
+        let mut e = Engine::initialize(EngineConfig::default()).unwrap();
+        e.enable_vanilla_wire().unwrap();
+        let states = e.vanilla_wire().unwrap().states();
+        let block = states.redstone_block();
+        let wire = states.wire_state(0, 0);
+        let lamp_off = states.lamp_off();
+        let lamp_on = states.lamp_on();
+        e.set_block(BlockPos::new(0, 1, 0), block).unwrap();
+        for x in 1..=3 {
+            e.set_block(BlockPos::new(x, 1, 0), wire).unwrap();
+        }
+        e.set_block(BlockPos::new(4, 1, 0), lamp_off).unwrap();
+        let summary = e.run_headless(1);
+        assert_eq!(summary.redstone_changes, 4);
+        let states = e.vanilla_wire().unwrap().states();
+        let w1 = e.world().get_block(BlockPos::new(1, 1, 0));
+        let w3 = e.world().get_block(BlockPos::new(3, 1, 0));
+        assert_eq!(states.wire_signal(w1), Some(15));
+        assert_eq!(states.wire_signal(w3), Some(13));
+        assert_eq!(e.world().get_block(BlockPos::new(4, 1, 0)), lamp_on);
+        let stable = e.run_headless(1);
+        assert_eq!(
+            stable.redstone_changes, summary.redstone_changes,
+            "stable wiring must not add writes"
+        );
+    }
+
+    #[test]
+    fn vanilla_repeater_runs_in_the_headless_tick_loop() {
+        let mut e = Engine::initialize(EngineConfig::default()).unwrap();
+        e.enable_vanilla_wire().unwrap();
+        let states = e.vanilla_wire().unwrap().states();
+        let block = states.redstone_block();
+        let repeater = states.repeater_state(bread_simulation::Face::East, 0, false);
+        let wire = states.wire_state(0, 0);
+        let lamp_off = states.lamp_off();
+        let lamp_on = states.lamp_on();
+        e.set_block(BlockPos::new(0, 1, 0), block).unwrap();
+        e.set_block(BlockPos::new(1, 1, 0), repeater).unwrap();
+        e.set_block(BlockPos::new(2, 1, 0), wire).unwrap();
+        e.set_block(BlockPos::new(3, 1, 0), lamp_off).unwrap();
+        e.run_headless(1); // P-tick samples input
+        assert_eq!(e.world().get_block(BlockPos::new(3, 1, 0)), lamp_off);
+        e.run_headless(1); // C-tick writes repeater output
+        assert_eq!(e.world().get_block(BlockPos::new(3, 1, 0)), lamp_on);
+        let states = e.vanilla_wire().unwrap().states();
+        assert_eq!(
+            states.repeater_info(e.world().get_block(BlockPos::new(1, 1, 0))),
+            Some((bread_simulation::Face::East, 0, true))
+        );
+        assert_eq!(
+            states.wire_signal(e.world().get_block(BlockPos::new(2, 1, 0))),
+            Some(15)
         );
     }
 
