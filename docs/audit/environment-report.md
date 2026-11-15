@@ -479,6 +479,16 @@ emulator -list-avds → bread_test
 - Android world-save UX and Bedrock save-format compatibility remain open.
   **ARM64 hardware: NOT VERIFIED.**
 
+## 10bb. Phase 8m — slime/honey pistons (2026-11-15)
+
+- **384/384** workspace tests; **10/10** samples-gated; **30/30** goldens
+  unchanged; Clippy/fmt clean.
+- Sticky drag and over-limit unit tests; `slime_piston_push` corpus case.
+- Clean-room APKs: arm64 `d68460ba…`, x86_64 `6bb8ce2f…`; 44-file audit;
+  AVD 4/4.
+- One-pass recursive push only; retraction chains/entities/ordering remain
+  open. **ARM64 hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

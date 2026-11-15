@@ -94,6 +94,10 @@ fidelity against the Bedrock reference; not a voxel demo.
   deterministic generic producer/conductor/insulator/wire/consumer power graph, and an
   evidence-tagged behavioral corpus runner. No vanilla component behavior/timings are claimed
   or implemented yet. 306 tests; 29 goldens unchanged.
+- **Phase 8m — slime/honey piston propagation:** done increment — recursive sticky-block drag
+  within the 12-block push limit, destination validation and deterministic movement; world corpus.
+  384 tests; 30 goldens unchanged; reproducible APKs; AVD 4/4. Sticky retraction chains, entities
+  and exact Bedrock ordering remain open.
 - **Phase 8l — redstone/scheduler persistence:** done increment — `BREADSIM1` saves scheduler
   tick, pending block updates, counters and in-flight redstone timers/pulses; save/restore
   continuation matches uninterrupted runs for repeaters, torches, observers, comparators,

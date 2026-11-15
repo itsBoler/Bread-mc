@@ -2,7 +2,7 @@
 
 **Created:** 2026-11-14
 **Source of truth:** `docs/PRD.md` (664 lines) and `docs/MASTER_ENGINEERING_DIRECTIVE`
-**Latest accepted baseline:** `22df0b9e` (Phase 8l runtime persistence)
+**Latest accepted baseline:** `4ddae2b6` (Phase 8m slime/honey pistons)
 **Status legend:** DONE = implemented + validated · PARTIAL = subset implemented ·
 MISSING = absent · BLOCKED = external dependency · UNVERIFIED = implemented but lacks
 required reference/hardware validation.
@@ -24,7 +24,7 @@ measurements, limitations, and requirements satisfied.
 | 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures + five specialized families done; remaining specialized families and water/transparency open |
 | 6 World & simulation foundations | PARTIAL | block states/collision, streaming + GPU eviction, BREADSIM1 world/entity/runtime persistence, entity integration/event queue; entity behavior and budgeted/background streaming missing |
 | 7 Gameplay integration | PARTIAL | controller/physics/touch, break/place, stacks/counts, held-break+drops, persistence, HUD, atlas item icons; no crafting, tools, item models or hand rendering |
-| 8 Redstone engine | PARTIAL | canonical components, locking/burnout/push/sticky/step-up, deterministic order/replay, in-flight timer persistence; Bedrock order unproven |
+| 8 Redstone engine | PARTIAL | components, locking/burnout/push/sticky/slime-honey, order/replay, timer persistence; Bedrock order unproven |
 
 ---
 
@@ -42,7 +42,7 @@ measurements, limitations, and requirements satisfied.
 | 6 | Block interaction/inventory | PARTIAL | raycast break/place, stacks/counts, held-break/drops, slot/player persistence, HUD, atlas icons | crafting, tools, placement orientation, item entities, vanilla item models |
 | 7 | Entity simulation | PARTIAL | deterministic store, persistence and fixed-tick kinematic integration | Bedrock behaviors/AI/collision/rendering/spawn rules |
 | 8 | Lighting/environmental rendering | PARTIAL | PBR, AO, sky, fog, goldens | water/translucency blocked; shadows/advanced lighting unspecified |
-| 9 | Accurate Bedrock redstone | PARTIAL | all listed components, locking, burnout, replay/order, timer persistence, corpora | Bedrock order parity, slime/honey, live-client validation |
+| 9 | Accurate Bedrock redstone | PARTIAL | components, locking, burnout, replay/order, timer persistence, sticky push, corpora | Bedrock order parity, full sticky retraction, live-client validation |
 | 10 | Android performance | UNVERIFIED | SwiftShader AVD + host benchmarks only | ARM64 hardware blocked |
 
 ### 2.2 Platform / language constraints (PRD §3)
@@ -146,8 +146,8 @@ measurements, limitations, and requirements satisfied.
 | Deterministic testing | DONE | scheduler/queue tests | expand behavioral corpus |
 | Redstone components | PARTIAL | wire/repeater/torch/comparator/observer/piston/lamp states transition in the headless world; locking + burnout | slime/honey, behavior-handler breadth |
 | Signal propagation/ordering | PARTIAL | deterministic phase order + wire step-up/down links, replay + snapshot persistence | Bedrock update-order parity/vertical edge rules UNKNOWN |
-| Power calculations/interactions | PARTIAL | wire decay/weak power, repeater/locking, comparator compare/subtract, torch inversion/burnout, 12-block piston push/sticky pull | piston timing/movement edge rules, timer persistence |
-| Bedrock-specific validation | PARTIAL | 4 graph + 5 component + 13 world corpus cases; combined replay; samples-gated schemas | live-client reference captures |
+| Power calculations/interactions | PARTIAL | wire decay/weak power, repeater/locking, comparator, torch/burnout, 12-block piston push/sticky pull, slime/honey drag | piston timing/retraction chains, entities |
+| Bedrock-specific validation | PARTIAL | 4 graph + 5 component + 14 world corpus cases; combined replay; samples-gated schemas | live-client reference captures |
 
 ### 2.8 Android runtime (PRD §9)
 
@@ -186,7 +186,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
 | Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
-| Regression tests | PARTIAL | 382 tests, 30 goldens + 22 redstone corpus cases | live-client behavioral corpus |
+| Regression tests | PARTIAL | 384 tests, 30 goldens + 23 redstone corpus cases | live-client behavioral corpus |
 
 ---
 
@@ -359,6 +359,10 @@ spawn/save/restore/integrate. Bedrock entity behavior/AI remains open.
   in-flight redstone timers/pulses; save/restore continuation tests match
   uninterrupted runs. Android world-save UX and Bedrock save compatibility
   remain open.
+- **8m — Slime/honey piston propagation:** DONE increment (`4ddae2b6`).
+  Recursive sticky-block push expansion with the 12-block limit, destination
+  validation and deterministic clear-then-write movement. Full sticky
+  retraction chains, entities and exact ordering remain open.
 - DoD: behavioral tests against documented Bedrock semantics; performance budget;
   unresolved discrepancies documented as UNKNOWN/INFERRED.
 
@@ -414,3 +418,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `3d88c851` | Phase 7c | stacks/counts, held-break+drops, BREADP01 persistence, content-rect touch; 366 tests; APKs 6c124858/4a703a4b; AVD 4/4 | PRD §7 |
 | `dc4bd8eb` | Phase 7d | atlas-sampled HUD item icons, textured UI pipeline, regenerated HUD golden; 368 tests; APKs c81a08a0/4821929b; AVD 4/4 | PRD §7 |
 | `22df0b9e` | Phase 8l | BREADSIM1 scheduler/block-update/redstone runtime persistence, deterministic continuation tests; 382 tests; APKs 29e5a49b/51849b10; AVD 4/4 | PRD §7.2/§8 |
+| `4ddae2b6` | Phase 8m | slime/honey recursive piston drag, 12-limit/destination validation, corpus; 384 tests; APKs d68460ba/6bb8ce2f; AVD 4/4 | PRD §8.1 |

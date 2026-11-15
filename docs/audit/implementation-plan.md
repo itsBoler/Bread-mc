@@ -490,6 +490,15 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - 382 tests; 10/10 samples; 30/30 goldens; reproducible APKs; AVD 4/4.
 - Android world-save UX and Bedrock save compatibility remain open.
 
+## 9b. Phase 8m — slime/honey piston propagation (DONE increment, 2026-11-15)
+
+**STATUS: DONE increment** (ADR-0033).
+- Recursive sticky-block push expansion, 12-block limit/destination checks,
+  clear-then-write movement, head placement.
+- Unit tests and world corpus for drag and over-limit refusal.
+- 384 tests; 10/10 samples; 30/30 goldens; reproducible APKs; AVD 4/4.
+- Retraction chains, entities and exact ordering remain open.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.
