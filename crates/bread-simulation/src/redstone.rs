@@ -511,6 +511,8 @@ pub struct RedstoneTorch {
     lit: bool,
     last_support: bool,
     pending: Option<(u64, bool)>,
+    off_events: std::collections::VecDeque<u64>,
+    burned_out: bool,
 }
 
 impl Default for RedstoneTorch {
@@ -525,6 +527,8 @@ impl RedstoneTorch {
             lit: true,
             last_support: false,
             pending: None,
+            off_events: std::collections::VecDeque::new(),
+            burned_out: false,
         }
     }
 
@@ -534,6 +538,8 @@ impl RedstoneTorch {
             lit,
             last_support: !lit,
             pending: None,
+            off_events: std::collections::VecDeque::new(),
+            burned_out: false,
         }
     }
 
@@ -545,14 +551,39 @@ impl RedstoneTorch {
         self.pending.is_some()
     }
 
+    pub fn is_burned_out(&self) -> bool {
+        self.burned_out
+    }
+
+    pub fn off_event_count(&self) -> usize {
+        self.off_events.len()
+    }
+
     /// Advance one game tick with the support block's powered state.
+    ///
+    /// **Burnout is INFERRED/COMMUNITY_DOCUMENTED:** more than eight off
+    /// transitions within 60 game ticks burns the torch out; a block update
+    /// wakes it again. Bedrock's exact self-power-loop requirement and wake
+    /// behavior are not fully published.
     pub fn tick(&mut self, now: u64, support_powered: bool) -> Option<bool> {
+        if self.burned_out {
+            return None;
+        }
         let mut changed = None;
         if !is_produce_tick(now) {
             if let Some((due, desired)) = self.pending {
                 if due <= now {
                     self.pending = None;
                     self.lit = desired;
+                    if !desired {
+                        self.off_events.push_back(now);
+                        while self.off_events.front().is_some_and(|tick| *tick + 60 < now) {
+                            self.off_events.pop_front();
+                        }
+                        if self.off_events.len() > 8 {
+                            self.burned_out = true;
+                        }
+                    }
                     changed = Some(desired);
                 }
             }
@@ -564,6 +595,20 @@ impl RedstoneTorch {
             self.pending = Some((now + 1, !support_powered));
         }
         changed
+    }
+
+    /// A block update wakes a burned-out torch. Returns true when the torch
+    /// was actually burned out.
+    pub fn wake(&mut self, support_powered: bool) -> bool {
+        if !self.burned_out {
+            return false;
+        }
+        self.burned_out = false;
+        self.off_events.clear();
+        self.pending = None;
+        self.last_support = support_powered;
+        self.lit = !support_powered;
+        true
     }
 }
 
@@ -755,6 +800,27 @@ mod tests {
         assert_eq!(r.tick_with_lock(8, 15, true), None);
         assert_eq!(r.output(), 0);
         assert_eq!(r.pending_transitions(), 0);
+    }
+
+    #[test]
+    fn torch_burns_out_after_nine_off_events_and_wakes_on_update() {
+        let mut torch = RedstoneTorch::new();
+        let mut now = 1;
+        for _ in 0..9 {
+            torch.tick(now, true); // P: schedule off
+            torch.tick(now + 1, true); // C: off event
+            torch.tick(now + 2, false); // P: schedule on
+            torch.tick(now + 3, false); // C: on
+            now += 4;
+        }
+        assert!(torch.is_burned_out());
+        assert!(!torch.is_lit());
+        assert_eq!(torch.off_event_count(), 9);
+        assert_eq!(torch.tick(now, false), None);
+        assert!(torch.wake(false));
+        assert!(torch.is_lit());
+        assert!(!torch.is_burned_out());
+        assert_eq!(torch.off_event_count(), 0);
     }
 
     #[test]
