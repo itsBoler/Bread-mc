@@ -524,6 +524,15 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - No hypothesis is treated as Bedrock truth; exact ordering remains UNKNOWN
   until live observations exist.
 
+## 9f. Phase 7e — tools/durability (DONE increment, 2026-11-15)
+
+**STATUS: DONE increment** (ADR-0036).
+- Block/tool item model, tool metadata, break planning, durability damage,
+  BREADP01 v2 and initial tool hotbar.
+- 392 tests; 10/10 samples; 31/31 goldens; reproducible APKs; AVD 4/4 with
+  tool-slot persistence.
+- Crafting, item entities, vanilla tool models and hand rendering remain open.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

@@ -94,6 +94,11 @@ fidelity against the Bedrock reference; not a voxel demo.
   deterministic generic producer/conductor/insulator/wire/consumer power graph, and an
   evidence-tagged behavioral corpus runner. No vanilla component behavior/timings are claimed
   or implemented yet. 306 tests; 29 goldens unchanged.
+- **Phase 7e — tools/durability:** done increment — block/tool hotbar model, resource-driven tool
+  classes/tiers, matched-tool speed and drop rules, durability loss, tool-aware held breaking and
+  BREADP01 v2 tool persistence. 392 tests; 31 goldens unchanged; reproducible APKs; AVD 4/4 with
+  on-device tool-slot restore. Crafting, item entities, vanilla tool models and hand rendering
+  remain open.
 - **Phase 8o — vanilla redstone rendering:** done increment — canonical wire/torch/repeater/
   comparator/observer/piston/lamp states render through the real block-table/mesher path with
   BREAD fixture textures and a new golden. 388 tests; 31 goldens; APK hashes unchanged; AVD 4/4.

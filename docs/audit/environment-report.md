@@ -516,6 +516,16 @@ emulator -list-avds → bread_test
 - Exact Bedrock update ordering remains **UNKNOWN**; no live reference run was
   available. BREAD determinism is documented separately (ADR-0028).
 
+## 10ff. Phase 7e — tools/durability (2026-11-15)
+
+- **392/392** workspace tests; **10/10** samples-gated; **31/31** goldens
+  unchanged; Clippy/fmt clean.
+- Tool metadata/break-plan/durability/persistence tests; AVD 4/4 with on-device
+  tool slot 2 selected and restored from BREADP01 v2.
+- Clean-room APKs: arm64 `7a0e8f85…`, x86_64 `f2f8df70…`; 44-file audit.
+- BREAD-defined tool speed/durability/drop rules; crafting/entities/models/hand
+  remain open. **ARM64 hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

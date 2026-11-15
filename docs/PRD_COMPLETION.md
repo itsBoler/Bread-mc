@@ -2,7 +2,7 @@
 
 **Created:** 2026-11-14
 **Source of truth:** `docs/PRD.md` (664 lines) and `docs/MASTER_ENGINEERING_DIRECTIVE`
-**Latest accepted baseline:** `39dfc727` (Phase 8o vanilla redstone rendering)
+**Latest accepted baseline:** `5126065e` (Phase 7e tools/durability)
 **Status legend:** DONE = implemented + validated · PARTIAL = subset implemented ·
 MISSING = absent · BLOCKED = external dependency · UNVERIFIED = implemented but lacks
 required reference/hardware validation.
@@ -23,7 +23,7 @@ measurements, limitations, and requirements satisfied.
 | 4 World rendering | DONE | chunk meshing/culling, fixture + samples, goldens |
 | 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures + five specialized families done; remaining specialized families and water/transparency open |
 | 6 World & simulation foundations | PARTIAL | block states/collision, streaming + GPU eviction, BREADSIM1 world/entity/runtime persistence, entity integration/event queue; entity behavior and budgeted/background streaming missing |
-| 7 Gameplay integration | PARTIAL | controller/physics/touch, break/place, stacks/counts, held-break+drops, persistence, HUD, atlas item icons; no crafting, tools, item models or hand rendering |
+| 7 Gameplay integration | PARTIAL | controller/break/place, stacks/counts, held-break+drops, tools/durability, persistence, HUD/icons; no crafting, item entities, vanilla models or hand rendering |
 | 8 Redstone engine | PARTIAL | components, locking/burnout, piston chains, order/replay, timer persistence, canonical-state render golden; Bedrock order unproven |
 
 ---
@@ -39,7 +39,7 @@ measurements, limitations, and requirements satisfied.
 | 3 | Resource pack loading | PARTIAL | JSONC, atlas, blocks.json textures, texture sets, biomes, lighting/fog/atmos parsers | generic block models/geometry, animation metadata, dependency resolution/caching |
 | 4 | World/chunk management | PARTIAL | sparse world/chunks, revision, deterministic streaming/cold parking, persistence | budgeted/background generation, hardware memory validation |
 | 5 | Player movement/physics | PARTIAL | fixed-tick AABB controller, gravity/jump, collision table from state geometry, touch look/move/jump, first-person camera | Bedrock constants/parity, auto-step/sprint/swim/fly, hardware validation |
-| 6 | Block interaction/inventory | PARTIAL | raycast break/place, stacks/counts, held-break/drops, slot/player persistence, HUD, atlas icons | crafting, tools, placement orientation, item entities, vanilla item models |
+| 6 | Block interaction/inventory | PARTIAL | raycast break/place, stacks/counts, held-break/drops, tools/durability, slot/player persistence, HUD/icons | crafting, placement orientation, item entities, vanilla item models |
 | 7 | Entity simulation | PARTIAL | deterministic store, persistence and fixed-tick kinematic integration | Bedrock behaviors/AI/collision/rendering/spawn rules |
 | 8 | Lighting/environmental rendering | PARTIAL | PBR, AO, sky, fog, goldens | water/translucency blocked; shadows/advanced lighting unspecified |
 | 9 | Accurate Bedrock redstone | PARTIAL | components, locking, burnout, replay/order, timer persistence, sticky push/retraction chains, corpora | Bedrock order parity, entities, live-client validation |
@@ -188,7 +188,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
 | Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
-| Regression tests | PARTIAL | 388 tests, 31 goldens + 24 redstone corpus cases | live-client behavioral corpus |
+| Regression tests | PARTIAL | 392 tests, 31 goldens + 24 redstone corpus cases | live-client behavioral corpus |
 
 ---
 
@@ -312,7 +312,11 @@ spawn/save/restore/integrate. Bedrock entity behavior/AI remains open.
   digits.
 - **7d — Atlas-sampled item icons:** DONE increment (`dc4bd8eb`). Textured UI
   icon pipeline, block up-face icons under count digits, regenerated HUD
-  golden. Item entities, tools, crafting and hand rendering remain open.
+  golden.
+- **7e — Tools, durability and tool-dependent breaking:** DONE increment
+  (`5126065e`). Block/tool item model, resource tool metadata, matched-tier
+  speed/drop rules, durability loss, BREADP01 v2 and tool hotbar slots. Item
+  entities, crafting, vanilla tool models and hand rendering remain open.
 
 ### Phase 8 — Redstone engine
 
@@ -430,3 +434,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `4ddae2b6` | Phase 8m | slime/honey recursive piston drag, 12-limit/destination validation, corpus; 384 tests; APKs d68460ba/6bb8ce2f; AVD 4/4 | PRD §8.1 |
 | `0bde61a1` | Phase 8n | sticky slime/honey retraction chains, conflicting-destination/adjacent-piston validation; 387 tests; APKs 2d1010ac/bb5525c4; AVD 4/4 | PRD §8.1 |
 | `39dfc727` | Phase 8o | canonical vanilla redstone render golden (31st golden); 388 tests; APK hashes unchanged; AVD 4/4 | PRD §5.2/§8.1 |
+| `5126065e` | Phase 7e | block/tool item model, tool metadata, break planning/durability, BREADP01 v2; 392 tests; APKs 7a0e8f85/f2f8df70; AVD 4/4 | PRD §7 |
