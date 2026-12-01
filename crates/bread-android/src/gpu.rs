@@ -12,6 +12,9 @@ use std::ffi::CString;
 use std::io::Read as _;
 use std::time::Instant;
 
+/// Terrain columns generated per frame when terrain is enabled (bounded work).
+const TERRAIN_CHUNKS_PER_FRAME: usize = 1;
+
 use android_activity::input::{MotionAction, MotionEvent};
 use android_activity::ndk::asset::AssetManager;
 use android_activity::ndk::native_window::NativeWindow;
@@ -526,6 +529,15 @@ impl AndroidRenderer {
                 }
             }
             Err(e) => tracing::warn!("chunk streaming failed: {e}"),
+        }
+
+        // Budgeted terrain generation: fill a bounded number of pending columns
+        // per frame (never a whole world synchronously on the gameplay thread).
+        if self.game.terrain_enabled() {
+            let made = self.game.generate_pending(TERRAIN_CHUNKS_PER_FRAME);
+            if made > 0 {
+                tracing::debug!(chunks = made, "terrain chunks generated");
+            }
         }
 
         // Re-mesh dirty sections; usually zero work after the first frame.

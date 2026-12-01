@@ -18,8 +18,8 @@ use bread_resources::{
     LoadedTextureSet, WorldLightingSettings, build_data_atlas,
 };
 use bread_world::{
-    BiomeRegistry, ChunkStreamer, StateId, StateRegistry, StreamConfig, StreamDelta, World,
-    build_fixture_world, fixture_registry, fixture_state,
+    BiomeRegistry, ChunkStreamer, StateId, StateRegistry, StreamConfig, StreamDelta, TerrainConfig,
+    TerrainGenerator, World, build_fixture_world, fixture_registry, fixture_state,
 };
 use glam::{Mat4, Vec3};
 
@@ -132,6 +132,11 @@ pub struct Game {
     /// Player-centered chunk streaming.
     streamer: ChunkStreamer,
     last_stream_center: Option<ChunkPos>,
+    /// Optional deterministic terrain generation (disabled by default so the
+    /// fixture demo/goldens are unchanged).
+    terrain: Option<TerrainGenerator>,
+    pending_generation: Vec<ChunkPos>,
+    generated: std::collections::HashSet<ChunkPos>,
     /// BREAD-defined interaction reach (blocks).
     reach: f64,
     fov_y_radians: f32,
@@ -380,6 +385,9 @@ impl Game {
                 ),
             ),
             last_stream_center: None,
+            terrain: None,
+            pending_generation: Vec::new(),
+            generated: std::collections::HashSet::new(),
             reach: DEFAULT_REACH,
             fov_y_radians: 55.0_f32.to_radians(),
             clear_color: [0.055, 0.075, 0.14, 1.0],
@@ -423,6 +431,13 @@ impl Game {
         }
         self.last_stream_center = Some(center);
         let delta = self.streamer.update(&mut self.world, center)?;
+        if self.terrain.is_some() {
+            for pos in &delta.loaded {
+                if !self.generated.contains(pos) && !self.pending_generation.contains(pos) {
+                    self.pending_generation.push(*pos);
+                }
+            }
+        }
         if !delta.loaded.is_empty() {
             let mut sections = Vec::new();
             for chunk_pos in &delta.loaded {
@@ -445,6 +460,77 @@ impl Game {
 
     pub fn player(&self) -> &crate::player::Player {
         self.player.player()
+    }
+
+    /// Enable deterministic terrain generation (opt-in). Registers the
+    /// configured blocks/biome and enqueues any already-loaded empty columns.
+    pub fn enable_terrain(&mut self, config: TerrainConfig) -> Result<(), RuntimeError> {
+        config
+            .validate()
+            .map_err(|e| RuntimeError::Args(e.to_owned()))?;
+        for name in [config.fill_block, config.top_block, config.water_block] {
+            self.registry.register(name)?;
+        }
+        self.biomes.register(config.biome);
+        self.terrain = Some(TerrainGenerator::new(config));
+        for pos in self.world.loaded_chunks() {
+            let empty = self
+                .world
+                .chunk(pos)
+                .map(|c| c.section_count() == 0)
+                .unwrap_or(true);
+            if empty && !self.generated.contains(&pos) && !self.pending_generation.contains(&pos) {
+                self.pending_generation.push(pos);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn terrain_enabled(&self) -> bool {
+        self.terrain.is_some()
+    }
+
+    pub fn pending_generation_count(&self) -> usize {
+        self.pending_generation.len()
+    }
+
+    /// Generate up to `budget` pending chunks, marking their sections dirty for
+    /// the next mesh pass. Bounded work per call (never a whole world at once).
+    pub fn generate_pending(&mut self, budget: usize) -> usize {
+        let Some(terrain) = self.terrain else {
+            return 0;
+        };
+        let default_state = self.world.default_state_id();
+        let mut done = 0;
+        while done < budget {
+            let Some(pos) = self.pending_generation.first().copied() else {
+                break;
+            };
+            self.pending_generation.remove(0);
+            let generated = terrain.generate(pos);
+            let biome = self
+                .biomes
+                .find(generated.biome)
+                .unwrap_or_else(|| self.biomes.register(generated.biome));
+            let mut sections = Vec::new();
+            for (block_pos, name) in generated.blocks {
+                let state = self.registry.find(name).unwrap_or(default_state);
+                if self.world.set_block(block_pos, state).is_err() {
+                    continue;
+                }
+                self.mesher.notify_changed(block_pos);
+                sections.push(SectionPos::new(
+                    block_pos.x.div_euclid(16),
+                    block_pos.y.div_euclid(16),
+                    block_pos.z.div_euclid(16),
+                ));
+            }
+            self.mesher.mark_all_dirty(sections);
+            self.world.set_biome_column(pos.x * 16, pos.z * 16, biome);
+            self.generated.insert(pos);
+            done += 1;
+        }
+        done
     }
 
     pub fn inventory(&self) -> &Inventory {
