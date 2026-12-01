@@ -1262,6 +1262,80 @@ fn skylight_matches_golden() {
     compare_or_update_golden("skylight_320x180.png", &pixels);
 }
 
+/// Environment sky-light intensity: full, reduced, and zero (block light kept).
+#[test]
+fn environment_intensity_matches_golden() {
+    let core = headless_core();
+    let registry = fixture_registry();
+    let atlas_image = load_fixture_atlas();
+    let art = fixture_block_art(&registry, &atlas_image);
+    let stone = registry.find("bread:stone").unwrap();
+    let glow = registry.find("bread:pbr_emissive").unwrap();
+    let air = StateId(0);
+    let mut world = World::new(air);
+    for x in 0..10 {
+        for z in 0..8 {
+            world.set_block(BlockPos::new(x, 0, z), stone).unwrap();
+        }
+    }
+    for x in 4..=7 {
+        for z in 0..8 {
+            world.set_block(BlockPos::new(x, 6, z), stone).unwrap();
+        }
+    }
+    world.set_block(BlockPos::new(1, 1, 2), glow).unwrap();
+    let mut light = LightStore::new();
+    recompute_region(
+        &world,
+        &mut light,
+        ChunkPos::new(0, 0),
+        |s| if s == glow { 15 } else { 0 },
+        |s| s == air || s == glow,
+    );
+    let mut sky = SkyLightStore::new();
+    recompute_skylight_region(&world, &mut sky, ChunkPos::new(0, 0), |s| s == stone);
+    let sections = [SectionPos::new(0, 0, 0)];
+    let mut mesher = SectionMesher::new();
+    mesher.mark_all_dirty(sections);
+    let updates = mesher.mesh_dirty(&world, &art, None, Some(&light), Some(&sky));
+    let mut render_world = RenderWorld::new(
+        &core,
+        &atlas_image,
+        wgpu::Color {
+            r: 0.055,
+            g: 0.075,
+            b: 0.14,
+            a: 1.0,
+        },
+    )
+    .unwrap();
+    render_world.replace_meshes(&core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
+    let camera = PerspectiveCamera::look_at(
+        Vec3::new(5.0, 6.0, 11.0),
+        Vec3::new(5.0, 1.5, 3.0),
+        55.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        200.0,
+    )
+    .unwrap();
+    let vp = camera.view_projection();
+    render_world.set_camera(&core, vp);
+    for (intensity, name) in [
+        (1.0f32, "env_sky_full_320x180.png"),
+        (0.5, "env_sky_half_320x180.png"),
+        (0.0, "env_sky_zero_320x180.png"),
+    ] {
+        let mut lighting = WorldLighting::default();
+        lighting.set_skylight_intensity(intensity);
+        render_world.set_lighting(&core, lighting);
+        let pixels = render_world
+            .render_to_texture(&core, vp, WIDTH, HEIGHT)
+            .unwrap();
+        compare_or_update_golden(name, &pixels);
+    }
+}
+
 /// Shape showcase: one of every implemented archetype, side by side, so the
 /// golden image covers slabs, stairs, walls, fences and plants individually.
 #[test]

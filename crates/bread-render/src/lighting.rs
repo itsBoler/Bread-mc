@@ -311,6 +311,20 @@ impl WorldLighting {
     }
 }
 
+impl WorldLighting {
+    /// Set the sky-light intensity, clamped to the supported range `0.0..=1.0`.
+    /// Non-finite input (NaN/±inf) falls back to `1.0`. This is a rendering/
+    /// environment parameter only — it never alters block light, propagation, or
+    /// world blocks. A future day/night cycle varies this field.
+    pub fn set_skylight_intensity(&mut self, value: f32) {
+        self.skylight_intensity = if value.is_finite() {
+            value.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+    }
+}
+
 /// GPU layout. Ten `vec4` rows (160 bytes), matching WGSL `Lighting`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
@@ -435,5 +449,25 @@ mod tests {
         assert_eq!(l.sky_intensity, 1.0);
         assert_eq!(l.emissive_strength, 2.5);
         assert_eq!(l.emissive_desaturation, 0.0);
+    }
+}
+
+#[cfg(test)]
+mod skylight_intensity_tests {
+    use super::*;
+
+    #[test]
+    fn set_skylight_intensity_clamps_and_handles_non_finite() {
+        let mut l = WorldLighting::default();
+        l.set_skylight_intensity(0.5);
+        assert_eq!(l.skylight_intensity, 0.5);
+        l.set_skylight_intensity(2.0);
+        assert_eq!(l.skylight_intensity, 1.0);
+        l.set_skylight_intensity(-1.0);
+        assert_eq!(l.skylight_intensity, 0.0);
+        l.set_skylight_intensity(f32::NAN);
+        assert_eq!(l.skylight_intensity, 1.0);
+        l.set_skylight_intensity(f32::INFINITY);
+        assert_eq!(l.skylight_intensity, 1.0);
     }
 }

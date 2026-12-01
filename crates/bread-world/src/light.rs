@@ -205,6 +205,9 @@ pub fn recompute_region(
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SkyLightStore {
     columns: HashMap<ChunkPos, BTreeMap<i32, LightSection>>,
+    /// Per-column highest opaque y (None = fully open to sky). Lets `get` return
+    /// full sky light for cells above terrain even in non-existing sections.
+    tops: HashMap<ChunkPos, Box<[Option<i32>; SIDE * SIDE]>>,
 }
 
 impl SkyLightStore {
@@ -212,12 +215,29 @@ impl SkyLightStore {
         Self::default()
     }
 
-    /// Sky-light level at any block position (0 when unset).
+    /// Sky-light level at any block position.
+    ///
+    /// Cells above the column's highest opaque block are always fully sky-lit
+    /// (15) — even in non-existing sections (air). At/below the top, the stored
+    /// level is returned (0 when unset), which carries horizontal spread.
     pub fn get(&self, pos: BlockPos) -> u8 {
-        let sy = pos.y.div_euclid(SIDE as i32);
+        let chunk = pos.chunk();
         let (lx, ly, lz) = pos.local_in_section();
+        let top = self
+            .tops
+            .get(&chunk)
+            .map(|t| t[lx * SIDE + lz])
+            .unwrap_or(None);
+        let above = match top {
+            Some(h) => pos.y > h,
+            None => true,
+        };
+        if above {
+            return 15;
+        }
+        let sy = pos.y.div_euclid(SIDE as i32);
         self.columns
-            .get(&pos.chunk())
+            .get(&chunk)
             .and_then(|m| m.get(&sy))
             .map(|s| s.get(lx, ly, lz))
             .unwrap_or(0)
@@ -231,9 +251,14 @@ impl SkyLightStore {
         section.set(lx, ly, lz, level);
     }
 
+    fn set_top(&mut self, pos: ChunkPos, tops: Box<[Option<i32>; SIDE * SIDE]>) {
+        self.tops.insert(pos, tops);
+    }
+
     /// Drop all sky light in a column.
     pub fn clear_column(&mut self, pos: ChunkPos) {
         self.columns.remove(&pos);
+        self.tops.remove(&pos);
     }
 
     /// Columns with any sky light, ascending (deterministic).
@@ -303,6 +328,13 @@ pub fn recompute_skylight_region(
                     }
                 }
             }
+            let mut flat = [None; SIDE * SIDE];
+            for lx in 0..SIDE {
+                for lz in 0..SIDE {
+                    flat[lx * SIDE + lz] = highest[lx][lz];
+                }
+            }
+            sky.set_top(chunk, Box::new(flat));
             for sy in column.section_ys() {
                 for ly in 0..SIDE {
                     let y = sy * SIDE as i32 + ly as i32;
@@ -646,6 +678,55 @@ mod tests {
     }
 
     #[test]
+    fn non_existing_upper_section_is_sky_lit() {
+        let mut w = World::new(AIR);
+        w.set_block(BlockPos::new(0, 0, 0), STONE).unwrap(); // floor, section 0
+        let mut sky = SkyLightStore::new();
+        recompute_skylight_region(&w, &mut sky, ChunkPos::new(0, 0), opaque);
+        // y=16 is in a non-existing section but above the floor -> open sky.
+        assert_eq!(sky.get(BlockPos::new(0, 16, 0)), 15);
+        assert_eq!(sky.get(BlockPos::new(0, 1, 0)), 15);
+    }
+
+    #[test]
+    fn exposed_block_at_vertical_section_boundary() {
+        let mut w = World::new(AIR);
+        w.set_block(BlockPos::new(0, 15, 0), STONE).unwrap(); // top of section 0
+        let mut sky = SkyLightStore::new();
+        recompute_skylight_region(&w, &mut sky, ChunkPos::new(0, 0), opaque);
+        assert_eq!(sky.get(BlockPos::new(0, 16, 0)), 15, "above the block");
+        assert_eq!(sky.get(BlockPos::new(0, 15, 0)), 0, "the opaque block");
+    }
+
+    #[test]
+    fn exposed_surface_at_horizontal_chunk_boundary() {
+        let mut w = World::new(AIR);
+        w.set_block(BlockPos::new(15, 0, 0), STONE).unwrap(); // chunk 0 edge
+        let mut sky = SkyLightStore::new();
+        recompute_skylight_region(&w, &mut sky, ChunkPos::new(0, 0), opaque);
+        // Chunk +1 is non-existing (air) -> sky-lit.
+        assert_eq!(sky.get(BlockPos::new(16, 1, 0)), 15);
+        assert_eq!(sky.get(BlockPos::new(16, 40, 0)), 15);
+    }
+
+    #[test]
+    fn loading_terrain_removes_stale_skylight() {
+        let mut w = World::new(AIR);
+        w.set_block(BlockPos::new(0, 0, 0), STONE).unwrap();
+        let mut sky = SkyLightStore::new();
+        recompute_skylight_region(&w, &mut sky, ChunkPos::new(0, 0), opaque);
+        // Neighbour column open -> sky-lit.
+        assert_eq!(sky.get(BlockPos::new(1, 5, 0)), 15);
+        // Load terrain that blocks sky in the neighbour column.
+        w.set_block(BlockPos::new(1, 10, 0), STONE).unwrap();
+        recompute_skylight_region(&w, &mut sky, ChunkPos::new(0, 0), opaque);
+        assert!(
+            sky.get(BlockPos::new(1, 5, 0)) < 15,
+            "stale skylight remained after terrain loaded"
+        );
+    }
+
+    #[test]
     fn skylight_is_deterministic_across_orders() {
         let build = |order: &[usize]| {
             let coords = [(0, 10, 0), (1, 10, 0), (2, 10, 0)];
@@ -690,5 +771,43 @@ mod skylight_baseline {
         }
         let ms = start.elapsed().as_secs_f64() * 1000.0 / n as f64;
         println!("SKYLIGHT_RECOMPUTE_BASELINE iters={n} per_ms={ms:.3}");
+    }
+}
+
+#[cfg(test)]
+mod combined_baseline {
+    use super::*;
+
+    /// Combined block+sky recompute baseline (run ignored in release):
+    /// `cargo test --release -p bread-world --lib combined_lighting_baseline -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn combined_lighting_baseline() {
+        let mut w = World::new(StateId(0));
+        for x in 0..16 {
+            for z in 0..16 {
+                w.set_block(BlockPos::new(x, 0, z), StateId(1)).unwrap();
+            }
+        }
+        w.set_block(BlockPos::new(0, 1, 0), StateId(2)).unwrap(); // glow
+        let mut light = LightStore::new();
+        let mut sky = SkyLightStore::new();
+        let opaque = |s: StateId| s == StateId(1);
+        let n = 20;
+        let start = std::time::Instant::now();
+        for _ in 0..n {
+            recompute_region(
+                &w,
+                &mut light,
+                bread_core::grid::ChunkPos::new(0, 0),
+                |s| {
+                    if s == StateId(2) { 15 } else { 0 }
+                },
+                |s| s != StateId(1),
+            );
+            recompute_skylight_region(&w, &mut sky, bread_core::grid::ChunkPos::new(0, 0), opaque);
+        }
+        let ms = start.elapsed().as_secs_f64() * 1000.0 / n as f64;
+        println!("COMBINED_LIGHTING_BASELINE iters={n} per_ms={ms:.3}");
     }
 }

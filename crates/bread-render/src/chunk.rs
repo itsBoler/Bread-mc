@@ -1969,3 +1969,27 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod sky_sampling_tests {
+    use super::*;
+
+    #[test]
+    fn face_sky_samples_non_existing_upper_section() {
+        let registry = super::tests::test_registry();
+        let stone = registry.find("bread:stone").unwrap();
+        let mut w = World::new(StateId(0));
+        w.set_block(BlockPos::new(0, 15, 0), stone).unwrap(); // top of section 0
+        let mut sky = bread_world::SkyLightStore::new();
+        bread_world::recompute_skylight_region(
+            &w,
+            &mut sky,
+            bread_core::grid::ChunkPos::new(0, 0),
+            |s| s == stone,
+        );
+        let b = VoxelBox::full_cell([0.0, 15.0, 0.0], [FaceUv::FULL; 6]);
+        // Up face samples y=16 (non-existing) -> fully sky-lit.
+        let l = face_light(|p| sky.get(p), BlockPos::new(0, 15, 0), &b, 0);
+        assert_eq!(l, [255; 4]);
+    }
+}
