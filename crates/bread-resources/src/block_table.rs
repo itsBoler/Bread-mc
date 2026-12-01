@@ -1534,3 +1534,93 @@ mod tests {
         assert!(table.len() >= 4);
     }
 }
+
+#[cfg(test)]
+mod door_trapdoor_tests {
+    use super::*;
+
+    const TABLE: &str = r#"{
+        "format_version": "1.0.0",
+        "blocks": {
+            "bread:door": { "geometry": "door", "occlusion": "none", "material": "opaque", "textures": "face_side" },
+            "bread:trapdoor": { "geometry": "trapdoor", "occlusion": "none", "material": "opaque", "textures": "face_side" }
+        }
+    }"#;
+
+    fn table() -> BlockTable {
+        BlockTable::from_str(TABLE, "t.json").unwrap()
+    }
+
+    fn props(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    }
+
+    fn only(v: Option<Result<Vec<StateBox>, String>>) -> StateBox {
+        v.unwrap().unwrap().into_iter().next().unwrap()
+    }
+
+    #[test]
+    fn door_closed_north_is_a_north_edge_panel() {
+        let b = only(
+            table()
+                .get("bread:door")
+                .unwrap()
+                .special_boxes(&props(&[("facing", "north"), ("open_bit", "false")])),
+        );
+        assert_eq!(b.min, [0.0, 0.0, 0.0]);
+        assert_eq!(b.max, [16.0, 16.0, 3.0]);
+    }
+
+    #[test]
+    fn door_open_east_right_hinge_rotates_to_the_hinge_edge() {
+        let b = only(table().get("bread:door").unwrap().special_boxes(&props(&[
+            ("facing", "east"),
+            ("open_bit", "true"),
+            ("door_hinge_bit", "true"),
+        ])));
+        assert_eq!(b.min, [0.0, 0.0, 13.0]);
+        assert_eq!(b.max, [16.0, 16.0, 16.0]);
+    }
+
+    #[test]
+    fn trapdoor_closed_top_is_a_top_panel() {
+        let b = only(
+            table()
+                .get("bread:trapdoor")
+                .unwrap()
+                .special_boxes(&props(&[
+                    ("open_bit", "false"),
+                    ("upside_down_bit", "true"),
+                ])),
+        );
+        assert_eq!(b.min, [0.0, 13.0, 0.0]);
+        assert_eq!(b.max, [16.0, 16.0, 16.0]);
+    }
+
+    #[test]
+    fn trapdoor_open_south_rotates_to_the_south_edge() {
+        let b = only(
+            table()
+                .get("bread:trapdoor")
+                .unwrap()
+                .special_boxes(&props(&[("facing", "south"), ("open_bit", "true")])),
+        );
+        assert_eq!(b.min, [0.0, 0.0, 13.0]);
+        assert_eq!(b.max, [16.0, 16.0, 16.0]);
+    }
+
+    #[test]
+    fn malformed_door_facing_is_an_error() {
+        assert!(
+            table()
+                .get("bread:door")
+                .unwrap()
+                .special_boxes(&props(&[("facing", "up")]))
+                .unwrap()
+                .is_err()
+        );
+    }
+}

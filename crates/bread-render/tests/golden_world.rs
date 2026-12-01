@@ -1336,6 +1336,73 @@ fn environment_intensity_matches_golden() {
     }
 }
 
+/// Door and trapdoor fixture states rendered through the real pipeline.
+#[test]
+fn doors_trapdoors_matches_golden() {
+    let core = headless_core();
+    let registry = fixture_registry();
+    let atlas_image = load_fixture_atlas();
+    let art = fixture_block_art(&registry, &atlas_image);
+    let stone = registry.find("bread:stone").unwrap();
+    let door_n = registry
+        .find("bread:door[facing=north,open_bit=false,door_hinge_bit=false,upper_block_bit=false]")
+        .unwrap();
+    let door_e = registry
+        .find("bread:door[facing=east,open_bit=true,door_hinge_bit=false,upper_block_bit=false]")
+        .unwrap();
+    let trap_b = registry
+        .find("bread:trapdoor[facing=north,open_bit=false,upside_down_bit=false]")
+        .unwrap();
+    let trap_s = registry
+        .find("bread:trapdoor[facing=south,open_bit=true,upside_down_bit=false]")
+        .unwrap();
+    let air = StateId(0);
+    let mut world = World::new(air);
+    for x in 0..10 {
+        for z in 0..6 {
+            world.set_block(BlockPos::new(x, 0, z), stone).unwrap();
+        }
+    }
+    world.set_block(BlockPos::new(1, 1, 2), door_n).unwrap();
+    world.set_block(BlockPos::new(1, 2, 2), door_n).unwrap();
+    world.set_block(BlockPos::new(3, 1, 2), door_e).unwrap();
+    world.set_block(BlockPos::new(3, 2, 2), door_e).unwrap();
+    world.set_block(BlockPos::new(5, 1, 2), trap_b).unwrap();
+    world.set_block(BlockPos::new(7, 1, 2), trap_s).unwrap();
+    let sections = [SectionPos::new(0, 0, 0)];
+    let mut mesher = SectionMesher::new();
+    mesher.mark_all_dirty(sections);
+    let updates = mesher.mesh_dirty(&world, &art, None, None, None);
+    let mut render_world = RenderWorld::new(
+        &core,
+        &atlas_image,
+        wgpu::Color {
+            r: 0.055,
+            g: 0.075,
+            b: 0.14,
+            a: 1.0,
+        },
+    )
+    .unwrap();
+    render_world.replace_meshes(&core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
+    let camera = PerspectiveCamera::look_at(
+        Vec3::new(5.0, 4.5, 9.0),
+        Vec3::new(5.0, 1.5, 2.0),
+        55.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        200.0,
+    )
+    .unwrap();
+    let vp = camera.view_projection();
+    render_world.set_camera(&core, vp);
+    let pixels = render_world
+        .render_to_texture(&core, vp, WIDTH, HEIGHT)
+        .unwrap();
+    assert_scene_content(&pixels, "doors trapdoors");
+    compare_or_update_golden("doors_trapdoors_320x180.png", &pixels);
+}
+
 /// Shape showcase: one of every implemented archetype, side by side, so the
 /// golden image covers slabs, stairs, walls, fences and plants individually.
 #[test]

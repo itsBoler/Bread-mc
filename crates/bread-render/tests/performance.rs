@@ -405,3 +405,51 @@ fn mesh_light_cost_baseline() {
         std::mem::size_of::<bread_render::Vertex>()
     );
 }
+
+/// Door/trapdoor mesh cost (run ignored in release):
+/// `cargo test --release -p bread-render --test performance door_mesh_cost_baseline -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn door_mesh_cost_baseline() {
+    let registry = fixture_registry();
+    let atlas = fixture_atlas();
+    let art = fixture_art(&registry, &atlas);
+    let stone = registry.find("bread:stone").unwrap();
+    let door = registry
+        .find("bread:door[facing=north,open_bit=false,door_hinge_bit=false,upper_block_bit=false]")
+        .unwrap();
+    let trap = registry
+        .find("bread:trapdoor[facing=north,open_bit=false,upside_down_bit=false]")
+        .unwrap();
+    let mut world = World::new(StateId(0));
+    for x in 0..16 {
+        for z in 0..16 {
+            world.set_block(BlockPos::new(x, 0, z), stone).unwrap();
+        }
+    }
+    for y in 1..=3 {
+        world.set_block(BlockPos::new(2, y, 2), door).unwrap();
+        world.set_block(BlockPos::new(6, y, 2), door).unwrap();
+    }
+    world.set_block(BlockPos::new(10, 1, 2), trap).unwrap();
+    world.set_block(BlockPos::new(12, 1, 2), trap).unwrap();
+    let n = 20;
+    let mut total_verts = 0usize;
+    let mut total_tris = 0usize;
+    let start = Instant::now();
+    for _ in 0..n {
+        let mut mesher = SectionMesher::new();
+        mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
+        let updates = mesher.mesh_dirty(&world, &art, None, None, None);
+        for (_, m, _) in &updates {
+            total_verts += m.vertex_count();
+            total_tris += m.index_count() / 3;
+        }
+    }
+    let ms = start.elapsed().as_secs_f64() * 1000.0 / n as f64;
+    println!(
+        "DOOR_MESH_COST_BASELINE iters={n} per_ms={ms:.3} verts={} tris={}",
+        total_verts / n,
+        total_tris / n
+    );
+}

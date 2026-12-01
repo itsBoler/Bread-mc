@@ -267,6 +267,20 @@
             "material": "opaque",
             "sound": "stone",
             "textures": "face_side"
+        },
+        "bread:door": {
+            "geometry": "door",
+            "occlusion": "none",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": "face_side"
+        },
+        "bread:trapdoor": {
+            "geometry": "trapdoor",
+            "occlusion": "none",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": "face_side"
         }
     }
 }
