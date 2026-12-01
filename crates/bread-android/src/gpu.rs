@@ -533,6 +533,8 @@ impl AndroidRenderer {
         let aspect = w as f32 / h.max(1) as f32;
         let view_projection = self.game.view_projection(aspect);
         self.render_world.set_camera(&self.core, view_projection);
+        let item_mesh = self.game.item_mesh();
+        self.render_world.set_items(&self.core, item_mesh);
         self.render_world
             .set_ui(&self.core, self.game.hud_overlay());
 

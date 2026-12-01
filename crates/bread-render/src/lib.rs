@@ -15,6 +15,7 @@ pub mod animation;
 pub mod camera;
 pub mod chunk;
 pub mod frustum;
+pub mod item;
 pub mod lighting;
 pub mod material;
 pub mod material_resources;
@@ -35,6 +36,7 @@ pub use chunk::{
 };
 pub use error::RenderError;
 pub use frustum::{Aabb, Frustum, Plane};
+pub use item::{ItemInstance, build_item_mesh};
 pub use lighting::{AmbientLight, DirectionalLight, LightingUniform, WorldLighting};
 pub use material::{CameraUniform, MATERIAL_CUTOUT, MATERIAL_OPAQUE, MaterialSystem};
 pub use material_resources::{MaterialResources, NEUTRAL_MER, NEUTRAL_NORMAL};

@@ -10,8 +10,8 @@
 
 use bread_core::grid::{BlockPos, ChunkPos, SectionPos};
 use bread_render::{
-    AnimationCatalog, BlockArt, PerspectiveCamera, SectionMesher, SectionMeshes, TintResolver,
-    UiOverlay, WorldLighting,
+    AnimationCatalog, BlockArt, FaceUv, ItemInstance, PerspectiveCamera, SectionMesher,
+    SectionMeshes, TintResolver, UiOverlay, WorldLighting, build_item_mesh,
 };
 use bread_resources::{
     AtlasImage, BiomePalette, BlockTable, ClientBiome, Climate, ColormapLibrary, FlipbookLibrary,
@@ -386,6 +386,31 @@ impl Game {
     /// Authoritative dropped-item store.
     pub fn items(&self) -> &bread_world::ItemEntityStore {
         self.world.items()
+    }
+
+    /// Build the dropped-item cube mesh for rendering.
+    pub fn item_mesh(&self) -> bread_render::Mesh {
+        let items: Vec<ItemInstance> = self
+            .world
+            .items()
+            .iter()
+            .map(|item| {
+                let uv = self
+                    .art
+                    .visual(item.state)
+                    .map(|visual| visual.face_tiles[0])
+                    .unwrap_or(FaceUv::FULL);
+                ItemInstance {
+                    position: [
+                        item.position[0] as f32,
+                        item.position[1] as f32,
+                        item.position[2] as f32,
+                    ],
+                    uv,
+                }
+            })
+            .collect();
+        build_item_mesh(&items)
     }
 
     /// Advance dropped-item physics, pickup and despawn one fixed tick.
