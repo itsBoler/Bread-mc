@@ -279,6 +279,10 @@ no stale light). Exact Bedrock lighting is **UNKNOWN**; no parity claimed.
   deterministically and mark sections dirty; `frame_update` bakes light. Light is
   never persisted (recomputed from blocks). 440 tests; 36 goldens; APKs
   0bcb3fd9/49bec20a; AVD 4/4.
+- **5a-4** DONE increment (this change): `light_recompute_baseline` (ignored,
+  release) — host EPYC 7763 ~18.9 ms per 3×3-box recompute. Host x86_64 only;
+  **physical ARM64 NOT VERIFIED**. Recompute is per-edit (infrequent); incremental
+  recompute is a documented future optimization.
 
 ### Phase 6 — World & simulation foundations
 

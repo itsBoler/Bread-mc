@@ -269,6 +269,27 @@ mod tests {
         assert_eq!(light.get(BlockPos::new(2, 1, 0)), 0);
     }
 
+    /// Reproducible light-recompute baseline (run ignored in release):
+    /// `cargo test --release -p bread-world --lib light_recompute_baseline -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn light_recompute_baseline() {
+        let mut w = world_with_floor();
+        w.set_block(BlockPos::new(0, 1, 0), GLOW).unwrap();
+        w.set_block(BlockPos::new(0, 2, 0), GLOW).unwrap();
+        let mut light = LightStore::new();
+        let start = std::time::Instant::now();
+        let n = 50;
+        for _ in 0..n {
+            recompute_region(&w, &mut light, ChunkPos::new(0, 0), emission, transparent);
+        }
+        let ms = start.elapsed().as_secs_f64() * 1000.0;
+        println!(
+            "LIGHT_RECOMPUTE_BASELINE iters={n} total_ms={ms:.3} per_ms={:.3}",
+            ms / n as f64
+        );
+    }
+
     #[test]
     fn registry_states_are_opaque_handles() {
         // Sanity: StateId is just a handle; light logic never inspects names.
