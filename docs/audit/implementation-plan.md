@@ -578,6 +578,13 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - 416 tests; 10/10 samples; 34/34 goldens; AVD 4/4; APKs 55204a7a/1e6ed55c.
 - Crafting visual gap closed; Bedrock parity UNKNOWN.
 
+## 9m. Phase 7l — first-person viewmodel (DONE increment, 2026-11-15)
+
+**STATUS: DONE increment.**
+- Item tint; hand offset/instance; held block/tool cube appended to item mesh.
+- 417 tests; 10/10 samples; 34/34 goldens; AVD 4/4; APKs 99c49177/256ce16d.
+- Flat cube only; vanilla models/swing open.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

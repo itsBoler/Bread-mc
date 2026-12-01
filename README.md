@@ -94,6 +94,8 @@ fidelity against the Bedrock reference; not a voxel demo.
   deterministic generic producer/conductor/insulator/wire/consumer power graph, and an
   evidence-tagged behavioral corpus runner. No vanilla component behavior/timings are claimed
   or implemented yet. 306 tests; 29 goldens unchanged.
+- **Phase 7l — first-person viewmodel:** done increment — held block/tool rendered as a tinted cube in
+  front of the camera. 417 tests; 34 goldens; AVD 4/4. Vanilla hand/tool models and swing animation open.
 - **Phase 7k — crafting panel verified:** done increment — pure panel rects, rendered golden, and
   AVD pixel-diff evidence confirm the panel/grid/close/output render. 416 tests; 34 goldens; AVD 4/4.
   Bedrock recipe/UI parity remains UNKNOWN.
