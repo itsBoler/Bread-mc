@@ -606,6 +606,13 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - 422 tests; 10/10 samples; 34/34 goldens; AVD 4/4; APKs 1afa5b35/6834cf2e.
 - BREAD-defined; behavior/AI/pathfinding and Bedrock parity open.
 
+## 9q. Phase 6h — terrain generation (DONE increments, 2026-11-15)
+
+**STATUS: DONE increments** 6h-1 `4a48ef5c`, 6h-2 `f36e1b49`, 6h-3 `e9381e64`.
+- Deterministic value-noise generator; budgeted Engine generation; terrain golden.
+- 432 tests; 10/10 samples; 35/35 goldens; AVD 4/4; APKs c3595cb7/7b3747b5.
+- BREAD-defined; Bedrock worldgen UNKNOWN; Android-loop wiring open.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

@@ -606,6 +606,15 @@ emulator -list-avds → bread_test
 - Clean-room APKs: arm64 `1afa5b35…`, x86_64 `6834cf2e…`; 44-file audit.
 - BREAD-defined physics; behavior/AI and Bedrock parity remain open. **ARM64 hardware: NOT VERIFIED.**
 
+## 10qq. Phase 6h — terrain generation (2026-11-15)
+
+- **432/432** workspace tests; **10/10** samples-gated; **35/35** goldens
+  (prior 34 unchanged + terrain); Clippy/fmt clean.
+- Determinism/order/border/persistence/budget unit tests; terrain golden; AVD 4/4.
+- Clean-room APKs: arm64 `c3595cb7…`, x86_64 `7b3747b5…`; 44-file audit.
+- BREAD-defined terrain; Bedrock worldgen parity UNKNOWN; Android-loop wiring open.
+  **ARM64 hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.
