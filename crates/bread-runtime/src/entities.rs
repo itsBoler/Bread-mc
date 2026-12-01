@@ -47,6 +47,21 @@ pub fn tick_entities(
             position[1] = (by + 1) as f64 + ENTITY_HALF_HEIGHT;
             velocity = [0.0; 3];
         }
+        // Horizontal wall collision (point sample at the entity's body y).
+        // Deterministic per-axis revert so entities cannot pass through walls.
+        let body_y = position[1].floor() as i32;
+        let hx = position[0].floor() as i32;
+        let hz = position[2].floor() as i32;
+        if is_solid(world.get_block(BlockPos::new(hx, body_y, hz))) {
+            position[0] = entity.position[0];
+            velocity[0] = 0.0;
+        }
+        let hx = position[0].floor() as i32;
+        let hz = position[2].floor() as i32;
+        if is_solid(world.get_block(BlockPos::new(hx, body_y, hz))) {
+            position[2] = entity.position[2];
+            velocity[2] = 0.0;
+        }
         if let Some(stored) = entities.get_mut(id) {
             stored.position = position;
             stored.velocity = velocity;
@@ -87,6 +102,24 @@ mod tests {
         let e = entities.get(id).unwrap();
         assert!((e.position[1] - (1.0 + ENTITY_HALF_HEIGHT)).abs() < 1e-6);
         assert_eq!(e.velocity, [0.0; 3]);
+    }
+
+    #[test]
+    fn entity_horizontal_wall_collision_stops_motion() {
+        let mut world = floor_world();
+        // Wall column at x=2.
+        for y in 1..=3 {
+            world.set_block(BlockPos::new(2, y, 0), STONE).unwrap();
+        }
+        let mut entities = EntityStore::new();
+        let id = entities.spawn("minecraft:pig", [1.5, 1.4, 0.5]);
+        entities.get_mut(id).unwrap().velocity = [2.0, 0.0, 0.0];
+        for _ in 0..100 {
+            tick_entities(&mut entities, &world, solid, 0.05);
+        }
+        let e = entities.get(id).unwrap();
+        assert!(e.position[0] < 2.0, "entity entered the wall: {e:?}");
+        assert_eq!(e.velocity[0], 0.0);
     }
 
     #[test]
