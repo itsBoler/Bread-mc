@@ -94,6 +94,8 @@ fidelity against the Bedrock reference; not a voxel demo.
   deterministic generic producer/conductor/insulator/wire/consumer power graph, and an
   evidence-tagged behavioral corpus runner. No vanilla component behavior/timings are claimed
   or implemented yet. 306 tests; 29 goldens unchanged.
+- **Phase 7n — shaped crafting:** done increment — exact 3×3 shaped recipes alongside shapeless,
+  with a fixture recipe. 420 tests; 34 goldens; AVD 4/4. BREAD-defined; Bedrock parity UNKNOWN.
 - **Phase 7m — dropped-item merging:** done increment — nearby same-state drops merge up to the stack
   limit, deterministically. 419 tests; 34 goldens; AVD 4/4. BREAD-defined, not Bedrock-verified.
 - **Phase 7l — first-person viewmodel:** done increment — held block/tool rendered as a tinted cube in

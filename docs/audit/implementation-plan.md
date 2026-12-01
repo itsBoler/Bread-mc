@@ -592,6 +592,13 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - 419 tests; 10/10 samples; 34/34 goldens; AVD 4/4; APKs 4181d16a/47bf803d.
 - BREAD-defined merge radius/stacking; Bedrock parity UNKNOWN.
 
+## 9o. Phase 7n — shaped crafting (DONE increment, 2026-11-15)
+
+**STATUS: DONE increment.**
+- ShapedRecipe exact 3×3; shapeless+shaped preview/craft; fixture shaped recipe.
+- 420 tests; 10/10 samples; 34/34 goldens; AVD 4/4; APKs d89a9c17/52277133.
+- BREAD-defined patterns; Bedrock parity UNKNOWN.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

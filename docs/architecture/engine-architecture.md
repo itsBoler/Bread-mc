@@ -64,6 +64,8 @@ Phase 1 activates: `bread-core`, `bread-resources` (skeleton + loader core), `br
 
 **Phase 6b/6c (2026-11-14, ADR-0015):** `bread-world::snapshot` provides deterministic `BREADW01` persistence (canonical state/biome tables, RLE sections, sorted chunks, validation); `World` exposes explicit load/unload/eviction; `Engine::save_world/restore_world` round-trips. `bread-world::EntityStore` and `bread-simulation::EventQueue` add deterministic entity/event infrastructure. Automatic streaming, entity behavior, and redstone consumers remain.
 
+**Phase 7n (2026-11-15):** `bread_runtime::crafting::ShapedRecipe` adds exact 3×3 pattern recipes (row-major; `None` cells must be empty, no offset shifting). `CraftingSystem` holds shapeless + shaped recipes; `preview`/`craft` try shapeless then shaped. Fixture adds a 2-stone-vertical → 2-slabs shaped recipe. Patterns are BREAD-defined; Bedrock recipe parity remains UNKNOWN.
+
 **Phase 7m (2026-11-15):** `bread_runtime::items::merge_items` merges nearby same-state dropped items (lower id kept, up to `MAX_STACK`) in deterministic id order before pickup each tick, governed by `ItemsConfig::merge_radius` (0.5 blocks, BREAD-defined). Emits `ItemEvent::Merged`; Android logs merges. Merge radius/stacking are not Bedrock-verified.
 
 **Phase 7l (2026-11-15):** `bread_render::ItemInstance` gains a per-instance RGBA tint. `bread_runtime::game::hand_offset` computes a BREAD-defined viewmodel offset (front, lower-right) from the camera forward vector; `Game::hand_instance` renders the selected block cube or a tool-tinted cube, appended to the item mesh. Flat cube only; vanilla hand/tool models and swing animation remain open.

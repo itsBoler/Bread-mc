@@ -592,6 +592,13 @@ emulator -list-avds → bread_test
 - Clean-room APKs: arm64 `4181d16a…`, x86_64 `47bf803d…`; 44-file audit.
 - BREAD-defined merge behavior; Bedrock parity UNKNOWN. **ARM64 hardware: NOT VERIFIED.**
 
+## 10oo. Phase 7n — shaped crafting (2026-11-15)
+
+- **420/420** workspace tests; **10/10** samples-gated; **34/34** goldens; Clippy/fmt clean.
+- Shaped match/consume unit tests; AVD 4/4.
+- Clean-room APKs: arm64 `d89a9c17…`, x86_64 `52277133…`; 44-file audit.
+- BREAD-defined patterns; Bedrock parity UNKNOWN. **ARM64 hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.
