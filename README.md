@@ -95,9 +95,9 @@ fidelity against the Bedrock reference; not a voxel demo.
   evidence-tagged behavioral corpus runner. No vanilla component behavior/timings are claimed
   or implemented yet. 306 tests; 29 goldens unchanged.
 - **Phase 6h — terrain generation:** done increments — deterministic seed-based value-noise
-  terrain (order-independent, border-consistent), budgeted Engine generation, and a rendered terrain
-  golden. 432 tests; 35 goldens; AVD 4/4. BREAD-defined; Bedrock worldgen parity UNKNOWN; Android-loop
-  wiring open.
+  terrain (order-independent, border-consistent), budgeted Engine generation, a rendered terrain golden,
+  and opt-in per-frame budgeted generation in the gameplay loop. 432 tests; 35 goldens; AVD 4/4.
+  BREAD-defined; Bedrock worldgen parity UNKNOWN.
 - **Phase 6g — entity physics:** done increment — deterministic entity gravity + block-floor collision
   ticked in the headless engine. 422 tests; 34 goldens; AVD 4/4. Behavior/AI/pathfinding remain open.
 - **Phase 7n — shaped crafting:** done increment — exact 3×3 shaped recipes alongside shapeless,

@@ -2,7 +2,7 @@
 
 **Created:** 2026-11-14
 **Source of truth:** `docs/PRD.md` (664 lines) and `docs/MASTER_ENGINEERING_DIRECTIVE`
-**Latest accepted baseline:** `e9381e64` (Phase 6h-3 terrain golden)
+**Latest accepted baseline:** `a96c3f76` (Phase 6h-4 budgeted gameplay-loop generation)
 **Status legend:** DONE = implemented + validated · PARTIAL = subset implemented ·
 MISSING = absent · BLOCKED = external dependency · UNVERIFIED = implemented but lacks
 required reference/hardware validation.
@@ -37,7 +37,7 @@ measurements, limitations, and requirements satisfied.
 | 1 | Bedrock-like 3D rendering | PARTIAL | textured chunks, PBR, lighting/sky/fog, AO, goldens | water/transparency blocked; animated/specialized blocks (S7/S8) |
 | 2 | Accurate block geometry/materials | PARTIAL | cubes/slabs/stairs/walls/fences/plants; PBR texture sets | doors/trapdoors/panes/beds/etc. (S8); block-state properties |
 | 3 | Resource pack loading | PARTIAL | JSONC, atlas, blocks.json textures, texture sets, biomes, lighting/fog/atmos parsers | generic block models/geometry, animation metadata, dependency resolution/caching |
-| 4 | World/chunk management | PARTIAL | sparse world/chunks, revision, deterministic streaming/cold parking, persistence, deterministic budgeted terrain generation + rendered terrain golden (BREAD-defined) | Android-loop generation wiring, hardware memory validation |
+| 4 | World/chunk management | PARTIAL | sparse world/chunks, revision, deterministic streaming/cold parking, persistence, deterministic budgeted terrain generation + rendered terrain golden + per-frame budgeted gameplay-loop generation (BREAD-defined) | hardware memory validation |
 | 5 | Player movement/physics | PARTIAL | fixed-tick AABB controller, gravity/jump, collision table from state geometry, touch look/move/jump, first-person camera | Bedrock constants/parity, auto-step/sprint/swim/fly, hardware validation |
 | 6 | Block interaction/inventory | PARTIAL | raycast break/place, directional orientation, stacks/counts, held-break/drops, tools/durability, item entities/pickup/rendering, crafting model/panel, slot/player persistence, HUD/icons | vanilla item models, panel visual confirmation |
 | 7 | Entity simulation | PARTIAL | deterministic store, persistence and fixed-tick kinematic integration | Bedrock behaviors/AI/collision/rendering/spawn rules |
@@ -295,8 +295,10 @@ and Bedrock parity remain open.
   `generate_chunks(budget)`; stream enqueues empty columns; save/restore
   reconstructs generated/pending. BREAD-defined.
 - **6h-3** DONE increment `e9381e64`: `terrain_320x180.png` golden renders four
-  generated chunks through the real pipeline. BREAD-defined; Bedrock worldgen
-  UNKNOWN. Android-loop generation wiring remains open.
+  generated chunks through the real pipeline. BREAD-defined.
+- **6h-4** DONE increment `a96c3f76`: opt-in `Game::enable_terrain` +
+  `generate_pending(budget)`; Android frame loop generates 1 column/frame.
+  BREAD-defined; Bedrock worldgen UNKNOWN.
 
 **6d — Automatic chunk streaming and memory handoff**
 - Deterministic load radius + hysteresis, park/unpark encoded columns, snapshot
@@ -492,3 +494,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `4a48ef5c` | Phase 6h-1 | deterministic terrain generator core (value-noise, order-independent); 428 tests | PRD §6 |
 | `f36e1b49` | Phase 6h-2 | budgeted Engine terrain generation + persistence; 431 tests; APKs c3595cb7/7b3747b5; AVD 4/4 | PRD §6 |
 | `e9381e64` | Phase 6h-3 | rendered terrain golden (4 generated chunks); 432 tests/35 goldens; APKs c3595cb7/7b3747b5; AVD 4/4 | PRD §6 |
+| `a96c3f76` | Phase 6h-4 | budgeted per-frame terrain generation in Game/Android loop; 432 tests/35 goldens; APKs 92bade61/a198f43a; AVD 4/4 | PRD §6 |
