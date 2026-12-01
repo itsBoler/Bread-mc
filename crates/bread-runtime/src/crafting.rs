@@ -83,30 +83,84 @@ impl Recipe {
     }
 }
 
+/// A shaped recipe: an exact 3×3 pattern (row-major) of ingredients.
+/// `None` cells must be empty. BREAD-defined; no offset shifting.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShapedRecipe {
+    pub name: String,
+    pub pattern: [Option<ItemKind>; GRID_SLOTS],
+    pub output: ItemStack,
+}
+
+impl ShapedRecipe {
+    fn matches(&self, grid: &CraftingGrid) -> bool {
+        for (i, want) in self.pattern.iter().enumerate() {
+            match (*want, grid.slot(i)) {
+                (Some(kind), Some(stack)) if stack.kind == kind => {}
+                (None, None) => {}
+                _ => return false,
+            }
+        }
+        true
+    }
+
+    fn consume(&self, grid: &mut CraftingGrid) {
+        for (i, want) in self.pattern.iter().enumerate() {
+            if want.is_none() {
+                continue;
+            }
+            if let Some(mut stack) = grid.slot(i) {
+                stack.count -= 1;
+                grid.set_slot(i, if stack.count == 0 { None } else { Some(stack) });
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct CraftingSystem {
     recipes: Vec<Recipe>,
+    shaped: Vec<ShapedRecipe>,
 }
 
 impl CraftingSystem {
     pub fn with_recipes(recipes: Vec<Recipe>) -> Self {
-        Self { recipes }
+        Self {
+            recipes,
+            shaped: Vec::new(),
+        }
+    }
+
+    pub fn with_recipes_and_shaped(recipes: Vec<Recipe>, shaped: Vec<ShapedRecipe>) -> Self {
+        Self { recipes, shaped }
     }
 
     pub fn recipes(&self) -> &[Recipe] {
         &self.recipes
     }
 
+    pub fn shaped_recipes(&self) -> &[ShapedRecipe] {
+        &self.shaped
+    }
+
     pub fn preview(&self, grid: &CraftingGrid) -> Option<ItemStack> {
-        self.recipes
+        if let Some(recipe) = self.recipes.iter().find(|recipe| recipe.matches(grid)) {
+            return Some(recipe.output);
+        }
+        self.shaped
             .iter()
             .find(|recipe| recipe.matches(grid))
             .map(|recipe| recipe.output)
     }
 
-    /// Craft the first matching recipe, consuming its ingredients.
+    /// Craft the first matching recipe (shapeless, then shaped), consuming it.
     pub fn craft(&self, grid: &mut CraftingGrid) -> Option<ItemStack> {
-        let recipe = self.recipes.iter().find(|recipe| recipe.matches(grid))?;
+        if let Some(recipe) = self.recipes.iter().find(|recipe| recipe.matches(grid)) {
+            let output = recipe.output;
+            recipe.consume(grid);
+            return Some(output);
+        }
+        let recipe = self.shaped.iter().find(|recipe| recipe.matches(grid))?;
         let output = recipe.output;
         recipe.consume(grid);
         Some(output)
@@ -213,5 +267,43 @@ mod tests {
     #[test]
     fn max_stack_constant_is_respected() {
         assert_eq!(MAX_STACK, 64);
+    }
+
+    #[test]
+    fn shaped_recipe_matches_exact_pattern() {
+        let shaped = ShapedRecipe {
+            name: "2 stone vertical -> 2 slabs".into(),
+            pattern: [
+                Some(ItemKind::Block(block(1))),
+                None,
+                None,
+                Some(ItemKind::Block(block(1))),
+                None,
+                None,
+                None,
+                None,
+                None,
+            ],
+            output: ItemStack::block(block(2), 2).unwrap(),
+        };
+        let system = CraftingSystem::with_recipes_and_shaped(Vec::new(), vec![shaped]);
+        // Exact vertical pair matches.
+        let mut grid = grid_with(&[(0, 1, 1), (3, 1, 1)]);
+        assert_eq!(system.preview(&grid).unwrap().count, 2);
+        assert_eq!(system.craft(&mut grid).unwrap().count, 2);
+        assert!(grid.slot(0).is_none());
+        assert!(grid.slot(3).is_none());
+        // Extra stone in an empty cell breaks the exact pattern.
+        assert!(
+            system
+                .preview(&grid_with(&[(0, 1, 1), (3, 1, 1), (8, 1, 1)]))
+                .is_none()
+        );
+        // Wrong ingredient breaks the pattern.
+        assert!(
+            system
+                .preview(&grid_with(&[(0, 1, 1), (3, 2, 1)]))
+                .is_none()
+        );
     }
 }

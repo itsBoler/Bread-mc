@@ -20,7 +20,7 @@ pub mod touch;
 pub mod vanilla_redstone;
 
 mod error;
-pub use crafting::{CraftingGrid, CraftingSystem, GRID_SLOTS, Recipe};
+pub use crafting::{CraftingGrid, CraftingSystem, GRID_SLOTS, Recipe, ShapedRecipe};
 pub use engine::Engine;
 pub use error::RuntimeError;
 pub use interaction::{

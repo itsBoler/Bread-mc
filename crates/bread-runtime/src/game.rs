@@ -23,7 +23,7 @@ use bread_world::{
 };
 use glam::{Mat4, Vec3};
 
-use crate::crafting::{CraftingGrid, CraftingSystem, Recipe};
+use crate::crafting::{CraftingGrid, CraftingSystem, Recipe, ShapedRecipe};
 use crate::error::RuntimeError;
 use crate::interaction::ItemKind;
 use crate::interaction::{
@@ -222,18 +222,35 @@ impl Game {
 
         let stone_id = fixture_state(&registry, "bread:stone");
         let slab_id = fixture_state(&registry, "bread:slab_bottom");
-        let crafting = CraftingSystem::with_recipes(vec![
-            Recipe {
-                name: "3 stone -> 6 slabs".into(),
-                ingredients: vec![ItemKind::Block(stone_id); 3],
-                output: ItemStack::block(slab_id, 6).unwrap(),
-            },
-            Recipe {
-                name: "2 slabs -> 1 stone".into(),
-                ingredients: vec![ItemKind::Block(slab_id); 2],
-                output: ItemStack::block(stone_id, 1).unwrap(),
-            },
-        ]);
+        let crafting = CraftingSystem::with_recipes_and_shaped(
+            vec![
+                Recipe {
+                    name: "3 stone -> 6 slabs".into(),
+                    ingredients: vec![ItemKind::Block(stone_id); 3],
+                    output: ItemStack::block(slab_id, 6).unwrap(),
+                },
+                Recipe {
+                    name: "2 slabs -> 1 stone".into(),
+                    ingredients: vec![ItemKind::Block(slab_id); 2],
+                    output: ItemStack::block(stone_id, 1).unwrap(),
+                },
+            ],
+            vec![ShapedRecipe {
+                name: "2 stone vertical -> 2 slabs".into(),
+                pattern: [
+                    Some(ItemKind::Block(stone_id)),
+                    None,
+                    None,
+                    Some(ItemKind::Block(stone_id)),
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                ],
+                output: ItemStack::block(slab_id, 2).unwrap(),
+            }],
+        );
 
         let inventory = Inventory::with_items([
             ItemStack::block(fixture_state(&registry, "bread:stone"), 64),
