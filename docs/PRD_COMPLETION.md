@@ -2,7 +2,7 @@
 
 **Created:** 2026-11-14
 **Source of truth:** `docs/PRD.md` (664 lines) and `docs/MASTER_ENGINEERING_DIRECTIVE`
-**Latest accepted baseline:** `a96c3f76` (Phase 6h-4 budgeted gameplay-loop generation)
+**Latest accepted baseline:** `efae58ab` (Phase 6g-2 entity wall collision)
 **Status legend:** DONE = implemented + validated · PARTIAL = subset implemented ·
 MISSING = absent · BLOCKED = external dependency · UNVERIFIED = implemented but lacks
 required reference/hardware validation.
@@ -188,7 +188,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
 | Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
-| Regression tests | PARTIAL | 432 tests, 35 goldens + 24 redstone corpus cases | live-client behavioral corpus |
+| Regression tests | PARTIAL | 433 tests, 35 goldens + 24 redstone corpus cases | live-client behavioral corpus |
 
 ---
 
@@ -281,9 +281,10 @@ Water/translucency (5-remaining)
 `253a3c4a`. Store restore validation, BREADW01 v2 entity section, engine
 spawn/save/restore/integrate. Bedrock entity behavior/AI remains open.
 
-**6g — Entity gravity and floor collision** — DONE increment `8dd783a9`.
+**6g — Entity physics** — DONE increments.
 `bread_runtime::entities::tick_entities` applies deterministic gravity +
-block-floor collision (half-height 0.4, all-axis integration) in id order;
+block-floor collision (half-height 0.4, all-axis integration) in id order
+(`8dd783a9`); 6g-2 adds per-axis horizontal wall collision (`efae58ab`).
 Engine headless loop ticks it. BREAD-defined physics; behavior/AI/pathfinding
 and Bedrock parity remain open.
 
@@ -495,3 +496,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `f36e1b49` | Phase 6h-2 | budgeted Engine terrain generation + persistence; 431 tests; APKs c3595cb7/7b3747b5; AVD 4/4 | PRD §6 |
 | `e9381e64` | Phase 6h-3 | rendered terrain golden (4 generated chunks); 432 tests/35 goldens; APKs c3595cb7/7b3747b5; AVD 4/4 | PRD §6 |
 | `a96c3f76` | Phase 6h-4 | budgeted per-frame terrain generation in Game/Android loop; 432 tests/35 goldens; APKs 92bade61/a198f43a; AVD 4/4 | PRD §6 |
+| `efae58ab` | Phase 6g-2 | entity horizontal wall collision; 433 tests/35 goldens; APKs 729c0ea8/457b0b04; AVD 4/4 | PRD §6 |
