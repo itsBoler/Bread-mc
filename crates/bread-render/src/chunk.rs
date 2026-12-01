@@ -884,7 +884,7 @@ mod tests {
     use super::*;
     use bread_resources::BlockTable;
 
-    const FIXTURE_TABLE: &str = r#"{
+    pub(crate) const FIXTURE_TABLE: &str = r#"{
         "format_version": "1.0.0",
         "blocks": {
             "bread:stone": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "face_bottom" },
@@ -903,6 +903,7 @@ mod tests {
             "bread:fence": { "geometry": "fence", "occlusion": "none", "material": "opaque", "textures": "face_side" },
             "bread:fence_gate_north": { "geometry": "fence_gate_north", "occlusion": "none", "material": "opaque", "textures": "face_side" },
             "bread:plant": { "geometry": "cross", "occlusion": "none", "material": "cutout", "textures": "face_top" },
+            "bread:pane": { "geometry": "pane", "occlusion": "none", "material": "opaque", "textures": "face_side" },
             "bread:grass": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": { "up": "face_top", "side": "face_side", "down": "face_bottom" }, "tint": { "up": "grass" } },
             "bread:dry": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "face_top", "tint": "dry_foliage" },
             "bread:ao": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "face_top", "ambient_occlusion": true },
@@ -916,7 +917,7 @@ mod tests {
         BlockArt::resolve(registry, &table, atlas, &mut warnings)
     }
 
-    fn fixture_atlas() -> AtlasImage {
+    pub(crate) fn fixture_atlas() -> AtlasImage {
         static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let unique = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!(
@@ -955,7 +956,7 @@ mod tests {
         atlas
     }
 
-    fn test_registry() -> StateRegistry {
+    pub(crate) fn test_registry() -> StateRegistry {
         let mut registry = StateRegistry::new();
         for name in [
             "minecraft:air",
@@ -975,6 +976,7 @@ mod tests {
             "bread:fence",
             "bread:fence_gate_north",
             "bread:plant",
+            "bread:pane",
             "bread:grass",
             "bread:dry",
             "bread:ao",
@@ -985,7 +987,7 @@ mod tests {
         registry
     }
 
-    fn world_with(registry: &StateRegistry, set: &[(i32, i32, i32, &str)]) -> World {
+    pub(crate) fn world_with(registry: &StateRegistry, set: &[(i32, i32, i32, &str)]) -> World {
         let mut world = World::new(StateId(0));
         for &(x, y, z, name) in set {
             let id = registry.find(name).unwrap();
@@ -1761,5 +1763,159 @@ mod tests {
             0,
         );
         assert!(l.contains(&0), "opaque side should darken: {l:?}");
+    }
+
+    fn max_vertex_light(meshes: &SectionMeshes) -> u8 {
+        meshes
+            .opaque
+            .vertices
+            .iter()
+            .chain(&meshes.cutout.vertices)
+            .map(|v| v.light[0])
+            .max()
+            .unwrap_or(0)
+    }
+
+    fn light_setup(
+        registry: &StateRegistry,
+    ) -> (StateId, impl Fn(StateId) -> u8, impl Fn(StateId) -> bool) {
+        let glass = registry.find("bread:glass").unwrap();
+        let air = StateId(0);
+        (
+            glass,
+            move |s| if s == glass { 15 } else { 0 },
+            move |s| s == air || s == glass,
+        )
+    }
+
+    #[test]
+    fn loading_neighbour_chunk_refreshes_cross_boundary_light() {
+        let registry = test_registry();
+        let atlas = fixture_atlas();
+        let art = fixture_art(&atlas, &registry);
+        let stone = registry.find("bread:stone").unwrap();
+        let (glass, emission, transparent) = light_setup(&registry);
+        let mut world = World::new(StateId(0));
+        for x in 0..16 {
+            for z in 0..16 {
+                world.set_block(BlockPos::new(x, 0, z), stone).unwrap();
+            }
+        }
+        let mut light = bread_world::LightStore::new();
+        bread_world::recompute_region(
+            &world,
+            &mut light,
+            bread_core::grid::ChunkPos::new(0, 0),
+            &emission,
+            &transparent,
+        );
+        let mut mesher = SectionMesher::new();
+        mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
+        let before = mesher.mesh_dirty(&world, &art, None, Some(&light));
+        let before_max = max_vertex_light(&before[0].1);
+
+        // Load neighbouring chunk +1 with a light source; A's geometry is unchanged.
+        world.set_block(BlockPos::new(16, 1, 0), glass).unwrap();
+        bread_world::recompute_region(
+            &world,
+            &mut light,
+            bread_core::grid::ChunkPos::new(0, 0),
+            &emission,
+            &transparent,
+        );
+        mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
+        let after = mesher.mesh_dirty(&world, &art, None, Some(&light));
+        let after_max = max_vertex_light(&after[0].1);
+        assert!(
+            after_max > before_max,
+            "cross-boundary light did not refresh: {before_max} -> {after_max}"
+        );
+    }
+
+    #[test]
+    fn source_removal_invalidates_light_without_geometry_change() {
+        let registry = test_registry();
+        let atlas = fixture_atlas();
+        let art = fixture_art(&atlas, &registry);
+        let stone = registry.find("bread:stone").unwrap();
+        let (glass, emission, transparent) = light_setup(&registry);
+        let mut world = World::new(StateId(0));
+        for x in 0..16 {
+            for z in 0..16 {
+                world.set_block(BlockPos::new(x, 0, z), stone).unwrap();
+            }
+        }
+        world.set_block(BlockPos::new(0, 1, 0), glass).unwrap();
+        let mut light = bread_world::LightStore::new();
+        bread_world::recompute_region(
+            &world,
+            &mut light,
+            bread_core::grid::ChunkPos::new(0, 0),
+            &emission,
+            &transparent,
+        );
+        let mut mesher = SectionMesher::new();
+        mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
+        let lit = mesher.mesh_dirty(&world, &art, None, Some(&light));
+        let lit_max = max_vertex_light(&lit[0].1);
+
+        // Remove the source (floor geometry unchanged); light must drop.
+        world.set_block(BlockPos::new(0, 1, 0), StateId(0)).unwrap();
+        bread_world::recompute_region(
+            &world,
+            &mut light,
+            bread_core::grid::ChunkPos::new(0, 0),
+            &emission,
+            &transparent,
+        );
+        mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
+        let dark = mesher.mesh_dirty(&world, &art, None, Some(&light));
+        let dark_max = max_vertex_light(&dark[0].1);
+        assert!(
+            dark_max < lit_max,
+            "source removal did not darken: {lit_max} -> {dark_max}"
+        );
+    }
+
+    #[test]
+    fn unload_reactivate_keeps_vertex_lighting_consistent() {
+        let registry = test_registry();
+        let atlas = fixture_atlas();
+        let art = fixture_art(&atlas, &registry);
+        let stone = registry.find("bread:stone").unwrap();
+        let (glass, emission, transparent) = light_setup(&registry);
+        let mut world = World::new(StateId(0));
+        for x in 0..16 {
+            for z in 0..16 {
+                world.set_block(BlockPos::new(x, 0, z), stone).unwrap();
+            }
+        }
+        world.set_block(BlockPos::new(0, 1, 0), glass).unwrap();
+        let mut light = bread_world::LightStore::new();
+        bread_world::recompute_region(
+            &world,
+            &mut light,
+            bread_core::grid::ChunkPos::new(0, 0),
+            &emission,
+            &transparent,
+        );
+        let mut mesher = SectionMesher::new();
+        mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
+        let first = mesher.mesh_dirty(&world, &art, None, Some(&light));
+        let first_max = max_vertex_light(&first[0].1);
+
+        assert!(world.park_chunk(bread_core::grid::ChunkPos::new(0, 0)));
+        assert!(
+            world
+                .activate_chunk(bread_core::grid::ChunkPos::new(0, 0))
+                .unwrap()
+        );
+        mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
+        let second = mesher.mesh_dirty(&world, &art, None, Some(&light));
+        let second_max = max_vertex_light(&second[0].1);
+        assert_eq!(
+            first_max, second_max,
+            "reactivation left stale vertex lighting"
+        );
     }
 }

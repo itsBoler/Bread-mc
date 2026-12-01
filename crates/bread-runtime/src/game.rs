@@ -456,6 +456,14 @@ impl Game {
             if !sections.is_empty() {
                 self.mesher.mark_all_dirty(sections);
             }
+            // A newly loaded/reactivated column can change cross-boundary light
+            // for its neighbours; recompute the affected 3×3 regions (each call
+            // marks its own sections dirty). Bounded by the loaded batch.
+            if self.glow_state.is_some() {
+                for chunk_pos in &delta.loaded {
+                    self.recompute_light(*chunk_pos);
+                }
+            }
         }
         if !delta.unloaded.is_empty() {
             // Consumers must drop GPU meshes for these columns.

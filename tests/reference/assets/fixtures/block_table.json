@@ -260,6 +260,13 @@
             "textures": "face_side",
             "tool": "axe",
             "tool_tier": 0
+        },
+        "bread:pane": {
+            "geometry": "pane",
+            "occlusion": "none",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": "face_side"
         }
     }
 }
