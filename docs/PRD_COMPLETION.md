@@ -188,7 +188,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
 | Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
-| Regression tests | PARTIAL | 433 tests, 35 goldens + 24 redstone corpus cases | live-client behavioral corpus |
+| Regression tests | PARTIAL | 434 tests, 35 goldens + 24 redstone corpus cases | live-client behavioral corpus |
 
 ---
 
@@ -288,7 +288,11 @@ block-floor collision (half-height 0.4, all-axis integration) in id order
 Engine headless loop ticks it. BREAD-defined physics; behavior/AI/pathfinding
 and Bedrock parity remain open.
 
-**6h — Terrain generation** — IN PROGRESS.
+**6h — Terrain generation (BREAD-defined, inferred)** — DONE increments.
+Procedural terrain is a **BREAD-defined, inferred** implementation supporting the
+PRD's World/Chunk requirements (§4, §7.2, §7.3). Seed-based generation, biomes,
+caves and terrain algorithms are **not** explicit PRD requirements; they are
+BREAD choices. Exact Bedrock terrain-generation parity is **UNKNOWN**.
 - **6h-1** DONE increment `4a48ef5c`: `bread_world::terrain` deterministic
   value-noise heightmap + column output; pure per `(seed,x,z)`, order-independent,
   border-consistent; config validation. BREAD-defined; Bedrock worldgen UNKNOWN.
@@ -300,6 +304,28 @@ and Bedrock parity remain open.
 - **6h-4** DONE increment `a96c3f76`: opt-in `Game::enable_terrain` +
   `generate_pending(budget)`; Android frame loop generates 1 column/frame.
   BREAD-defined; Bedrock worldgen UNKNOWN.
+- **6h-5** DONE increment (this change): persistence-contract test
+  (`terrain_never_overwrites_modified_chunks`) + chunk-generation performance
+  baseline + budgeted-vs-background clarification.
+
+**Chunk-generation performance baseline (PRD §10, host only).** Reproducible via
+`cargo test --release -p bread-runtime --lib chunk_generation_baseline -- --ignored --nocapture`.
+Measured on the Codespace host (AMD EPYC 7763, 2 vCPU, x86_64 Linux), release
+build: **225 chunks in ~459 ms (~2.04 ms/chunk), process RSS ~11 MB**. This is a
+host x86_64 measurement only; **physical ARM64 performance is NOT VERIFIED** and
+must be measured on a real device before any ARM64 claim. Generation is
+**incremental/budgeted** (N columns per call/frame), **not** background
+worker-thread concurrency; no background threads are introduced without a
+demonstrated need and a correctness-preserving design.
+
+**Persistence contract.** Generated columns are ordinary chunk data in
+`BREADW01`; generation only ever fills **empty** columns and marks them
+generated, and restore marks any column with data as generated (never pending),
+so **generated terrain never overwrites player-modified data**. The seed /
+generator config / version are **not** persisted: after restore terrain is
+disabled until the caller re-enables it, and a config change applies only to
+still-empty columns (already-generated data is preserved). No generator-version
+field exists yet (documented limitation).
 
 **6d — Automatic chunk streaming and memory handoff**
 - Deterministic load radius + hysteresis, park/unpark encoded columns, snapshot
@@ -497,3 +523,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `e9381e64` | Phase 6h-3 | rendered terrain golden (4 generated chunks); 432 tests/35 goldens; APKs c3595cb7/7b3747b5; AVD 4/4 | PRD §6 |
 | `a96c3f76` | Phase 6h-4 | budgeted per-frame terrain generation in Game/Android loop; 432 tests/35 goldens; APKs 92bade61/a198f43a; AVD 4/4 | PRD §6 |
 | `efae58ab` | Phase 6g-2 | entity horizontal wall collision; 433 tests/35 goldens; APKs 729c0ea8/457b0b04; AVD 4/4 | PRD §6 |
+| (6h-5) | Phase 6h-5 | terrain persistence-contract test + chunk-gen baseline (host ~2.04 ms/chunk); 434 tests/35 goldens; APKs 729c0ea8/457b0b04 | PRD §6/§10 |

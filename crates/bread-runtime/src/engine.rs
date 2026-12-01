@@ -981,4 +981,63 @@ mod tests {
         assert_eq!(b.world().get_block(BlockPos::new(0, 1, 0)), stone);
         assert_eq!(b.world().chunk_count(), a.world().chunk_count());
     }
+
+    #[test]
+    fn terrain_never_overwrites_modified_chunks() {
+        let mut a = Engine::initialize(EngineConfig::default()).unwrap();
+        a.enable_terrain(TerrainConfig::default()).unwrap();
+        a.stream_chunks(ChunkPos::new(0, 0), StreamConfig::new(0, 0))
+            .unwrap();
+        a.generate_chunks(1);
+        // Player carves a block out of the generated column.
+        a.set_block(BlockPos::new(0, 1, 0), a.default_state())
+            .unwrap();
+        let saved = a.save_world();
+
+        let mut b = Engine::initialize(EngineConfig::default()).unwrap();
+        b.restore_world(&saved).unwrap();
+        // Re-enable with the same config; the modified column has data, so it is
+        // not pending and must not be regenerated.
+        b.enable_terrain(TerrainConfig::default()).unwrap();
+        assert_eq!(b.pending_generation_count(), 0);
+        assert_eq!(b.generate_chunks(8), 0);
+        assert_eq!(
+            b.world().get_block(BlockPos::new(0, 1, 0)),
+            b.default_state(),
+            "player modification must survive re-enabled terrain"
+        );
+    }
+
+    /// Reproducible chunk-generation baseline (PRD §10). Run ignored in release:
+    /// `cargo test --release -p bread-runtime --lib chunk_generation_baseline -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn chunk_generation_baseline() {
+        let mut a = Engine::initialize(EngineConfig::default()).unwrap();
+        a.enable_terrain(TerrainConfig::default()).unwrap();
+        a.stream_chunks(ChunkPos::new(0, 0), StreamConfig::new(7, 7))
+            .unwrap();
+        let pending = a.pending_generation_count();
+        let start = std::time::Instant::now();
+        let mut done = 0;
+        while a.pending_generation_count() > 0 {
+            done += a.generate_chunks(64);
+        }
+        let elapsed = start.elapsed();
+        let per = elapsed.as_secs_f64() / done.max(1) as f64;
+        let rss_kb = std::fs::read_to_string("/proc/self/status")
+            .ok()
+            .and_then(|s| {
+                s.lines()
+                    .find(|l| l.starts_with("VmRSS:"))
+                    .and_then(|l| l.split_whitespace().nth(1).map(|v| v.to_owned()))
+            })
+            .unwrap_or_default();
+        println!(
+            "CHUNK_GEN_BASELINE chunks={done} pending={pending} total_ms={:.3} per_chunk_ms={:.3} chunk_count={} rss_kb={rss_kb}",
+            elapsed.as_secs_f64() * 1000.0,
+            per * 1000.0,
+            a.world().chunk_count()
+        );
+    }
 }
