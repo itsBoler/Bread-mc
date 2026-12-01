@@ -182,7 +182,7 @@ fn render(
 ) -> Vec<u8> {
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
-    let updates = mesher.mesh_dirty(world, art, None);
+    let updates = mesher.mesh_dirty(world, art, None, None);
     let mut render_world =
         RenderWorld::new_with_pbr(core, atlas, mer, normal, wgpu::Color::BLACK).unwrap();
     render_world.set_lighting(core, lighting);
@@ -208,7 +208,7 @@ fn render_with_tint(
 ) -> Vec<u8> {
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
-    let updates = mesher.mesh_dirty(world, art, Some(tint));
+    let updates = mesher.mesh_dirty(world, art, Some(tint), None);
     let mut render_world =
         RenderWorld::new_with_pbr(core, atlas, mer, normal, wgpu::Color::BLACK).unwrap();
     render_world.set_lighting(core, lighting);
@@ -607,7 +607,7 @@ fn biome_tint_combines_with_pbr_shading() {
     // The block must be in the PBR bucket, not the classic one.
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
-    let probe = mesher.mesh_dirty(&world, &art, None);
+    let probe = mesher.mesh_dirty(&world, &art, None, None);
     assert!(
         probe[0].1.opaque_pbr.index_count() > 0,
         "tinted PBR block must render through the PBR path"
@@ -681,7 +681,7 @@ fn cpu_mesh_and_upload_work_are_measured_separately() {
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty(sections);
     let start = std::time::Instant::now();
-    let updates = mesher.mesh_dirty(&world, &art, None);
+    let updates = mesher.mesh_dirty(&world, &art, None, None);
     let mesh_ms = start.elapsed().as_secs_f64() * 1000.0;
 
     let mut render_world =

@@ -135,7 +135,7 @@ fn real_grass_block_is_tinted_from_the_official_colormap() {
 
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
-    let updates = mesher.mesh_dirty(&world, &art, Some(&resolver));
+    let updates = mesher.mesh_dirty(&world, &art, Some(&resolver), None);
     let meshes = &updates[0].1;
     let tint = [colors.grass.r, colors.grass.g, colors.grass.b, 255];
     let tinted = meshes
