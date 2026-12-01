@@ -8,6 +8,7 @@
 pub mod config;
 pub mod crafting;
 pub mod engine;
+pub mod entities;
 pub mod game;
 pub mod interaction;
 pub mod items;

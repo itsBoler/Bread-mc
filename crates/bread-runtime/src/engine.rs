@@ -328,11 +328,16 @@ impl Engine {
             self.scheduler.advance(self.scheduler.tick_duration());
             let due = self.block_updates.drain_due(self.scheduler.tick());
             self.block_updates_processed += due.len() as u64;
-            self.entities.integrate(dt);
+            let air = self.world.default_state_id();
+            crate::entities::tick_entities(
+                &mut self.entities,
+                &self.world,
+                |state| state != air,
+                dt,
+            );
             // Headless item infrastructure: age/physics/despawn only. Any
             // non-air state is treated as a floor; full collision and pickup
             // live in the gameplay layer (Game).
-            let air = self.world.default_state_id();
             crate::items::tick_items(
                 &mut self.world,
                 None,
@@ -743,7 +748,7 @@ mod tests {
         let summary = b.run_headless(2);
         assert_eq!(summary.entity_count, 1);
         let position = b.entities().get(pig).unwrap().position;
-        for (actual, expected) in position.iter().zip([1.05, 63.9, -1.8]) {
+        for (actual, expected) in position.iter().zip([1.05, 63.765, -1.8]) {
             assert!((actual - expected).abs() < 1e-9, "{position:?}");
         }
         assert_eq!(b.save_world(), {
