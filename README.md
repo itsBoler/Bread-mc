@@ -94,6 +94,9 @@ fidelity against the Bedrock reference; not a voxel demo.
   deterministic generic producer/conductor/insulator/wire/consumer power graph, and an
   evidence-tagged behavioral corpus runner. No vanilla component behavior/timings are claimed
   or implemented yet. 306 tests; 29 goldens unchanged.
+- **Phase 7i — crafting:** done increment — deterministic shapeless crafting model, BREAD stone/slab
+  recipes, 3×3 panel with output preview and touch craft mode. 412 tests; 32 goldens unchanged;
+  reproducible APKs; AVD 4/4. Panel visuals unconfirmed; vanilla recipe/UI parity UNKNOWN.
 - **Phase 7h — directional placement:** done increment — yaw→facing mapping, canonical property and
   fixture stair-name rewrite, append-only east stair state, oriented placement. 407 tests; 32 goldens
   unchanged; reproducible APKs; AVD 4/4. Exact Bedrock orientation rules remain UNKNOWN.

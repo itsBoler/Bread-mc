@@ -2,7 +2,7 @@
 
 **Created:** 2026-11-14
 **Source of truth:** `docs/PRD.md` (664 lines) and `docs/MASTER_ENGINEERING_DIRECTIVE`
-**Latest accepted baseline:** `be13f7c3` (Phase 7h placement orientation)
+**Latest accepted baseline:** `16df294d` (Phase 7i crafting)
 **Status legend:** DONE = implemented + validated · PARTIAL = subset implemented ·
 MISSING = absent · BLOCKED = external dependency · UNVERIFIED = implemented but lacks
 required reference/hardware validation.
@@ -23,7 +23,7 @@ measurements, limitations, and requirements satisfied.
 | 4 World rendering | DONE | chunk meshing/culling, fixture + samples, goldens |
 | 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures + five specialized families done; remaining specialized families and water/transparency open |
 | 6 World & simulation foundations | PARTIAL | block states/collision, streaming + GPU eviction, BREADSIM1 world/entity/runtime persistence, entity integration/event queue; entity behavior and budgeted/background streaming missing |
-| 7 Gameplay integration | PARTIAL | controller/break/place, directional orientation, stacks/counts, held-break/drops, tools/durability, item entities/pickup/rendering, persistence, HUD/icons; no crafting, vanilla models or hand rendering |
+| 7 Gameplay integration | PARTIAL | controller/break/place, directional orientation, stacks/counts, held-break/drops, tools/durability, item entities/pickup/rendering, crafting model/panel, persistence, HUD/icons; no vanilla models or hand rendering |
 | 8 Redstone engine | PARTIAL | components, locking/burnout, piston chains, order/replay, timer persistence, canonical-state render golden; Bedrock order unproven |
 
 ---
@@ -39,7 +39,7 @@ measurements, limitations, and requirements satisfied.
 | 3 | Resource pack loading | PARTIAL | JSONC, atlas, blocks.json textures, texture sets, biomes, lighting/fog/atmos parsers | generic block models/geometry, animation metadata, dependency resolution/caching |
 | 4 | World/chunk management | PARTIAL | sparse world/chunks, revision, deterministic streaming/cold parking, persistence | budgeted/background generation, hardware memory validation |
 | 5 | Player movement/physics | PARTIAL | fixed-tick AABB controller, gravity/jump, collision table from state geometry, touch look/move/jump, first-person camera | Bedrock constants/parity, auto-step/sprint/swim/fly, hardware validation |
-| 6 | Block interaction/inventory | PARTIAL | raycast break/place, directional orientation, stacks/counts, held-break/drops, tools/durability, item entities/pickup/rendering, slot/player persistence, HUD/icons | crafting, vanilla item models |
+| 6 | Block interaction/inventory | PARTIAL | raycast break/place, directional orientation, stacks/counts, held-break/drops, tools/durability, item entities/pickup/rendering, crafting model/panel, slot/player persistence, HUD/icons | vanilla item models, panel visual confirmation |
 | 7 | Entity simulation | PARTIAL | deterministic store, persistence and fixed-tick kinematic integration | Bedrock behaviors/AI/collision/rendering/spawn rules |
 | 8 | Lighting/environmental rendering | PARTIAL | PBR, AO, sky, fog, goldens | water/translucency blocked; shadows/advanced lighting unspecified |
 | 9 | Accurate Bedrock redstone | PARTIAL | components, locking, burnout, replay/order, timer persistence, sticky push/retraction chains, corpora | Bedrock order parity, entities, live-client validation |
@@ -188,7 +188,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
 | Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
-| Regression tests | PARTIAL | 407 tests, 32 goldens + 24 redstone corpus cases | live-client behavioral corpus |
+| Regression tests | PARTIAL | 412 tests, 32 goldens + 24 redstone corpus cases | live-client behavioral corpus |
 
 ---
 
@@ -325,6 +325,10 @@ spawn/save/restore/integrate. Bedrock entity behavior/AI remains open.
 - **7h — Directional placement orientation:** DONE increment (`be13f7c3`).
   Yaw→facing mapping, canonical property/fixture stair-name rewrite, append-only
   east stair state, oriented placement. Exact Bedrock rules remain UNKNOWN.
+- **7i — Crafting model and panel:** DONE increment (`16df294d`). Shapeless
+  multiset recipes, fixture stone/slab recipes, 3×3 panel + output preview,
+  touch craft mode. Panel visual not confirmed on AVD; Bedrock recipe/UI parity
+  remains UNKNOWN.
 
 ### Phase 8 — Redstone engine
 
@@ -446,3 +450,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `f3867d53` | Phase 7f | item entities, real drops, pickup/despawn, BREADW01 v3 item persistence; 401 tests; APKs 839c0355/092a541c; AVD 4/4 | PRD §7 |
 | `31809920` | Phase 7g | dropped-item cube rendering, item golden; 404 tests; APKs 4d2afd47/dc69545f; AVD 4/4 | PRD §7 |
 | `be13f7c3` | Phase 7h | yaw→facing orientation, append-only east stair, oriented placement; 407 tests; APKs edaca495/4f48cf48; AVD 4/4 | PRD §7 |
+| `16df294d` | Phase 7i | shapeless crafting model/panel, fixture recipes; 412 tests; APKs b168c6ca/3990aaa5; AVD 4/4 | PRD §7 |

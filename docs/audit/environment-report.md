@@ -553,6 +553,15 @@ emulator -list-avds → bread_test
 - Clean-room APKs: arm64 `edaca495…`, x86_64 `4f48cf48…`; 44-file audit.
 - Exact Bedrock orientation rules remain UNKNOWN. **ARM64 hardware: NOT VERIFIED.**
 
+## 10jj. Phase 7i — crafting (2026-11-15)
+
+- **412/412** workspace tests; **10/10** samples-gated; **32/32** goldens
+  unchanged; Clippy/fmt clean.
+- Crafting model/panel unit tests; AVD 4/4.
+- Clean-room APKs: arm64 `b168c6ca…`, x86_64 `3990aaa5…`; 44-file audit.
+- Panel visual unconfirmed; Bedrock parity remains UNKNOWN. **ARM64 hardware:
+  NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

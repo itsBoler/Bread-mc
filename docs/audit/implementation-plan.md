@@ -557,6 +557,13 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - 407 tests; 10/10 samples; 32/32 goldens; reproducible APKs; AVD 4/4.
 - Exact Bedrock orientation rules remain UNKNOWN.
 
+## 9j. Phase 7i — crafting (DONE increment, 2026-11-15)
+
+**STATUS: DONE increment** (ADR-0040).
+- Shapeless crafting model/grid, fixture recipes, panel + output preview, touch mode.
+- 412 tests; 10/10 samples; 32/32 goldens; reproducible APKs; AVD 4/4.
+- Panel visual unconfirmed; Bedrock recipe/UI parity UNKNOWN.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.
