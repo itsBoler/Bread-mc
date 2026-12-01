@@ -11,8 +11,8 @@ use bread_core::version::build_banner;
 use bread_resources::{ResourcePack, TextureMapping};
 use bread_simulation::{BlockUpdateKind, BlockUpdateQueue, TickScheduler};
 use bread_world::{
-    BiomeRegistry, ChunkStreamer, EntityId, EntityStore, StateId, StreamConfig, StreamDelta, World,
-    decode_world, encode_world_with_entities,
+    BiomeRegistry, ChunkStreamer, EntityId, EntityStore, StateId, StreamConfig, StreamDelta,
+    TerrainConfig, TerrainGenerator, World, decode_world, encode_world_with_entities,
 };
 
 use crate::config::EngineConfig;
@@ -50,6 +50,11 @@ pub struct Engine {
     block_updates_processed: u64,
     loaded_pack: Option<ResourcePack>,
     streamer: Option<ChunkStreamer>,
+    terrain: Option<TerrainGenerator>,
+    /// Chunks awaiting generation, in deterministic (stream) order.
+    pending_generation: Vec<ChunkPos>,
+    /// Columns already generated (or restored with data).
+    generated: std::collections::HashSet<ChunkPos>,
     vanilla_wire: Option<VanillaWireSystem>,
     redstone_changes: u64,
 }
@@ -114,6 +119,9 @@ impl Engine {
             block_updates_processed: 0,
             loaded_pack,
             streamer: None,
+            terrain: None,
+            pending_generation: Vec::new(),
+            generated: std::collections::HashSet::new(),
             vanilla_wire: None,
             redstone_changes: 0,
         })
@@ -177,6 +185,24 @@ impl Engine {
         self.entities = snap.entities;
         self.default_state = self.world.default_state_id();
         self.streamer = None;
+        // Terrain generator config is not persisted; callers re-enable it. Any
+        // restored column with data counts as generated; empty columns await
+        // generation in deterministic (sorted) order.
+        self.terrain = None;
+        self.pending_generation.clear();
+        self.generated.clear();
+        for pos in self.world.loaded_chunks() {
+            let empty = self
+                .world
+                .chunk(pos)
+                .map(|c| c.section_count() == 0)
+                .unwrap_or(true);
+            if empty {
+                self.pending_generation.push(pos);
+            } else {
+                self.generated.insert(pos);
+            }
+        }
 
         if sim_bytes.is_empty() {
             self.scheduler.restore_tick(0);
@@ -274,8 +300,18 @@ impl Engine {
         if rebuild {
             self.streamer = Some(ChunkStreamer::new(config, center));
         }
-        let streamer = self.streamer.as_mut().expect("streamer just ensured");
-        Ok(streamer.update(&mut self.world, center)?)
+        let delta = {
+            let streamer = self.streamer.as_mut().expect("streamer just ensured");
+            streamer.update(&mut self.world, center)?
+        };
+        if self.terrain.is_some() {
+            for pos in &delta.loaded {
+                if !self.generated.contains(pos) && !self.pending_generation.contains(pos) {
+                    self.pending_generation.push(*pos);
+                }
+            }
+        }
+        Ok(delta)
     }
 
     /// Active + parked chunk counts (streaming diagnostics).
@@ -285,6 +321,57 @@ impl Engine {
 
     pub fn stream_center(&self) -> Option<ChunkPos> {
         self.streamer.as_ref().map(ChunkStreamer::center)
+    }
+
+    /// Enable deterministic terrain generation. Registers the configured
+    /// blocks/biome so generated names resolve to state ids. Idempotent.
+    pub fn enable_terrain(&mut self, config: TerrainConfig) -> Result<(), RuntimeError> {
+        config
+            .validate()
+            .map_err(|e| RuntimeError::Args(e.to_owned()))?;
+        for name in [config.fill_block, config.top_block, config.water_block] {
+            self.registry.register(name)?;
+        }
+        self.biomes.register(config.biome);
+        self.terrain = Some(TerrainGenerator::new(config));
+        Ok(())
+    }
+
+    pub fn terrain_enabled(&self) -> bool {
+        self.terrain.is_some()
+    }
+
+    /// Chunks still awaiting generation.
+    pub fn pending_generation_count(&self) -> usize {
+        self.pending_generation.len()
+    }
+
+    /// Generate up to `budget` pending chunks. Deterministic; bounded work per
+    /// call so generation never runs an entire world synchronously.
+    pub fn generate_chunks(&mut self, budget: usize) -> usize {
+        let Some(terrain) = self.terrain else {
+            return 0;
+        };
+        let mut done = 0;
+        while done < budget {
+            let Some(pos) = self.pending_generation.first().copied() else {
+                break;
+            };
+            self.pending_generation.remove(0);
+            let generated = terrain.generate(pos);
+            let biome = self
+                .biomes
+                .find(generated.biome)
+                .unwrap_or_else(|| self.biomes.register(generated.biome));
+            for (block_pos, name) in generated.blocks {
+                let state = self.registry.find(name).unwrap_or(self.default_state);
+                let _ = self.world.set_block(block_pos, state);
+            }
+            self.world.set_biome_column(pos.x * 16, pos.z * 16, biome);
+            self.generated.insert(pos);
+            done += 1;
+        }
+        done
     }
 
     /// Register canonical vanilla wire/component states and enable wire
@@ -813,5 +900,85 @@ mod tests {
         })
         .expect("samples pack must validate");
         assert!(e.loaded_pack().is_some());
+    }
+
+    #[test]
+    fn terrain_generation_is_deterministic_and_budgeted() {
+        let mut a = Engine::initialize(EngineConfig::default()).unwrap();
+        a.enable_terrain(TerrainConfig::default()).unwrap();
+        a.stream_chunks(ChunkPos::new(0, 0), StreamConfig::new(1, 1))
+            .unwrap();
+        assert_eq!(a.pending_generation_count(), 9);
+        // Budget limits work per call.
+        assert_eq!(a.generate_chunks(2), 2);
+        assert_eq!(a.pending_generation_count(), 7);
+        let mut total = 2;
+        while a.pending_generation_count() > 0 {
+            total += a.generate_chunks(4);
+        }
+        assert_eq!(total, 9);
+        let stone = a.registry().find("minecraft:stone").unwrap();
+        assert_eq!(a.world().get_block(BlockPos::new(0, 1, 0)), stone);
+        assert!(
+            a.world()
+                .chunk(ChunkPos::new(0, 0))
+                .unwrap()
+                .section_count()
+                > 0
+        );
+    }
+
+    fn column_blocks(e: &Engine, cx: i32, cz: i32) -> Vec<(i32, i32, i32, StateId)> {
+        let mut v = Vec::new();
+        for lx in 0..16 {
+            for lz in 0..16 {
+                for y in 0..80 {
+                    let p = BlockPos::new(cx * 16 + lx, y, cz * 16 + lz);
+                    v.push((lx, y, lz, e.world().get_block(p)));
+                }
+            }
+        }
+        v
+    }
+
+    #[test]
+    fn terrain_column_is_independent_of_generation_order() {
+        // Engine A: generate only (0,0).
+        let mut a = Engine::initialize(EngineConfig::default()).unwrap();
+        a.enable_terrain(TerrainConfig::default()).unwrap();
+        a.stream_chunks(ChunkPos::new(0, 0), StreamConfig::new(0, 0))
+            .unwrap();
+        a.generate_chunks(1);
+        let want = column_blocks(&a, 0, 0);
+
+        // Engine B: generate a far chunk first, then (0,0).
+        let mut b = Engine::initialize(EngineConfig::default()).unwrap();
+        b.enable_terrain(TerrainConfig::default()).unwrap();
+        b.stream_chunks(ChunkPos::new(5, 5), StreamConfig::new(0, 0))
+            .unwrap();
+        b.generate_chunks(1);
+        b.stream_chunks(ChunkPos::new(0, 0), StreamConfig::new(0, 0))
+            .unwrap();
+        b.generate_chunks(1);
+        assert_eq!(column_blocks(&b, 0, 0), want);
+    }
+
+    #[test]
+    fn terrain_survives_save_restore() {
+        let mut a = Engine::initialize(EngineConfig::default()).unwrap();
+        a.enable_terrain(TerrainConfig::default()).unwrap();
+        a.stream_chunks(ChunkPos::new(0, 0), StreamConfig::new(1, 1))
+            .unwrap();
+        while a.pending_generation_count() > 0 {
+            a.generate_chunks(8);
+        }
+        let saved = a.save_world();
+        let mut b = Engine::initialize(EngineConfig::default()).unwrap();
+        b.restore_world(&saved).unwrap();
+        // Restored columns with data are not pending.
+        assert_eq!(b.pending_generation_count(), 0);
+        let stone = b.registry().find("minecraft:stone").unwrap();
+        assert_eq!(b.world().get_block(BlockPos::new(0, 1, 0)), stone);
+        assert_eq!(b.world().chunk_count(), a.world().chunk_count());
     }
 }
