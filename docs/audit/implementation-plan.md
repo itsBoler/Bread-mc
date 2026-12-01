@@ -585,6 +585,13 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - 417 tests; 10/10 samples; 34/34 goldens; AVD 4/4; APKs 99c49177/256ce16d.
 - Flat cube only; vanilla models/swing open.
 
+## 9n. Phase 7m — dropped-item merging (DONE increment, 2026-11-15)
+
+**STATUS: DONE increment.**
+- merge_items (same-state, stack-limited, deterministic); ItemEvent::Merged; Android log.
+- 419 tests; 10/10 samples; 34/34 goldens; AVD 4/4; APKs 4181d16a/47bf803d.
+- BREAD-defined merge radius/stacking; Bedrock parity UNKNOWN.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

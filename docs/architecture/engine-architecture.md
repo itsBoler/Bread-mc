@@ -64,6 +64,8 @@ Phase 1 activates: `bread-core`, `bread-resources` (skeleton + loader core), `br
 
 **Phase 6b/6c (2026-11-14, ADR-0015):** `bread-world::snapshot` provides deterministic `BREADW01` persistence (canonical state/biome tables, RLE sections, sorted chunks, validation); `World` exposes explicit load/unload/eviction; `Engine::save_world/restore_world` round-trips. `bread-world::EntityStore` and `bread-simulation::EventQueue` add deterministic entity/event infrastructure. Automatic streaming, entity behavior, and redstone consumers remain.
 
+**Phase 7m (2026-11-15):** `bread_runtime::items::merge_items` merges nearby same-state dropped items (lower id kept, up to `MAX_STACK`) in deterministic id order before pickup each tick, governed by `ItemsConfig::merge_radius` (0.5 blocks, BREAD-defined). Emits `ItemEvent::Merged`; Android logs merges. Merge radius/stacking are not Bedrock-verified.
+
 **Phase 7l (2026-11-15):** `bread_render::ItemInstance` gains a per-instance RGBA tint. `bread_runtime::game::hand_offset` computes a BREAD-defined viewmodel offset (front, lower-right) from the camera forward vector; `Game::hand_instance` renders the selected block cube or a tool-tinted cube, appended to the item mesh. Flat cube only; vanilla hand/tool models and swing animation remain open.
 
 **Phase 7k (2026-11-15):** Extracted pure `bread_runtime::game::crafting_panel_rects` (background, close, 3×3 grid, output) with a unit test pinning every rect, plus a `crafting_panel_320x180.png` golden. AVD pixel-diff evidence (`docs/validation/evidence/`) confirms 9/9 cells, close button and output box render on open. Bedrock recipe/UI parity remains UNKNOWN.

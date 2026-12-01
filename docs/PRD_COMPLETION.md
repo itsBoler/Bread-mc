@@ -2,7 +2,7 @@
 
 **Created:** 2026-11-14
 **Source of truth:** `docs/PRD.md` (664 lines) and `docs/MASTER_ENGINEERING_DIRECTIVE`
-**Latest accepted baseline:** `9497ab88` (Phase 7l first-person viewmodel)
+**Latest accepted baseline:** `a67e8637` (Phase 7m item merging)
 **Status legend:** DONE = implemented + validated · PARTIAL = subset implemented ·
 MISSING = absent · BLOCKED = external dependency · UNVERIFIED = implemented but lacks
 required reference/hardware validation.
@@ -188,7 +188,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
 | Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
-| Regression tests | PARTIAL | 417 tests, 34 goldens + 24 redstone corpus cases | live-client behavioral corpus |
+| Regression tests | PARTIAL | 419 tests, 34 goldens + 24 redstone corpus cases | live-client behavioral corpus |
 
 ---
 
@@ -338,6 +338,9 @@ spawn/save/restore/integrate. Bedrock entity behavior/AI remains open.
 - **7l — First-person viewmodel:** DONE increment (`9497ab88`). Held block/tool
   rendered as a tinted cube in front of the camera. Flat cube only; vanilla
   hand/tool models and swing animation remain open.
+- **7m — Dropped-item merging:** DONE increment (`a67e8637`). Nearby same-state
+  drops merge up to the stack limit, deterministically. Merge radius/stacking are
+  BREAD-defined, not Bedrock-verified.
 
 ### Phase 8 — Redstone engine
 
@@ -463,3 +466,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `e35b9516` | Phase 7j | HUD upload skip fix, panel golden/regression, harness foreground capture; 414 tests/33 goldens | PRD §7 |
 | `c0d74494` | Phase 7k | crafting panel pure rects + golden + AVD pixel-diff evidence; 416 tests/34 goldens; APKs 55204a7a/1e6ed55c; AVD 4/4 | PRD §7 |
 | `9497ab88` | Phase 7l | first-person held-item viewmodel (block/tool cube), item tint; 417 tests/34 goldens; APKs 99c49177/256ce16d; AVD 4/4 | PRD §5/§7 |
+| `a67e8637` | Phase 7m | dropped-item merging (same-state, stack-limited, deterministic); 419 tests/34 goldens; APKs 4181d16a/47bf803d; AVD 4/4 | PRD §7 |

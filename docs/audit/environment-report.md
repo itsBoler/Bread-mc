@@ -585,6 +585,13 @@ emulator -list-avds → bread_test
 - Clean-room APKs: arm64 `99c49177…`, x86_64 `256ce16d…`; 44-file audit.
 - Hand visual not pixel-verified; vanilla models/swing remain open. **ARM64 hardware: NOT VERIFIED.**
 
+## 10nn. Phase 7m — dropped-item merging (2026-11-15)
+
+- **419/419** workspace tests; **10/10** samples-gated; **34/34** goldens; Clippy/fmt clean.
+- Merge unit tests; AVD 4/4.
+- Clean-room APKs: arm64 `4181d16a…`, x86_64 `47bf803d…`; 44-file audit.
+- BREAD-defined merge behavior; Bedrock parity UNKNOWN. **ARM64 hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.
