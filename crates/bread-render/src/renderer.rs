@@ -671,9 +671,6 @@ impl RenderWorld {
 
     /// Replace the 2D HUD overlay. Unchanged overlays are not re-uploaded.
     pub fn set_ui(&mut self, core: &RendererCore, overlay: UiOverlay) {
-        if overlay == self.ui_overlay {
-            return;
-        }
         self.ui_overlay = overlay;
         use wgpu::util::{BufferInitDescriptor, DeviceExt};
         let (vertices, indices) = self.ui_overlay.vertices();
@@ -1226,5 +1223,38 @@ mod tests {
         assert_eq!(store.len(), 1);
         assert_eq!(store.remove_batch([SectionPos::new(9, 0, 0)]), 0);
         assert_eq!(store.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod ui_tests {
+    use super::*;
+    use bread_resources::AtlasImage;
+    use std::collections::BTreeMap;
+
+    fn tiny_atlas() -> AtlasImage {
+        AtlasImage {
+            levels: vec![(1, 1, vec![0, 0, 0, 255])],
+            tiles: BTreeMap::new(),
+            warnings: Vec::new(),
+            width: 1,
+            height: 1,
+        }
+    }
+
+    #[test]
+    fn set_ui_uploads_each_changed_overlay() {
+        let core = RendererCore::headless().expect("headless vulkan");
+        let atlas = tiny_atlas();
+        let mut world = RenderWorld::new(&core, &atlas, wgpu::Color::BLACK).unwrap();
+        let mut first = UiOverlay::new();
+        first.rect([0.0, 0.0], [0.1, 0.1], [1.0, 0.0, 0.0, 1.0]);
+        world.set_ui(&core, first);
+        assert_eq!(world.ui_overlay().rects().len(), 1);
+        let mut second = UiOverlay::new();
+        second.rect([0.0, 0.0], [0.1, 0.1], [1.0, 0.0, 0.0, 1.0]);
+        second.rect([0.2, 0.2], [0.3, 0.3], [0.0, 1.0, 0.0, 1.0]);
+        world.set_ui(&core, second);
+        assert_eq!(world.ui_overlay().rects().len(), 2);
     }
 }

@@ -110,10 +110,23 @@ def screenshot(driver):
             timeout=60,
         ).stdout
 
+    def _ensure_foreground() -> None:
+        # Appium occasionally captures the launcher after a native-surface
+        # launch race; explicitly resume the activity before capture.
+        adb = str(Path.home() / "android-sdk" / "platform-tools" / "adb")
+        subprocess.run(
+            [adb, "-s", DEVICE_UDID, "shell", "am", "start", "-n",
+             f"{APP_PACKAGE}/{APP_ACTIVITY}"],
+            capture_output=True,
+            timeout=30,
+        )
+        time.sleep(1.0)
+
     def _shot(name: str) -> Path:
         stamp = time.strftime("%Y%m%d-%H%M%S")
         safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in name)
         path = SCREENSHOTS_DIR / f"{safe}-{stamp}.png"
+        _ensure_foreground()
         data = base64.b64decode(driver.get_screenshot_as_base64())
 
         # UiAutomator2 intermittently captures a black frame for the native
