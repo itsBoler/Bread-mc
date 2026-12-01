@@ -570,6 +570,14 @@ emulator -list-avds → bread_test
 - AVD harness intermittently exits the app/captures launcher; crafting panel
   visual confirmation remains open. **ARM64 hardware: NOT VERIFIED.**
 
+## 10ll. Phase 7k — crafting panel verified (2026-11-15)
+
+- **416/416** workspace tests; **10/10** samples-gated; **34/34** goldens
+  (prior 33 unchanged + crafting_panel); Clippy/fmt clean.
+- AVD pixel-diff: 9/9 cells, close, output change on open; harness 4/4.
+- Clean-room APKs: arm64 `55204a7a…`, x86_64 `1e6ed55c…`; 44-file audit.
+- Bedrock recipe/UI parity remains UNKNOWN. **ARM64 hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

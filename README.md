@@ -94,6 +94,9 @@ fidelity against the Bedrock reference; not a voxel demo.
   deterministic generic producer/conductor/insulator/wire/consumer power graph, and an
   evidence-tagged behavioral corpus runner. No vanilla component behavior/timings are claimed
   or implemented yet. 306 tests; 29 goldens unchanged.
+- **Phase 7k — crafting panel verified:** done increment — pure panel rects, rendered golden, and
+  AVD pixel-diff evidence confirm the panel/grid/close/output render. 416 tests; 34 goldens; AVD 4/4.
+  Bedrock recipe/UI parity remains UNKNOWN.
 - **Phase 7j — HUD upload fix:** done increment — overlay uploads on every change, large-panel
   golden/regression, harness foreground capture. 414 tests; 33 goldens. Crafting panel visual
   confirmation remains open.

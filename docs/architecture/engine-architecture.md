@@ -64,6 +64,8 @@ Phase 1 activates: `bread-core`, `bread-resources` (skeleton + loader core), `br
 
 **Phase 6b/6c (2026-11-14, ADR-0015):** `bread-world::snapshot` provides deterministic `BREADW01` persistence (canonical state/biome tables, RLE sections, sorted chunks, validation); `World` exposes explicit load/unload/eviction; `Engine::save_world/restore_world` round-trips. `bread-world::EntityStore` and `bread-simulation::EventQueue` add deterministic entity/event infrastructure. Automatic streaming, entity behavior, and redstone consumers remain.
 
+**Phase 7k (2026-11-15):** Extracted pure `bread_runtime::game::crafting_panel_rects` (background, close, 3×3 grid, output) with a unit test pinning every rect, plus a `crafting_panel_320x180.png` golden. AVD pixel-diff evidence (`docs/validation/evidence/`) confirms 9/9 cells, close button and output box render on open. Bedrock recipe/UI parity remains UNKNOWN.
+
 **Phase 7j (2026-11-15, ADR-0041):** Removed the `set_ui` equality early-return so changed overlays always upload; added a large translucent panel golden and repeated-overlay unit test. The harness screenshot fixture now resumes the activity before capture. Crafting panel visual confirmation remains open.
 
 **Phase 7i (2026-11-15, ADR-0040):** `bread_runtime::crafting` adds a 3×3 shapeless grid, ingredient-multiset recipes (BREAD fixture: 3 stone → 6 slabs, 2 slabs → 1 stone), output preview/craft, and inventory output. `Game` owns a crafting panel (top-right toggle, grid/output/close, atlas item icons) with touch craft mode; Android routes toggle/taps. Panel visuals were not confirmed on the AVD screenshot; Bedrock recipe/UI parity remains UNKNOWN.

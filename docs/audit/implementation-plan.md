@@ -571,6 +571,13 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - 414 tests; 10/10 samples; 33/33 goldens.
 - Crafting panel visual still unconfirmed; AVD process-exit flake.
 
+## 9l. Phase 7k — crafting panel verified (DONE increment, 2026-11-15)
+
+**STATUS: DONE increment.**
+- Pure panel rects + unit test; crafting panel golden; AVD pixel-diff evidence.
+- 416 tests; 10/10 samples; 34/34 goldens; AVD 4/4; APKs 55204a7a/1e6ed55c.
+- Crafting visual gap closed; Bedrock parity UNKNOWN.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.
