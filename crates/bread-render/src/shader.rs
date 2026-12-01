@@ -119,7 +119,7 @@ struct VertexOutput {
     @location(0) uv: vec2<f32>,
     @location(1) tint: vec4<f32>,
     @location(2) world_pos: vec3<f32>,
-    @location(3) light: f32,
+    @location(3) light: vec2<f32>,
 };
 
 @vertex
@@ -131,8 +131,8 @@ fn vs_main(input: VertexInput) -> VertexOutput {
     // grass/foliage textures are grayscale masks tinted by biome colour).
     out.tint = input.tint;
     out.world_pos = input.position;
-    // Baked block-light level (0–1); 1 = fully lit.
-    out.light = input.light.x;
+    // x = block light, y = sky light (0–1 each).
+    out.light = input.light.xy;
     return out;
 }
 
@@ -207,7 +207,9 @@ fn fs_opaque(in: VertexOutput) -> @location(0) vec4<f32> {
     let base = textureSample(t_atlas, s_atlas, in.uv);
     // tint.rgb = biome tint; tint.a = baked ambient occlusion.
     // BREAD-defined block light: unlit faces keep a 0.2 ambient floor.
-    let light = mix(0.2, 1.0, in.light);
+    let sky = in.light.y * lighting.emissive.z;
+    let lit = max(in.light.x, sky);
+    let light = mix(0.2, 1.0, lit);
     let color = base.rgb * in.tint.rgb * in.tint.a * light;
     return vec4<f32>(apply_fog(color, in.world_pos), base.a);
 }
@@ -220,7 +222,9 @@ fn fs_cutout(in: VertexOutput) -> @location(0) vec4<f32> {
     if (tex.a < 0.5) {
         discard;
     }
-    let light = mix(0.2, 1.0, in.light);
+    let sky = in.light.y * lighting.emissive.z;
+    let lit = max(in.light.x, sky);
+    let light = mix(0.2, 1.0, lit);
     let color = tex.rgb * in.tint.rgb * in.tint.a * light;
     return vec4<f32>(apply_fog(color, in.world_pos), tex.a);
 }
@@ -318,7 +322,9 @@ fn fs_opaque_pbr(in: VertexOutput) -> @location(0) vec4<f32> {
     let v = normalize(camera.camera_pos.xyz - in.world_pos);
     let n = shading_normal(in, v);
     let shaded = shade_pbr(albedo, mer, n, v) * in.tint.a;
-    let light = mix(0.2, 1.0, in.light);
+    let sky = in.light.y * lighting.emissive.z;
+    let lit = max(in.light.x, sky);
+    let light = mix(0.2, 1.0, lit);
     return vec4<f32>(apply_fog(shaded * light, in.world_pos), albedo_sample.a);
 }
 
@@ -333,7 +339,9 @@ fn fs_cutout_pbr(in: VertexOutput) -> @location(0) vec4<f32> {
     let v = normalize(camera.camera_pos.xyz - in.world_pos);
     let n = shading_normal(in, v);
     let shaded = shade_pbr(albedo, mer, n, v) * in.tint.a;
-    let light = mix(0.2, 1.0, in.light);
+    let sky = in.light.y * lighting.emissive.z;
+    let lit = max(in.light.x, sky);
+    let light = mix(0.2, 1.0, lit);
     return vec4<f32>(apply_fog(shaded * light, in.world_pos), 1.0);
 }
 "#;

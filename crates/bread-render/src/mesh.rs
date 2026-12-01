@@ -121,6 +121,8 @@ pub struct VoxelBox {
     pub face_ao: [[u8; 4]; 6],
     /// Per-face, per-corner baked block light (0–255; 255 = fully lit).
     pub face_light: [[u8; 4]; 6],
+    /// Per-face, per-corner baked sky light (0–255; 255 = fully sky-lit).
+    pub face_sky: [[u8; 4]; 6],
     pub cull: [bool; 6],
 }
 
@@ -137,6 +139,7 @@ impl VoxelBox {
             face_tints: [NO_TINT; 6],
             face_ao: [[255; 4]; 6],
             face_light: [[255; 4]; 6],
+            face_sky: [[255; 4]; 6],
             cull: [false; 6],
         }
     }
@@ -253,7 +256,7 @@ pub(crate) fn emit_boxes(mesh: &mut Mesh, boxes: &[VoxelBox]) {
                 uv: uvs[i],
                 // RGB = biome tint, alpha = baked AO.
                 tint: [tint[0], tint[1], tint[2], ao[i]],
-                light: [r#box.face_light[face][i], 0, 0, 0],
+                light: [r#box.face_light[face][i], r#box.face_sky[face][i], 0, 0],
             };
             let verts = [make(0), make(1), make(2), make(3)];
             quad(mesh, verts, normal);
@@ -538,6 +541,7 @@ mod tests {
             face_tints: [NO_TINT; 6],
             face_ao: [[255; 4]; 6],
             face_light: [[255; 4]; 6],
+            face_sky: [[255; 4]; 6],
             cull: [false; 6],
         };
         let upper = VoxelBox {
@@ -547,6 +551,7 @@ mod tests {
             face_tints: [NO_TINT; 6],
             face_ao: [[255; 4]; 6],
             face_light: [[255; 4]; 6],
+            face_sky: [[255; 4]; 6],
             cull: [false; 6],
         };
         let mut mesh = Mesh::new();
@@ -567,6 +572,7 @@ mod tests {
             face_tints: [NO_TINT; 6],
             face_ao: [[255; 4]; 6],
             face_light: [[255; 4]; 6],
+            face_sky: [[255; 4]; 6],
             cull: [false; 6],
         };
         assert!(neighbor_hides_face(&[slab_above], 0, &ours));
@@ -580,6 +586,7 @@ mod tests {
             face_tints: [NO_TINT; 6],
             face_ao: [[255; 4]; 6],
             face_light: [[255; 4]; 6],
+            face_sky: [[255; 4]; 6],
             cull: [false; 6],
         };
         assert!(!neighbor_hides_face(&[floating], 0, &ours));
@@ -593,6 +600,7 @@ mod tests {
             face_tints: [NO_TINT; 6],
             face_ao: [[255; 4]; 6],
             face_light: [[255; 4]; 6],
+            face_sky: [[255; 4]; 6],
             cull: [false; 6],
         };
         assert!(!neighbor_hides_face(&[half], 0, &ours));

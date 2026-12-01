@@ -77,6 +77,10 @@ pub struct WorldLighting {
     pub emissive_strength: f32,
     /// Official `emissive.desaturation` semantics (0–1).
     pub emissive_desaturation: f32,
+    /// BREAD-defined sky-light intensity (1.0 = full). Modulates the sky-light
+    /// vertex channel; a future day/night cycle can vary this without touching
+    /// propagation or world ownership.
+    pub skylight_intensity: f32,
     pub sky: SkyLighting,
     pub fog: FogLighting,
 }
@@ -99,6 +103,7 @@ impl Default for WorldLighting {
             sky_intensity: 1.0,
             emissive_strength: 2.5,
             emissive_desaturation: 0.0,
+            skylight_intensity: 1.0,
             sky: SkyLighting {
                 enabled: true,
                 zenith: srgb_to_linear([0x5B, 0x87, 0xC8]),
@@ -236,6 +241,7 @@ impl WorldLighting {
             sky_intensity: settings.sky_intensity,
             emissive_strength: settings.emissive_strength,
             emissive_desaturation: settings.emissive_desaturation,
+            skylight_intensity: 1.0,
             sky: sky_from(&settings.sky),
             fog: fog_from(&settings.fog),
         })
@@ -263,7 +269,12 @@ impl WorldLighting {
                 self.ambient.specular_color[2],
                 self.sky_intensity,
             ],
-            emissive: [self.emissive_strength, self.emissive_desaturation, 0.0, 0.0],
+            emissive: [
+                self.emissive_strength,
+                self.emissive_desaturation,
+                self.skylight_intensity,
+                0.0,
+            ],
             sky_zenith: [
                 self.sky.zenith[0],
                 self.sky.zenith[1],

@@ -18,8 +18,9 @@ use bread_resources::{
     LoadedTextureSet, WorldLightingSettings, build_data_atlas,
 };
 use bread_world::{
-    BiomeRegistry, ChunkStreamer, LightStore, StateId, StateRegistry, StreamConfig, StreamDelta,
-    TerrainConfig, TerrainGenerator, World, build_fixture_world, fixture_registry, fixture_state,
+    BiomeRegistry, ChunkStreamer, LightStore, SkyLightStore, StateId, StateRegistry, StreamConfig,
+    StreamDelta, TerrainConfig, TerrainGenerator, World, build_fixture_world, fixture_registry,
+    fixture_state,
 };
 use glam::{Mat4, Vec3};
 
@@ -139,6 +140,8 @@ pub struct Game {
     generated: std::collections::HashSet<ChunkPos>,
     /// Derived block-light cache (never authoritative; rebuilt from blocks).
     light: LightStore,
+    /// Derived sky-light cache (separate channel; rebuilt from blocks).
+    sky: SkyLightStore,
     glow_state: Option<StateId>,
     /// BREAD-defined interaction reach (blocks).
     reach: f64,
@@ -392,6 +395,7 @@ impl Game {
             pending_generation: Vec::new(),
             generated: std::collections::HashSet::new(),
             light: LightStore::new(),
+            sky: SkyLightStore::new(),
             glow_state: None,
             reach: DEFAULT_REACH,
             fov_y_radians: 55.0_f32.to_radians(),
@@ -462,6 +466,7 @@ impl Game {
             if self.glow_state.is_some() {
                 for chunk_pos in &delta.loaded {
                     self.recompute_light(*chunk_pos);
+                    self.recompute_sky(*chunk_pos);
                 }
             }
         }
@@ -544,6 +549,7 @@ impl Game {
             self.generated.insert(pos);
             if self.glow_state.is_some() {
                 self.recompute_light(pos);
+                self.recompute_sky(pos);
             }
             done += 1;
         }
@@ -1000,8 +1006,13 @@ impl Game {
         } else {
             None
         };
+        let sky = if self.glow_state.is_some() {
+            Some(&self.sky)
+        } else {
+            None
+        };
         self.mesher
-            .mesh_dirty(&self.world, &self.art, Some(&resolver), light)
+            .mesh_dirty(&self.world, &self.art, Some(&resolver), light, sky)
             .into_iter()
             .map(|(section, meshes, stats)| {
                 if stats.faces_emitted > 0 {
@@ -1024,6 +1035,7 @@ impl Game {
         let p = self.player.player().position;
         let center = BlockPos::new(p[0].floor() as i32, 0, p[2].floor() as i32).chunk();
         self.recompute_light(center);
+        self.recompute_sky(center);
     }
 
     pub fn block_light_enabled(&self) -> bool {
@@ -1062,6 +1074,30 @@ impl Game {
         self.mesher.mark_all_dirty(sections);
     }
 
+    /// Recompute sky light over the 3×3 region and mark sections dirty.
+    pub fn recompute_sky(&mut self, center: ChunkPos) {
+        let world = &self.world;
+        let sky = &mut self.sky;
+        let art = &self.art;
+        bread_world::recompute_skylight_region(world, sky, center, |s| {
+            art.visual(s)
+                .map(|v| v.occlusion == bread_resources::Occlusion::Full)
+                .unwrap_or(false)
+        });
+        let mut sections = Vec::new();
+        for dx in -1..=1i32 {
+            for dz in -1..=1i32 {
+                let pos = ChunkPos::new(center.x + dx, center.z + dz);
+                if let Some(chunk) = world.chunk(pos) {
+                    for sy in chunk.section_ys() {
+                        sections.push(SectionPos::new(pos.x, sy, pos.z));
+                    }
+                }
+            }
+        }
+        self.mesher.mark_all_dirty(sections);
+    }
+
     /// Change a single block (tooling/tests and future gameplay paths).
     /// Returns whether the write had an effect.
     pub fn set_block(&mut self, pos: BlockPos, state: StateId) -> Result<bool, RuntimeError> {
@@ -1070,6 +1106,7 @@ impl Game {
             self.mesher.notify_changed(pos);
             if self.glow_state.is_some() {
                 self.recompute_light(pos.chunk());
+                self.recompute_sky(pos.chunk());
             }
             self.sync_redstone();
         }

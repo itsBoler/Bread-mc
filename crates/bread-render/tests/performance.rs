@@ -195,7 +195,7 @@ fn measure(
     let (mer, normal) = pbr_atlases(&atlas);
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
-    let updates = mesher.mesh_dirty(world, art, None, None);
+    let updates = mesher.mesh_dirty(world, art, None, None, None);
     let mut rw =
         RenderWorld::new_with_pbr(core, &atlas, Some(&mer), Some(&normal), wgpu::Color::BLACK)
             .unwrap();
@@ -307,7 +307,7 @@ fn ao_mesh_cost_and_vertex_bytes_unchanged() {
     let mesh = |world: &World, art: &BlockArt| {
         let mut mesher = SectionMesher::new();
         mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
-        mesher.mesh_dirty(world, art, None, None)
+        mesher.mesh_dirty(world, art, None, None, None)
     };
     // Warm caches, then time 10 meshes.
     let _ = mesh(&on_world, &art_on);
@@ -385,7 +385,7 @@ fn mesh_light_cost_baseline() {
         for _ in 0..n {
             mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
             let l = if with_light { Some(&light) } else { None };
-            let _ = mesher.mesh_dirty(&world, &art, None, l);
+            let _ = mesher.mesh_dirty(&world, &art, None, l, None);
         }
         start.elapsed().as_secs_f64() * 1000.0 / n as f64
     };
@@ -394,7 +394,7 @@ fn mesh_light_cost_baseline() {
     let verts = {
         let mut m = SectionMesher::new();
         m.mark_all_dirty([SectionPos::new(0, 0, 0)]);
-        m.mesh_dirty(&world, &art, None, Some(&light))
+        m.mesh_dirty(&world, &art, None, Some(&light), None)
             .into_iter()
             .map(|(_, ms, _)| ms.vertex_count())
             .sum::<usize>()

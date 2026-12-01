@@ -115,6 +115,10 @@ fidelity against the Bedrock reference; not a voxel demo.
 - **Phase 7i — crafting:** done increment — deterministic shapeless crafting model, BREAD stone/slab
   recipes, 3×3 panel with output preview and touch craft mode. 412 tests; 32 goldens unchanged;
   reproducible APKs; AVD 4/4. Panel visuals unconfirmed; vanilla recipe/UI parity UNKNOWN.
+- **Phase 5c — sky light:** done increment — separate sky-light channel (column sky
+  access + horizontal attenuation), per-corner sky sampling, shader combine with a
+  day/night intensity hook, and a skylight golden. 463 tests; 40 goldens; AVD 4/4.
+  BREAD-defined; Bedrock lighting parity UNKNOWN; day/night cycle not implemented.
 - **Phase 7h — directional placement:** done increment — yaw→facing mapping, canonical property and
   fixture stair-name rewrite, append-only east stair state, oriented placement. 407 tests; 32 goldens
   unchanged; reproducible APKs; AVD 4/4. Exact Bedrock orientation rules remain UNKNOWN.

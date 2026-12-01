@@ -28,8 +28,9 @@ use bread_resources::{
     build_data_atlas, parse_client_biome, parse_climate,
 };
 use bread_world::{
-    BiomeRegistry, LightStore, StateId, StateRegistry, TerrainConfig, TerrainGenerator, World,
-    build_fixture_world, fixture_registry, recompute_region,
+    BiomeRegistry, LightStore, SkyLightStore, StateId, StateRegistry, TerrainConfig,
+    TerrainGenerator, World, build_fixture_world, fixture_registry, recompute_region,
+    recompute_skylight_region,
 };
 use glam::Vec3;
 
@@ -148,7 +149,7 @@ fn pbr_showcase_pixels(core: &RendererCore, lighting: WorldLighting) -> Vec<u8> 
     let sections = [SectionPos::new(0, 0, 0)];
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty(sections);
-    let updates = mesher.mesh_dirty(&world, &art, None, None);
+    let updates = mesher.mesh_dirty(&world, &art, None, None, None);
 
     let mut render_world = RenderWorld::new_with_pbr(
         core,
@@ -207,7 +208,7 @@ fn sun_angle_pixels(core: &RendererCore, lighting: WorldLighting) -> Vec<u8> {
     let (mer_atlas, normal_atlas) = fixture_pbr_atlases(&atlas_image);
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
-    let updates = mesher.mesh_dirty(&world, &art, None, None);
+    let updates = mesher.mesh_dirty(&world, &art, None, None, None);
 
     let mut render_world = RenderWorld::new_with_pbr(
         core,
@@ -323,7 +324,7 @@ fn render_world(
 ) -> Vec<u8> {
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty(sections.iter().copied());
-    let updates = mesher.mesh_dirty(world, art, None, None);
+    let updates = mesher.mesh_dirty(world, art, None, None, None);
 
     let mut render_world = RenderWorld::new(
         core,
@@ -385,7 +386,7 @@ fn fixture_world_matches_golden() {
     // Mesh through the real chunk mesher (all four 32×32 sections + height).
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty(sections);
-    let updates = mesher.mesh_dirty(&world, &art, None, None);
+    let updates = mesher.mesh_dirty(&world, &art, None, None, None);
     assert_eq!(updates.len(), 4, "all four sections were meshed");
     let total_faces: u32 = updates.iter().map(|(_, _, s)| s.faces_emitted).sum();
     assert!(
@@ -425,7 +426,7 @@ fn hud_overlay_matches_golden() {
     ];
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty(sections);
-    let updates = mesher.mesh_dirty(&world, &art, None, None);
+    let updates = mesher.mesh_dirty(&world, &art, None, None, None);
     let mut render_world = RenderWorld::new(
         &core,
         &atlas_image,
@@ -718,7 +719,7 @@ fn dropped_items_match_golden() {
     let sections = [SectionPos::new(0, 0, 0)];
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty(sections);
-    let updates = mesher.mesh_dirty(&world, &art, None, None);
+    let updates = mesher.mesh_dirty(&world, &art, None, None, None);
     let mut render_world = RenderWorld::new(
         &core,
         &atlas_image,
@@ -767,7 +768,7 @@ fn ui_panel_matches_golden() {
     let sections = [SectionPos::new(0, 0, 0)];
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty(sections);
-    let updates = mesher.mesh_dirty(&world, &art, None, None);
+    let updates = mesher.mesh_dirty(&world, &art, None, None, None);
     let mut render_world = RenderWorld::new(
         &core,
         &atlas_image,
@@ -817,7 +818,7 @@ fn crafting_panel_matches_golden() {
     let sections = [SectionPos::new(0, 0, 0)];
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty(sections);
-    let updates = mesher.mesh_dirty(&world, &art, None, None);
+    let updates = mesher.mesh_dirty(&world, &art, None, None, None);
     let mut render_world = RenderWorld::new(
         &core,
         &atlas_image,
@@ -899,7 +900,7 @@ fn terrain_matches_golden() {
     ];
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty(sections);
-    let updates = mesher.mesh_dirty(&world, &art, None, None);
+    let updates = mesher.mesh_dirty(&world, &art, None, None, None);
     let mut render_world = RenderWorld::new(
         &core,
         &atlas_image,
@@ -979,7 +980,7 @@ fn block_light_matches_golden() {
     let sections = [SectionPos::new(0, 0, 0)];
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty(sections);
-    let updates = mesher.mesh_dirty(&world, &art, None, Some(&light));
+    let updates = mesher.mesh_dirty(&world, &art, None, Some(&light), None);
     let mut render_world = RenderWorld::new(
         &core,
         &atlas_image,
@@ -1041,7 +1042,7 @@ fn pbr_block_light_matches_golden() {
     let sections = [SectionPos::new(0, 0, 0)];
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty(sections);
-    let updates = mesher.mesh_dirty(&world, &art, None, Some(&light));
+    let updates = mesher.mesh_dirty(&world, &art, None, Some(&light), None);
     let mut render_world = RenderWorld::new(
         &core,
         &atlas_image,
@@ -1100,7 +1101,7 @@ fn smooth_light_matches_golden() {
     let sections = [SectionPos::new(0, 0, 0)];
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty(sections);
-    let updates = mesher.mesh_dirty(&world, &art, None, Some(&light));
+    let updates = mesher.mesh_dirty(&world, &art, None, Some(&light), None);
     let mut render_world = RenderWorld::new(
         &core,
         &atlas_image,
@@ -1165,7 +1166,7 @@ fn pane_matches_golden() {
     let sections = [SectionPos::new(0, 0, 0)];
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty(sections);
-    let updates = mesher.mesh_dirty(&world, &art, None, Some(&light));
+    let updates = mesher.mesh_dirty(&world, &art, None, Some(&light), None);
     let mut render_world = RenderWorld::new(
         &core,
         &atlas_image,
@@ -1194,6 +1195,71 @@ fn pane_matches_golden() {
         .unwrap();
     assert_scene_content(&pixels, "pane");
     compare_or_update_golden("pane_320x180.png", &pixels);
+}
+
+/// Sky light: open area, overhang shade, and an enclosed box.
+#[test]
+fn skylight_matches_golden() {
+    let core = headless_core();
+    let registry = fixture_registry();
+    let atlas_image = load_fixture_atlas();
+    let art = fixture_block_art(&registry, &atlas_image);
+    let stone = registry.find("bread:stone").unwrap();
+    let air = StateId(0);
+    let mut world = World::new(air);
+    for x in 0..10 {
+        for z in 0..8 {
+            world.set_block(BlockPos::new(x, 0, z), stone).unwrap();
+        }
+    }
+    // Overhang roof (shade) over x=4..7.
+    for x in 4..=7 {
+        for z in 0..8 {
+            world.set_block(BlockPos::new(x, 6, z), stone).unwrap();
+        }
+    }
+    // Enclosed stone box at x=8..9.
+    for x in 8..=9 {
+        for z in 2..=4 {
+            world.set_block(BlockPos::new(x, 4, z), stone).unwrap();
+            world.set_block(BlockPos::new(x, 1, z), stone).unwrap();
+        }
+    }
+    let light = LightStore::new();
+    let mut sky = SkyLightStore::new();
+    recompute_skylight_region(&world, &mut sky, ChunkPos::new(0, 0), |s| s == stone);
+    let sections = [SectionPos::new(0, 0, 0)];
+    let mut mesher = SectionMesher::new();
+    mesher.mark_all_dirty(sections);
+    let updates = mesher.mesh_dirty(&world, &art, None, Some(&light), Some(&sky));
+    let mut render_world = RenderWorld::new(
+        &core,
+        &atlas_image,
+        wgpu::Color {
+            r: 0.055,
+            g: 0.075,
+            b: 0.14,
+            a: 1.0,
+        },
+    )
+    .unwrap();
+    render_world.replace_meshes(&core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
+    let camera = PerspectiveCamera::look_at(
+        Vec3::new(5.0, 6.0, 11.0),
+        Vec3::new(5.0, 1.5, 3.0),
+        55.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        200.0,
+    )
+    .unwrap();
+    let vp = camera.view_projection();
+    render_world.set_camera(&core, vp);
+    let pixels = render_world
+        .render_to_texture(&core, vp, WIDTH, HEIGHT)
+        .unwrap();
+    assert_scene_content(&pixels, "skylight");
+    compare_or_update_golden("skylight_320x180.png", &pixels);
 }
 
 /// Shape showcase: one of every implemented archetype, side by side, so the
@@ -1269,7 +1335,7 @@ fn fixture_world_draw_stats_count_visible_sections() {
     ];
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty(sections);
-    let updates = mesher.mesh_dirty(&world, &art, None, None);
+    let updates = mesher.mesh_dirty(&world, &art, None, None, None);
 
     let mut render_world = RenderWorld::new(&core, &atlas_image, wgpu::Color::BLACK).unwrap();
     render_world.replace_meshes(&core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
@@ -1365,7 +1431,7 @@ fn biome_tint_showcase_matches_golden() {
     };
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty(sections);
-    let updates = mesher.mesh_dirty(&world, &art, Some(&resolver), None);
+    let updates = mesher.mesh_dirty(&world, &art, Some(&resolver), None, None);
     assert_eq!(updates.len(), 1);
 
     let mut render_world = RenderWorld::new(
@@ -1436,7 +1502,7 @@ fn pbr_showcase_matches_golden() {
 
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty(sections);
-    let updates = mesher.mesh_dirty(&world, &art, None, None);
+    let updates = mesher.mesh_dirty(&world, &art, None, None, None);
     assert_eq!(updates.len(), 1);
     assert!(
         updates[0].1.opaque_pbr.index_count() > 0,
@@ -1527,7 +1593,7 @@ fn pbr_materials_produce_distinct_responses() {
             .unwrap();
         let mut mesher = SectionMesher::new();
         mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
-        let updates = mesher.mesh_dirty(&world, &art, None, None);
+        let updates = mesher.mesh_dirty(&world, &art, None, None, None);
         assert!(
             updates[0].1.opaque_pbr.index_count() > 0,
             "{name} must use the PBR path"
@@ -1757,7 +1823,7 @@ fn pbr_tinted_showcase_matches_golden() {
     let sections = [SectionPos::new(0, 0, 0)];
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty(sections);
-    let updates = mesher.mesh_dirty(&world, &art, Some(&resolver), None);
+    let updates = mesher.mesh_dirty(&world, &art, Some(&resolver), None, None);
     assert!(
         updates[0].1.opaque_pbr.index_count() > 0,
         "tinted block must render through the PBR bucket"
@@ -1889,7 +1955,7 @@ fn fog_cutout_matches_golden() {
     let (mer_atlas, normal_atlas) = fixture_pbr_atlases(&atlas_image);
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
-    let updates = mesher.mesh_dirty(&world, &art, None, None);
+    let updates = mesher.mesh_dirty(&world, &art, None, None, None);
     let mut render_world = RenderWorld::new_with_pbr(
         &core,
         &atlas_image,
@@ -1953,7 +2019,7 @@ fn ao_scene_pixels(core: &RendererCore, floor_block: &str) -> Vec<u8> {
     let (mer_atlas, normal_atlas) = fixture_pbr_atlases(&atlas_image);
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
-    let updates = mesher.mesh_dirty(&world, &art, None, None);
+    let updates = mesher.mesh_dirty(&world, &art, None, None, None);
     let mut render_world = RenderWorld::new_with_pbr(
         core,
         &atlas_image,
@@ -2099,7 +2165,7 @@ fn ao_materials_pixels(core: &RendererCore, ao_on: bool) -> Vec<u8> {
     let (mer_atlas, normal_atlas) = fixture_pbr_atlases(&atlas_image);
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
-    let updates = mesher.mesh_dirty(&world, &art, None, None);
+    let updates = mesher.mesh_dirty(&world, &art, None, None, None);
     let mut render_world = RenderWorld::new_with_pbr(
         core,
         &atlas_image,
@@ -2229,7 +2295,7 @@ fn animation_pixels(core: &RendererCore, tick: u64) -> Vec<u8> {
 
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
-    let updates = mesher.mesh_dirty(&world, &art, None, None);
+    let updates = mesher.mesh_dirty(&world, &art, None, None, None);
     let mut render_world = RenderWorld::new(core, &atlas, wgpu::Color::BLACK).unwrap();
     render_world.set_animations(catalog);
     render_world.set_lighting(core, material_lighting());
@@ -2404,7 +2470,7 @@ fn special_pixels(core: &RendererCore, tick: u64) -> Vec<u8> {
     let (_reg, world, art, atlas) = special_art_and_world();
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
-    let update = mesher.mesh_dirty(&world, &art, None, None);
+    let update = mesher.mesh_dirty(&world, &art, None, None, None);
     let mut rw = RenderWorld::new(core, &atlas, wgpu::Color::BLACK).unwrap();
     rw.set_lighting(core, material_lighting());
     rw.replace_meshes(core, update.into_iter().map(|(s, m, _)| (s, m)).collect());
@@ -2441,7 +2507,7 @@ fn specialized_blocks_mesh_across_section_boundaries() {
     world.set_block(BlockPos::new(15, 2, 15), pane).unwrap();
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
-    let updates = mesher.mesh_dirty(&world, &art, None, None);
+    let updates = mesher.mesh_dirty(&world, &art, None, None, None);
     assert!(updates[0].1.cutout.index_count() > 0);
     assert!(updates[0].1.opaque.index_count() > 0);
 }
@@ -2452,10 +2518,10 @@ fn specialized_block_meshing_is_deterministic_and_counts_boxes() {
     let (_reg, world, art, _atlas) = special_art_and_world();
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
-    let a = mesher.mesh_dirty(&world, &art, None, None);
+    let a = mesher.mesh_dirty(&world, &art, None, None, None);
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
-    let b = mesher.mesh_dirty(&world, &art, None, None);
+    let b = mesher.mesh_dirty(&world, &art, None, None, None);
     assert_eq!(a[0].1.opaque.vertices, b[0].1.opaque.vertices);
     assert_eq!(a[0].1.opaque.indices, b[0].1.opaque.indices);
     assert!(a[0].1.opaque.index_count() > 0);

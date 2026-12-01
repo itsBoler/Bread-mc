@@ -30,7 +30,9 @@ pub use fixture_world::{
     FIXTURE_BLOCK_NAMES, build_fixture_world, fixture_registry, fixture_state,
 };
 pub use item_entity::{ItemEntity, ItemEntityStore, MAX_ITEM_ENTITIES};
-pub use light::{LightSection, LightStore, recompute_region};
+pub use light::{
+    LightSection, LightStore, SkyLightStore, recompute_region, recompute_skylight_region,
+};
 pub use section::{Section, SectionDelta};
 pub use snapshot::{WorldSnapshot, decode_world, encode_world, encode_world_with_entities};
 pub use streaming::{ChunkStreamer, StreamConfig, StreamDelta};
