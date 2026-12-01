@@ -188,7 +188,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
 | Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
-| Regression tests | PARTIAL | 434 tests, 35 goldens + 24 redstone corpus cases | live-client behavioral corpus |
+| Regression tests | PARTIAL | 439 tests, 35 goldens + 24 redstone corpus cases | live-client behavioral corpus |
 
 ---
 
@@ -257,6 +257,19 @@ Water/translucency (5-remaining)
 - DoD: geometry + culling + goldens for each archetype; no full-cube fallback for
   implemented families.
 - Dependency: 6a state properties for orientation.
+
+### Phase 5a — Dynamic block lighting (BREAD-defined, inferred)
+
+Lighting is **derived** state computed from authoritative blocks and stored in a
+separate `bread_world::LightStore` owned by the engine/game layer; the renderer
+only reads baked values (GPU never authoritative). Model: one block-light channel
+0–15, source emission, opaque attenuation, 6-neighbour spread; bounded 3×3-chunk
+flood recompute (range 15 < chunk 16 ⇒ order-independent). Light is **not
+persisted**; recomputed deterministically from blocks on load (save-compatible,
+no stale light). Exact Bedrock lighting is **UNKNOWN**; no parity claimed.
+
+- **5a-1** DONE increment (this change): `LightStore` + `recompute_region`
+  (deterministic, order-independent, boundary-crossing, source-removal) — 439 tests.
 
 ### Phase 6 — World & simulation foundations
 
