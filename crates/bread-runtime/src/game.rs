@@ -29,6 +29,7 @@ use crate::interaction::{
     ToolKind, ToolStack, ToolTier, break_plan, is_replaceable, player_intersects_block, raycast,
 };
 use crate::items::{ItemEvent, ItemsConfig, spawn_block_drop, tick_items};
+use crate::placement::{facing_from_yaw, oriented_fixture_name, oriented_state_name};
 use crate::player::{PlayerConfig, PlayerController, PlayerInput, build_collision_table};
 use crate::redstone::RedstoneSystem;
 use bread_simulation::{Face, FaceMask, RedstoneRole};
@@ -189,7 +190,7 @@ impl Game {
 
         let inventory = Inventory::with_items([
             ItemStack::block(fixture_state(&registry, "bread:stone"), 64),
-            ItemStack::block(fixture_state(&registry, "bread:dirt"), 64),
+            ItemStack::block(fixture_state(&registry, "bread:stairs_north"), 64),
             Some(ItemStack::tool(ToolKind::Pickaxe, ToolTier::Stone)),
             Some(ItemStack::tool(ToolKind::Axe, ToolTier::Stone)),
             Some(ItemStack::tool(ToolKind::Shovel, ToolTier::Stone)),
@@ -443,6 +444,16 @@ impl Game {
         Ok(())
     }
 
+    /// Selected block state oriented toward the player's facing.
+    fn oriented_selected(&self) -> Option<StateId> {
+        let selected = self.inventory.selected_item()?;
+        let name = self.registry.state(selected)?.name.as_str();
+        let facing = facing_from_yaw(self.player.player().yaw);
+        let candidate =
+            oriented_fixture_name(name, facing).or_else(|| oriented_state_name(name, facing))?;
+        self.registry.find(&candidate).or(Some(selected))
+    }
+
     /// Currently targeted block within reach, if any.
     pub fn target(&self) -> Option<BlockHit> {
         let player = self.player.player();
@@ -528,7 +539,7 @@ impl Game {
             tracing::info!("place skipped: no block target");
             return None;
         };
-        let Some(item) = self.inventory.selected_item() else {
+        let Some(item) = self.oriented_selected() else {
             tracing::info!("place skipped: selected slot is empty");
             return None;
         };
@@ -548,6 +559,7 @@ impl Game {
             if !self.inventory.consume_selected(1) {
                 tracing::warn!("placed block but selected stack was already empty");
             }
+            tracing::info!(?hit, state = item.0, "block placed");
             Some(hit.adjacent)
         } else {
             tracing::info!(?hit, "place skipped: write had no effect");

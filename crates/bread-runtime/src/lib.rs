@@ -10,6 +10,7 @@ pub mod engine;
 pub mod game;
 pub mod interaction;
 pub mod items;
+pub mod placement;
 pub mod player;
 pub mod player_state;
 pub mod redstone;
@@ -26,6 +27,7 @@ pub use interaction::{
     player_intersects_block, raycast,
 };
 pub use items::{ItemEvent, ItemsConfig, item_summary, spawn_block_drop, tick_items};
+pub use placement::{facing_from_yaw, oriented_fixture_name, oriented_state_name};
 pub use player::{
     PLAYER_TICK_SECONDS, Player, PlayerConfig, PlayerController, PlayerInput, PlayerTickResult,
     build_collision_table,

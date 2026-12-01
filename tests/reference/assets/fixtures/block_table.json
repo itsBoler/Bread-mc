@@ -251,6 +251,15 @@
             "sound": "stone",
             "textures": "redstone_lamp_on",
             "pbr": true
+        },
+        "bread:stairs_east": {
+            "geometry": "stair_east",
+            "occlusion": "full",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": "face_side",
+            "tool": "axe",
+            "tool_tier": 0
         }
     }
 }
