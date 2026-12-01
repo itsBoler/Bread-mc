@@ -526,6 +526,16 @@ emulator -list-avds → bread_test
 - BREAD-defined tool speed/durability/drop rules; crafting/entities/models/hand
   remain open. **ARM64 hardware: NOT VERIFIED.**
 
+## 10gg. Phase 7f — item lifecycle (2026-11-15)
+
+- **401/401** workspace tests; **10/10** samples-gated; **31/31** goldens
+  unchanged; Clippy/fmt clean.
+- Item store/snapshot/pickup/despawn/determinism and engine continuation tests.
+- Clean-room APKs: arm64 `839c0355…`, x86_64 `092a541c…`; 44-file audit;
+  AVD 4/4.
+- BREAD-defined item physics; item rendering and Bedrock parity remain open.
+  **ARM64 hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

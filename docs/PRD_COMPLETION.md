@@ -2,7 +2,7 @@
 
 **Created:** 2026-11-14
 **Source of truth:** `docs/PRD.md` (664 lines) and `docs/MASTER_ENGINEERING_DIRECTIVE`
-**Latest accepted baseline:** `5126065e` (Phase 7e tools/durability)
+**Latest accepted baseline:** `f3867d53` (Phase 7f item lifecycle)
 **Status legend:** DONE = implemented + validated · PARTIAL = subset implemented ·
 MISSING = absent · BLOCKED = external dependency · UNVERIFIED = implemented but lacks
 required reference/hardware validation.
@@ -23,7 +23,7 @@ measurements, limitations, and requirements satisfied.
 | 4 World rendering | DONE | chunk meshing/culling, fixture + samples, goldens |
 | 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures + five specialized families done; remaining specialized families and water/transparency open |
 | 6 World & simulation foundations | PARTIAL | block states/collision, streaming + GPU eviction, BREADSIM1 world/entity/runtime persistence, entity integration/event queue; entity behavior and budgeted/background streaming missing |
-| 7 Gameplay integration | PARTIAL | controller/break/place, stacks/counts, held-break+drops, tools/durability, persistence, HUD/icons; no crafting, item entities, vanilla models or hand rendering |
+| 7 Gameplay integration | PARTIAL | controller/break/place, stacks/counts, held-break+drops, tools/durability, item entities/pickup, persistence, HUD/icons; no crafting, item rendering, vanilla models or hand rendering |
 | 8 Redstone engine | PARTIAL | components, locking/burnout, piston chains, order/replay, timer persistence, canonical-state render golden; Bedrock order unproven |
 
 ---
@@ -39,7 +39,7 @@ measurements, limitations, and requirements satisfied.
 | 3 | Resource pack loading | PARTIAL | JSONC, atlas, blocks.json textures, texture sets, biomes, lighting/fog/atmos parsers | generic block models/geometry, animation metadata, dependency resolution/caching |
 | 4 | World/chunk management | PARTIAL | sparse world/chunks, revision, deterministic streaming/cold parking, persistence | budgeted/background generation, hardware memory validation |
 | 5 | Player movement/physics | PARTIAL | fixed-tick AABB controller, gravity/jump, collision table from state geometry, touch look/move/jump, first-person camera | Bedrock constants/parity, auto-step/sprint/swim/fly, hardware validation |
-| 6 | Block interaction/inventory | PARTIAL | raycast break/place, stacks/counts, held-break/drops, tools/durability, slot/player persistence, HUD/icons | crafting, placement orientation, item entities, vanilla item models |
+| 6 | Block interaction/inventory | PARTIAL | raycast break/place, stacks/counts, held-break/drops, tools/durability, item entities/pickup, slot/player persistence, HUD/icons | crafting, item rendering, placement orientation, vanilla item models |
 | 7 | Entity simulation | PARTIAL | deterministic store, persistence and fixed-tick kinematic integration | Bedrock behaviors/AI/collision/rendering/spawn rules |
 | 8 | Lighting/environmental rendering | PARTIAL | PBR, AO, sky, fog, goldens | water/translucency blocked; shadows/advanced lighting unspecified |
 | 9 | Accurate Bedrock redstone | PARTIAL | components, locking, burnout, replay/order, timer persistence, sticky push/retraction chains, corpora | Bedrock order parity, entities, live-client validation |
@@ -128,7 +128,7 @@ measurements, limitations, and requirements satisfied.
 | Chunk visibility | DONE | section AABB/frustum | streaming integration |
 | Chunk mesh generation | DONE | SectionMesher | animated textures later |
 | Chunk update scheduling | PARTIAL | dirty sections + player-centered stream deltas; renderer chunk eviction | budgeted/background generation |
-| Chunk persistence | DONE | BREADSIM1 nests BREADW01 v2 + scheduler/tick/block-update/redstone runtime; round-trip/corruption tests | Android world-save UI |
+| Chunk persistence | DONE | BREADSIM1 nests BREADW01 v3 (world/entities/items) + scheduler/tick/block-update/redstone runtime; round-trip/corruption tests | Android world-save UI |
 | Memory management | PARTIAL | sparse storage, encoded cold parking, live GPU chunk eviction | budgeted streaming + ARM64 memory measurements |
 | World/render separation | DONE | authoritative `World`, renderer snapshots | none |
 
@@ -141,7 +141,7 @@ measurements, limitations, and requirements satisfied.
 | Scheduled block updates | PARTIAL | UpdateQueue total order | integrate with world/registry |
 | Neighbor update handling | PARTIAL | engine schedules six neighbours deterministically | component-specific reactions |
 | Event queues | DONE (infrastructure) | deterministic EventQueue + block/section queues | consumers/gameplay events |
-| Entity updates | PARTIAL | deterministic store + fixed-tick velocity integration + BREADW01 v2 persistence | behavior/AI/collision/rendering |
+| Entity updates | PARTIAL | deterministic store + fixed-tick integration + BREADW01 v2 persistence; item entities with v3 persistence | behavior/AI/collision/rendering |
 | Simulation state management | PARTIAL | world/scheduler/entities/events; BREADSIM1 persists tick, block updates and redstone timers; continuation tests | behavior consumers, streamer/world-save UX |
 | Deterministic testing | DONE | scheduler/queue tests | expand behavioral corpus |
 | Redstone components | PARTIAL | wire/repeater/torch/comparator/observer/piston/lamp states transition in the headless world; locking + burnout | slime/honey, behavior-handler breadth |
@@ -188,7 +188,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
 | Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
-| Regression tests | PARTIAL | 392 tests, 31 goldens + 24 redstone corpus cases | live-client behavioral corpus |
+| Regression tests | PARTIAL | 401 tests, 31 goldens + 24 redstone corpus cases | live-client behavioral corpus |
 
 ---
 
@@ -315,8 +315,12 @@ spawn/save/restore/integrate. Bedrock entity behavior/AI remains open.
   golden.
 - **7e — Tools, durability and tool-dependent breaking:** DONE increment
   (`5126065e`). Block/tool item model, resource tool metadata, matched-tier
-  speed/drop rules, durability loss, BREADP01 v2 and tool hotbar slots. Item
-  entities, crafting, vanilla tool models and hand rendering remain open.
+  speed/drop rules, durability loss, BREADP01 v2 and tool hotbar slots.
+- **7f — Item entities, drops, pickup and persistence:** DONE increment
+  (`f3867d53`). Bounded world item store, real block drops, gravity/floor
+  physics, delayed pickup into the hotbar, despawn lifetime, `BREADW01` v3
+  item persistence. Item rendering, drop merging and exact Bedrock item
+  behavior remain open.
 
 ### Phase 8 — Redstone engine
 
@@ -435,3 +439,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `0bde61a1` | Phase 8n | sticky slime/honey retraction chains, conflicting-destination/adjacent-piston validation; 387 tests; APKs 2d1010ac/bb5525c4; AVD 4/4 | PRD §8.1 |
 | `39dfc727` | Phase 8o | canonical vanilla redstone render golden (31st golden); 388 tests; APK hashes unchanged; AVD 4/4 | PRD §5.2/§8.1 |
 | `5126065e` | Phase 7e | block/tool item model, tool metadata, break planning/durability, BREADP01 v2; 392 tests; APKs 7a0e8f85/f2f8df70; AVD 4/4 | PRD §7 |
+| `f3867d53` | Phase 7f | item entities, real drops, pickup/despawn, BREADW01 v3 item persistence; 401 tests; APKs 839c0355/092a541c; AVD 4/4 | PRD §7 |

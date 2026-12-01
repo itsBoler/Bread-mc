@@ -94,6 +94,10 @@ fidelity against the Bedrock reference; not a voxel demo.
   deterministic generic producer/conductor/insulator/wire/consumer power graph, and an
   evidence-tagged behavioral corpus runner. No vanilla component behavior/timings are claimed
   or implemented yet. 306 tests; 29 goldens unchanged.
+- **Phase 7f — item lifecycle:** done increment — bounded authoritative item entities, real
+  block drops, deterministic gravity/floor/pickup/despawn, hotbar integration and `BREADW01`
+  v3 persistence. 401 tests; 31 goldens unchanged; reproducible APKs; AVD 4/4. Item rendering,
+  drop merging, crafting and exact Bedrock item behavior remain open.
 - **Phase 7e — tools/durability:** done increment — block/tool hotbar model, resource-driven tool
   classes/tiers, matched-tool speed and drop rules, durability loss, tool-aware held breaking and
   BREADP01 v2 tool persistence. 392 tests; 31 goldens unchanged; reproducible APKs; AVD 4/4 with
