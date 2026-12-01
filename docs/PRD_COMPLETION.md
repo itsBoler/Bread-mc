@@ -21,7 +21,7 @@ measurements, limitations, and requirements satisfied.
 | 2 Android runtime | DONE (x86_64 AVD) | native APK, Vulkan, harness; ARM64 hardware NOT VERIFIED |
 | 3 Rendering foundation | DONE | camera, pipelines, atlas, goldens |
 | 4 World rendering | DONE | chunk meshing/culling, fixture + samples, goldens |
-| 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures + five specialized families done; remaining specialized families and water/transparency open |
+| 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures + five specialized families done; **dynamic block lighting (BREAD-defined) done**; remaining: PBR light integration, skylight/day-night, smooth lighting, remaining specialized families, water/transparency |
 | 6 World & simulation foundations | PARTIAL | block states/collision, streaming + GPU eviction, BREADSIM1 world/entity/runtime persistence, entity integration/event queue; entity behavior and budgeted/background streaming missing |
 | 7 Gameplay integration | PARTIAL | controller/break/place, directional orientation, stacks/counts, held-break/drops, tools/durability, item entities/pickup/rendering, crafting model/panel, persistence, HUD/icons; no vanilla models or hand rendering |
 | 8 Redstone engine | PARTIAL | components, locking/burnout, piston chains, order/replay, timer persistence, canonical-state render golden; Bedrock order unproven |
@@ -188,7 +188,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
 | Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
-| Regression tests | PARTIAL | 446 tests, 36 goldens + 24 redstone corpus cases | live-client behavioral corpus |
+| Regression tests | PARTIAL | 447 tests, 37 goldens + 24 redstone corpus cases | live-client behavioral corpus |
 
 ---
 

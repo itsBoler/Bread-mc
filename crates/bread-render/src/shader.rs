@@ -318,7 +318,8 @@ fn fs_opaque_pbr(in: VertexOutput) -> @location(0) vec4<f32> {
     let v = normalize(camera.camera_pos.xyz - in.world_pos);
     let n = shading_normal(in, v);
     let shaded = shade_pbr(albedo, mer, n, v) * in.tint.a;
-    return vec4<f32>(apply_fog(shaded, in.world_pos), albedo_sample.a);
+    let light = mix(0.2, 1.0, in.light);
+    return vec4<f32>(apply_fog(shaded * light, in.world_pos), albedo_sample.a);
 }
 
 @fragment
@@ -332,7 +333,8 @@ fn fs_cutout_pbr(in: VertexOutput) -> @location(0) vec4<f32> {
     let v = normalize(camera.camera_pos.xyz - in.world_pos);
     let n = shading_normal(in, v);
     let shaded = shade_pbr(albedo, mer, n, v) * in.tint.a;
-    return vec4<f32>(apply_fog(shaded, in.world_pos), 1.0);
+    let light = mix(0.2, 1.0, in.light);
+    return vec4<f32>(apply_fog(shaded * light, in.world_pos), 1.0);
 }
 "#;
 
