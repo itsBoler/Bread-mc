@@ -83,6 +83,15 @@ pub fn crafting_panel_rects() -> UiOverlay {
     ui
 }
 
+/// BREAD-defined first-person viewmodel offset: in front of the camera and
+/// toward the lower-right of the view, for a given forward vector.
+pub fn hand_offset(forward: [f32; 3]) -> [f32; 3] {
+    let forward = Vec3::from(forward).normalize();
+    let right = forward.cross(Vec3::Y).normalize();
+    let up = right.cross(forward);
+    (forward * 0.55 + right * 0.28 - up * 0.22).into()
+}
+
 /// The shared fixture world, wired to everything the engine needs for a
 /// complete frame without any platform concepts.
 pub struct Game {
@@ -432,7 +441,7 @@ impl Game {
 
     /// Build the dropped-item cube mesh for rendering.
     pub fn item_mesh(&self) -> bread_render::Mesh {
-        let items: Vec<ItemInstance> = self
+        let mut items: Vec<ItemInstance> = self
             .world
             .items()
             .iter()
@@ -449,10 +458,59 @@ impl Game {
                         item.position[2] as f32,
                     ],
                     uv,
+                    tint: [255, 255, 255, 255],
                 }
             })
             .collect();
+        if let Some(hand) = self.hand_instance() {
+            items.push(hand);
+        }
         build_item_mesh(&items)
+    }
+
+    /// World-space position for the first-person held item, in front of the
+    /// camera and offset toward the lower-right. BREAD-defined viewmodel.
+    fn hand_position(&self) -> Option<[f32; 3]> {
+        let player = self.player.player();
+        let eye = player.eye_position(self.player.config());
+        let eye = Vec3::new(eye[0] as f32, eye[1] as f32, eye[2] as f32);
+        let f = player.forward();
+        let offset = hand_offset([f[0] as f32, f[1] as f32, f[2] as f32]);
+        Some((eye + Vec3::from(offset)).into())
+    }
+
+    /// Held item rendered in the first-person view (block cube or tool tint).
+    pub fn hand_instance(&self) -> Option<ItemInstance> {
+        let selected = self.inventory.selected_kind()?;
+        let position = self.hand_position()?;
+        match selected {
+            ItemKind::Block(state) => {
+                let uv = self
+                    .art
+                    .visual(state)
+                    .map(|visual| visual.face_tiles[0])
+                    .unwrap_or(FaceUv::FULL);
+                Some(ItemInstance {
+                    position,
+                    uv,
+                    tint: [255, 255, 255, 255],
+                })
+            }
+            ItemKind::Tool(tool) => {
+                let c = tool_color(tool);
+                let tint = [
+                    (c[0] * 255.0) as u8,
+                    (c[1] * 255.0) as u8,
+                    (c[2] * 255.0) as u8,
+                    255,
+                ];
+                Some(ItemInstance {
+                    position,
+                    uv: FaceUv::FULL,
+                    tint,
+                })
+            }
+        }
     }
 
     /// Advance dropped-item physics, pickup and despawn one fixed tick.
@@ -925,7 +983,15 @@ fn slot_color(state: StateId) -> [f32; 3] {
 
 #[cfg(test)]
 mod tests {
-    use super::crafting_panel_rects;
+    use super::{crafting_panel_rects, hand_offset};
+
+    #[test]
+    fn hand_offset_is_front_lower_right() {
+        let o = hand_offset([0.0, 0.0, -1.0]);
+        assert!((o[0] - 0.28).abs() < 1e-4, "right offset {o:?}");
+        assert!((o[1] + 0.22).abs() < 1e-4, "down offset {o:?}");
+        assert!((o[2] + 0.55).abs() < 1e-4, "forward offset {o:?}");
+    }
 
     #[test]
     fn crafting_panel_has_background_close_grid_and_output() {

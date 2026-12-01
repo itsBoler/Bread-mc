@@ -701,14 +701,17 @@ fn dropped_items_match_golden() {
         ItemInstance {
             position: [2.5, 1.4, 2.5],
             uv,
+            tint: [255, 255, 255, 255],
         },
         ItemInstance {
             position: [4.5, 1.4, 2.5],
             uv,
+            tint: [255, 255, 255, 255],
         },
         ItemInstance {
             position: [3.5, 1.4, 4.5],
             uv,
+            tint: [255, 255, 255, 255],
         },
     ];
     let sections = [SectionPos::new(0, 0, 0)];

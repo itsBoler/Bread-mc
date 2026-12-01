@@ -14,6 +14,8 @@ pub struct ItemInstance {
     pub position: [f32; 3],
     /// Atlas tile used on every face.
     pub uv: FaceUv,
+    /// Per-instance RGBA tint (white = untinted).
+    pub tint: [u8; 4],
 }
 
 /// Build one mesh containing all item cubes.
@@ -81,7 +83,7 @@ pub fn build_item_mesh(items: &[ItemInstance]) -> crate::mesh::Mesh {
                 mesh.vertices.push(Vertex {
                     position: *corner,
                     uv: uvs[i],
-                    tint: [255, 255, 255, 255],
+                    tint: item.tint,
                 });
             }
             mesh.indices
@@ -101,10 +103,12 @@ mod tests {
             ItemInstance {
                 position: [0.5, 1.5, 0.5],
                 uv: FaceUv::FULL,
+                tint: [255, 255, 255, 255],
             },
             ItemInstance {
                 position: [2.5, 1.5, 0.5],
                 uv: FaceUv::FULL,
+                tint: [255, 255, 255, 255],
             },
         ];
         let mesh = build_item_mesh(&items);
