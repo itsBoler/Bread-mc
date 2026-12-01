@@ -250,6 +250,7 @@ pub(crate) fn emit_boxes(mesh: &mut Mesh, boxes: &[VoxelBox]) {
                 uv: uvs[i],
                 // RGB = biome tint, alpha = baked AO.
                 tint: [tint[0], tint[1], tint[2], ao[i]],
+                light: [255, 0, 0, 0],
             };
             let verts = [make(0), make(1), make(2), make(3)];
             quad(mesh, verts, normal);
@@ -270,21 +271,25 @@ pub(crate) fn emit_double_sided_quad(
             position: corners[0],
             uv: uvs[0],
             tint,
+            light: [255, 0, 0, 0],
         },
         Vertex {
             position: corners[1],
             uv: uvs[1],
             tint,
+            light: [255, 0, 0, 0],
         },
         Vertex {
             position: corners[2],
             uv: uvs[2],
             tint,
+            light: [255, 0, 0, 0],
         },
         Vertex {
             position: corners[3],
             uv: uvs[3],
             tint,
+            light: [255, 0, 0, 0],
         },
     ];
     quad(mesh, verts, [0.0, 1.0, 0.0]);

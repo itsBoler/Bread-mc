@@ -979,7 +979,7 @@ impl Game {
             palette: &self.palette,
         };
         self.mesher
-            .mesh_dirty(&self.world, &self.art, Some(&resolver))
+            .mesh_dirty(&self.world, &self.art, Some(&resolver), None)
             .into_iter()
             .map(|(section, meshes, stats)| {
                 if stats.faces_emitted > 0 {

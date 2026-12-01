@@ -17,11 +17,13 @@ pub struct Vertex {
     pub position: [f32; 3],
     pub uv: [f32; 2],
     pub tint: [u8; 4],
+    /// Baked block-light in `.x` (0–255); 255 = fully lit.
+    pub light: [u8; 4],
 }
 
 /// Vertex buffer layout matching [`Vertex`].
 pub fn vertex_buffer_layout() -> wgpu::VertexBufferLayout<'static> {
-    const ATTRS: [wgpu::VertexAttribute; 3] = [
+    const ATTRS: [wgpu::VertexAttribute; 4] = [
         wgpu::VertexAttribute {
             format: wgpu::VertexFormat::Float32x3,
             offset: 0,
@@ -37,9 +39,14 @@ pub fn vertex_buffer_layout() -> wgpu::VertexBufferLayout<'static> {
             offset: 20,
             shader_location: 2,
         },
+        wgpu::VertexAttribute {
+            format: wgpu::VertexFormat::Unorm8x4,
+            offset: 24,
+            shader_location: 3,
+        },
     ];
     wgpu::VertexBufferLayout {
-        array_stride: 24,
+        array_stride: 28,
         step_mode: wgpu::VertexStepMode::Vertex,
         attributes: &ATTRS,
     }
@@ -51,13 +58,16 @@ mod tests {
 
     #[test]
     fn vertex_layout_is_packed_and_stable() {
-        assert_eq!(size_of::<Vertex>(), 24, "no hidden padding");
+        assert_eq!(size_of::<Vertex>(), 28, "no hidden padding");
         assert_eq!(std::mem::offset_of!(Vertex, uv), 12);
         assert_eq!(std::mem::offset_of!(Vertex, tint), 20);
+        assert_eq!(std::mem::offset_of!(Vertex, light), 24);
         let layout = vertex_buffer_layout();
-        assert_eq!(layout.array_stride, 24);
-        assert_eq!(layout.attributes.len(), 3);
+        assert_eq!(layout.array_stride, 28);
+        assert_eq!(layout.attributes.len(), 4);
         assert_eq!(layout.attributes[2].offset, 20);
         assert_eq!(layout.attributes[2].shader_location, 2);
+        assert_eq!(layout.attributes[3].offset, 24);
+        assert_eq!(layout.attributes[3].shader_location, 3);
     }
 }

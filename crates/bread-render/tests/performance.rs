@@ -195,7 +195,7 @@ fn measure(
     let (mer, normal) = pbr_atlases(&atlas);
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
-    let updates = mesher.mesh_dirty(world, art, None);
+    let updates = mesher.mesh_dirty(world, art, None, None);
     let mut rw =
         RenderWorld::new_with_pbr(core, &atlas, Some(&mer), Some(&normal), wgpu::Color::BLACK)
             .unwrap();
@@ -307,7 +307,7 @@ fn ao_mesh_cost_and_vertex_bytes_unchanged() {
     let mesh = |world: &World, art: &BlockArt| {
         let mut mesher = SectionMesher::new();
         mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
-        mesher.mesh_dirty(world, art, None)
+        mesher.mesh_dirty(world, art, None, None)
     };
     // Warm caches, then time 10 meshes.
     let _ = mesh(&on_world, &art_on);
@@ -348,5 +348,5 @@ fn ao_mesh_cost_and_vertex_bytes_unchanged() {
         on_meshes.opaque.index_count(),
         std::mem::size_of::<bread_render::Vertex>(),
     );
-    assert_eq!(std::mem::size_of::<bread_render::Vertex>(), 24);
+    assert_eq!(std::mem::size_of::<bread_render::Vertex>(), 28);
 }

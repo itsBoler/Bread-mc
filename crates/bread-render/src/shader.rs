@@ -112,12 +112,14 @@ struct VertexInput {
     @location(0) position: vec3<f32>,
     @location(1) uv: vec2<f32>,
     @location(2) tint: vec4<f32>,
+    @location(3) light: vec4<f32>,
 };
 struct VertexOutput {
     @builtin(position) clip_position: vec4<f32>,
     @location(0) uv: vec2<f32>,
     @location(1) tint: vec4<f32>,
     @location(2) world_pos: vec3<f32>,
+    @location(3) light: f32,
 };
 
 @vertex
@@ -129,6 +131,8 @@ fn vs_main(input: VertexInput) -> VertexOutput {
     // grass/foliage textures are grayscale masks tinted by biome colour).
     out.tint = input.tint;
     out.world_pos = input.position;
+    // Baked block-light level (0–1); 1 = fully lit.
+    out.light = input.light.x;
     return out;
 }
 
@@ -202,7 +206,9 @@ fn apply_fog(color: vec3<f32>, world_pos: vec3<f32>) -> vec3<f32> {
 fn fs_opaque(in: VertexOutput) -> @location(0) vec4<f32> {
     let base = textureSample(t_atlas, s_atlas, in.uv);
     // tint.rgb = biome tint; tint.a = baked ambient occlusion.
-    let color = base.rgb * in.tint.rgb * in.tint.a;
+    // BREAD-defined block light: unlit faces keep a 0.2 ambient floor.
+    let light = mix(0.2, 1.0, in.light);
+    let color = base.rgb * in.tint.rgb * in.tint.a * light;
     return vec4<f32>(apply_fog(color, in.world_pos), base.a);
 }
 
@@ -214,7 +220,8 @@ fn fs_cutout(in: VertexOutput) -> @location(0) vec4<f32> {
     if (tex.a < 0.5) {
         discard;
     }
-    let color = tex.rgb * in.tint.rgb * in.tint.a;
+    let light = mix(0.2, 1.0, in.light);
+    let color = tex.rgb * in.tint.rgb * in.tint.a * light;
     return vec4<f32>(apply_fog(color, in.world_pos), tex.a);
 }
 

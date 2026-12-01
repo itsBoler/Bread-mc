@@ -188,7 +188,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
 | Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
-| Regression tests | PARTIAL | 439 tests, 35 goldens + 24 redstone corpus cases | live-client behavioral corpus |
+| Regression tests | PARTIAL | 440 tests, 36 goldens + 24 redstone corpus cases | live-client behavioral corpus |
 
 ---
 
@@ -268,8 +268,13 @@ flood recompute (range 15 < chunk 16 ⇒ order-independent). Light is **not
 persisted**; recomputed deterministically from blocks on load (save-compatible,
 no stale light). Exact Bedrock lighting is **UNKNOWN**; no parity claimed.
 
-- **5a-1** DONE increment (this change): `LightStore` + `recompute_region`
-  (deterministic, order-independent, boundary-crossing, source-removal) — 439 tests.
+- **5a-1** DONE increment `45543ef8`: `LightStore` + `recompute_region`
+  (deterministic, order-independent, boundary-crossing, source-removal).
+- **5a-2** DONE increment (this change): `Vertex` gains a baked light channel
+  (stride 28); `mesh_section`/`mesh_dirty` sample the light store (block + face
+  neighbours); shader applies `mix(0.2,1,light)` (BREAD-defined ambient floor).
+  `block_light_320x180.png` golden; existing goldens unchanged (light 255 = full).
+  440 tests; 36 goldens; APKs 894c668a/95a18a99; AVD 4/4.
 
 ### Phase 6 — World & simulation foundations
 

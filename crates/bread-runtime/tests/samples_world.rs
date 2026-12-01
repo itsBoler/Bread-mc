@@ -148,7 +148,7 @@ fn samples_world_renders_with_samples_resources() {
     );
     let mut mesher = SectionMesher::new();
     mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
-    let updates = mesher.mesh_dirty(&world, &art, None);
+    let updates = mesher.mesh_dirty(&world, &art, None, None);
     assert_eq!(updates.len(), 1);
     let stats = updates[0].2;
     eprintln!(

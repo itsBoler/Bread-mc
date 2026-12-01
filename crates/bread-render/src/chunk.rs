@@ -26,7 +26,7 @@ use bread_resources::BlockMaterial;
 use bread_resources::{
     AmbientOcclusion, AtlasImage, BlockTable, GeometrySpec, Occlusion, Rgb, StateBox, TintSlot,
 };
-use bread_world::{BiomeId, BiomeRegistry, StateId, StateRegistry, World};
+use bread_world::{BiomeId, BiomeRegistry, LightStore, StateId, StateRegistry, World};
 
 /// Resolves the biome colour of a face tint slot.
 ///
@@ -642,6 +642,7 @@ pub fn mesh_section(
     section: SectionPos,
     art: &BlockArt,
     tint: Option<&TintResolver<'_>>,
+    light: Option<&LightStore>,
 ) -> (SectionMeshes, MeshBuildStats) {
     let start = Instant::now();
     let mut stats = MeshBuildStats::default();
@@ -671,6 +672,7 @@ pub fn mesh_section(
                     (MaterialKind::Cutout, true) => &mut cutout_pbr,
                 };
                 let faces_before = mesh.indices.len();
+                let verts_before = mesh.vertices.len();
                 emit_boxes(mesh, &geometry.boxes);
                 for (quad, tint) in &geometry.crosses {
                     // Crosses sample their declared tile (face 2 is the
@@ -683,6 +685,18 @@ pub fn mesh_section(
                         [tile.u0, tile.v1],
                     ];
                     emit_double_sided_quad(mesh, *quad, uvs, *tint);
+                }
+                if let Some(store) = light {
+                    // Sample the block and its face neighbours so solid faces
+                    // adjacent to lit air are lit (BREAD-defined).
+                    let mut level = store.get(pos);
+                    for (dx, dy, dz) in NEIGHBOR {
+                        level =
+                            level.max(store.get(BlockPos::new(pos.x + dx, pos.y + dy, pos.z + dz)));
+                    }
+                    for v in &mut mesh.vertices[verts_before..] {
+                        v.light = [level * 17, 0, 0, 0];
+                    }
                 }
                 stats.faces_emitted += ((mesh.indices.len() - faces_before) / 6) as u32;
                 stats.faces_culled += geometry
@@ -767,13 +781,14 @@ impl SectionMesher {
         world: &World,
         art: &BlockArt,
         tint: Option<&TintResolver<'_>>,
+        light: Option<&LightStore>,
     ) -> Vec<(SectionPos, SectionMeshes, MeshBuildStats)> {
         let dirty = std::mem::take(&mut self.dirty);
         self.known_dirty.clear();
         dirty
             .into_iter()
             .map(|section| {
-                let (meshes, stats) = mesh_section(world, section, art, tint);
+                let (meshes, stats) = mesh_section(world, section, art, tint, light);
                 (section, meshes, stats)
             })
             .collect()
@@ -914,7 +929,7 @@ mod tests {
         let atlas = fixture_atlas();
         let art = fixture_art(&atlas, &registry);
         let world = World::new(StateId(0));
-        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None, None);
         assert_eq!(meshes.opaque.index_count() + meshes.cutout.index_count(), 0);
         assert_eq!(stats.faces_emitted, 0);
     }
@@ -925,7 +940,7 @@ mod tests {
         let atlas = fixture_atlas();
         let art = fixture_art(&atlas, &registry);
         let world = world_with(&registry, &[(0, 0, 0, "bread:stone")]);
-        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None, None);
         assert_eq!(stats.faces_emitted, 6);
         assert_eq!(meshes.opaque.vertex_count(), 24);
         assert_eq!(meshes.opaque.index_count(), 36);
@@ -943,7 +958,7 @@ mod tests {
         let atlas = fixture_atlas();
         let art = fixture_art(&atlas, &registry);
         let world = world_with(&registry, &[(15, 0, 15, "bread:stone")]);
-        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None, None);
         assert_eq!(stats.faces_emitted, 6);
         assert_eq!(meshes.opaque.vertex_count(), 24);
         assert_eq!(meshes.opaque.index_count(), 36);
@@ -958,7 +973,7 @@ mod tests {
             &registry,
             &[(0, 0, 0, "bread:stone"), (1, 0, 0, "bread:stone")],
         );
-        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None, None);
         assert_eq!(
             stats.faces_emitted, 10,
             "two adjacent cubes share one hidden face pair"
@@ -976,7 +991,7 @@ mod tests {
             &registry,
             &[(0, 0, 0, "bread:stone"), (1, 0, 0, "bread:glass")],
         );
-        let (_, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        let (_, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None, None);
         assert_eq!(
             stats.faces_emitted, 11,
             "stone's face toward glass renders; glass face into stone is hidden"
@@ -993,7 +1008,7 @@ mod tests {
         let atlas = fixture_atlas();
         let art = fixture_art(&atlas, &registry);
         let world = world_with(&registry, &[(0, 0, 0, "bread:plant")]);
-        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None, None);
         let (u0, v0, u1, v1) = atlas.tile_uv("face_top").expect("face_top tile");
         assert!(
             !(u0 == 0.0 && v0 == 0.0 && u1 == 1.0 && v1 == 1.0),
@@ -1057,7 +1072,13 @@ mod tests {
             biomes: &biomes,
             palette: &palette,
         };
-        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, Some(&resolver));
+        let (meshes, _) = mesh_section(
+            &world,
+            SectionPos::new(0, 0, 0),
+            &art,
+            Some(&resolver),
+            None,
+        );
 
         let tint = [grass.r, grass.g, grass.b, 255];
         let tinted = meshes
@@ -1082,7 +1103,7 @@ mod tests {
         );
 
         // Without a resolver the same mesh is fully neutral (no accidental tint).
-        let (neutral, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        let (neutral, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None, None);
         assert!(
             neutral
                 .opaque
@@ -1137,7 +1158,13 @@ mod tests {
             biomes: &biomes,
             palette: &palette,
         };
-        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, Some(&resolver));
+        let (meshes, _) = mesh_section(
+            &world,
+            SectionPos::new(0, 0, 0),
+            &art,
+            Some(&resolver),
+            None,
+        );
         let tint = [dry.r, dry.g, dry.b, 255];
         assert_eq!(
             meshes
@@ -1206,7 +1233,7 @@ mod tests {
                 registry.find("bread:stone").unwrap(),
             )
             .unwrap();
-        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None, None);
         // Up-face vertex order: (0,0), (1,0), (1,1), (0,1).
         assert_eq!(up_face_alpha(&meshes, 0, 0), Some(255));
         assert_eq!(up_face_alpha(&meshes, 1, 0), Some(170));
@@ -1223,7 +1250,8 @@ mod tests {
                 )
                 .unwrap();
         }
-        let (control_meshes, _) = mesh_section(&control, SectionPos::new(0, 0, 0), &art, None);
+        let (control_meshes, _) =
+            mesh_section(&control, SectionPos::new(0, 0, 0), &art, None, None);
         for (x, z) in [(0, 0), (1, 0), (1, 1), (0, 1)] {
             assert_eq!(up_face_alpha(&control_meshes, x, z), Some(255));
         }
@@ -1243,7 +1271,7 @@ mod tests {
                 )
                 .unwrap();
         }
-        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None, None);
         for (x, z) in [(0, 0), (1, 0), (1, 1), (0, 1)] {
             assert_eq!(
                 up_face_alpha(&meshes, x, z),
@@ -1268,7 +1296,7 @@ mod tests {
                 )
                 .unwrap();
         }
-        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None, None);
         assert_eq!(up_face_alpha(&meshes, 16, 16), Some(0));
         assert_eq!(up_face_alpha(&meshes, 15, 15), Some(255));
         assert_eq!(up_face_alpha(&meshes, 16, 15), Some(170));
@@ -1289,8 +1317,8 @@ mod tests {
                 )
                 .unwrap();
         }
-        let first = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
-        let second = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        let first = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None, None);
+        let second = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None, None);
         assert_eq!(first.0.opaque.vertices, second.0.opaque.vertices);
         assert_eq!(first.0.opaque.indices, second.0.opaque.indices);
     }
@@ -1303,7 +1331,7 @@ mod tests {
 
         for (name, expect_top) in [("bread:slab_bottom", 0.5), ("bread:slab_top", 1.0)] {
             let world = world_with(&registry, &[(0, 0, 0, name)]);
-            let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+            let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None, None);
             assert_eq!(stats.faces_emitted, 6, "{name} emits six faces");
             let aabb = meshes.opaque.aabb().unwrap();
             assert!((aabb.max.y - expect_top).abs() < 1e-6, "{name} height");
@@ -1327,7 +1355,7 @@ mod tests {
             &registry,
             &[(0, 0, 0, "bread:stone"), (0, 1, 0, "bread:slab_bottom")],
         );
-        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None, None);
         // The touching faces are hidden both ways: cube 6-1=5, slab 6-1=5.
         assert_eq!(stats.faces_emitted, 10);
         assert!(stats.faces_culled >= 2);
@@ -1346,7 +1374,7 @@ mod tests {
             "bread:stairs_west",
         ] {
             let world = world_with(&registry, &[(0, 0, 0, name)]);
-            let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+            let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None, None);
             assert!(
                 stats.faces_emitted > 6,
                 "{name} has more than a cube's faces"
@@ -1366,7 +1394,7 @@ mod tests {
         let atlas = fixture_atlas();
         let art = fixture_art(&atlas, &registry);
         let world = world_with(&registry, &[(0, 0, 0, "bread:stairs_north_top")]);
-        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None, None);
         let aabb = meshes.opaque.aabb().unwrap();
         assert!(
             (aabb.max.y - 1.0).abs() < 1e-6,
@@ -1388,9 +1416,9 @@ mod tests {
         let straight = world_with(&registry, &[(0, 0, 0, "bread:stairs_north")]);
         let inner = world_with(&registry, &[(0, 0, 0, "bread:stairs_north_inner_left")]);
         let outer = world_with(&registry, &[(0, 0, 0, "bread:stairs_north_outer_right")]);
-        let (ms, s) = mesh_section(&straight, SectionPos::new(0, 0, 0), &art, None);
-        let (mi, i) = mesh_section(&inner, SectionPos::new(0, 0, 0), &art, None);
-        let (mo, _o) = mesh_section(&outer, SectionPos::new(0, 0, 0), &art, None);
+        let (ms, s) = mesh_section(&straight, SectionPos::new(0, 0, 0), &art, None, None);
+        let (mi, i) = mesh_section(&inner, SectionPos::new(0, 0, 0), &art, None, None);
+        let (mo, _o) = mesh_section(&outer, SectionPos::new(0, 0, 0), &art, None, None);
 
         // Inner corner: the step covers three quarters -> two boxes above the
         // base, so it has strictly more upper geometry than a straight stair.
@@ -1434,7 +1462,7 @@ mod tests {
         let atlas = fixture_atlas();
         let art = fixture_art(&atlas, &registry);
         let world = world_with(&registry, &[(0, 0, 0, "bread:wall")]);
-        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None, None);
         // Post box only: 6 faces.
         assert_eq!(stats.faces_emitted, 6);
         let aabb = meshes.opaque.aabb().unwrap();
@@ -1456,7 +1484,7 @@ mod tests {
             &registry,
             &[(0, 0, 0, "bread:wall"), (1, 0, 0, "bread:wall")],
         );
-        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None, None);
         assert!(stats.faces_emitted > 6, "connected walls grow arms");
         // The wall run is wider than a single post.
         let aabb = meshes.opaque.aabb().unwrap();
@@ -1472,7 +1500,7 @@ mod tests {
             &registry,
             &[(0, 0, 0, "bread:wall"), (1, 0, 0, "bread:wall")],
         );
-        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None, None);
         let aabb = meshes.opaque.aabb().unwrap();
         assert!(
             aabb.max.x >= 1.0,
@@ -1487,14 +1515,14 @@ mod tests {
         let atlas = fixture_atlas();
         let art = fixture_art(&atlas, &registry);
         let alone = world_with(&registry, &[(0, 0, 0, "bread:fence")]);
-        let (_meshes_a, stats_a) = mesh_section(&alone, SectionPos::new(0, 0, 0), &art, None);
+        let (_meshes_a, stats_a) = mesh_section(&alone, SectionPos::new(0, 0, 0), &art, None, None);
         assert_eq!(stats_a.faces_emitted, 6, "fence post only");
 
         let paired = world_with(
             &registry,
             &[(0, 0, 0, "bread:fence"), (1, 0, 0, "bread:fence")],
         );
-        let (meshes_b, stats_b) = mesh_section(&paired, SectionPos::new(0, 0, 0), &art, None);
+        let (meshes_b, stats_b) = mesh_section(&paired, SectionPos::new(0, 0, 0), &art, None, None);
         assert!(
             stats_b.faces_emitted > stats_a.faces_emitted,
             "fence grows a rail"
@@ -1509,7 +1537,7 @@ mod tests {
         let atlas = fixture_atlas();
         let art = fixture_art(&atlas, &registry);
         let world = world_with(&registry, &[(0, 0, 0, "bread:plant")]);
-        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        let (meshes, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None, None);
         assert_eq!(
             meshes.opaque.index_count(),
             0,
@@ -1529,7 +1557,7 @@ mod tests {
             &registry,
             &[(0, 0, 0, "bread:stone"), (1, 0, 0, "bread:plant")],
         );
-        let (_, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        let (_, stats) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None, None);
         // The plant is non-occluding, so the cube's east face survives.
         assert!(
             stats.faces_culled < 1,
@@ -1547,8 +1575,8 @@ mod tests {
             &registry,
             &[(15, 0, 0, "bread:stone"), (16, 0, 0, "bread:stone")],
         );
-        let (_, s0) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
-        let (_, s1) = mesh_section(&world, SectionPos::new(1, 0, 0), &art, None);
+        let (_, s0) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None, None);
+        let (_, s1) = mesh_section(&world, SectionPos::new(1, 0, 0), &art, None, None);
         // Section 0's east face is culled by section 1's block; section 1's west face likewise.
         assert_eq!(s0.faces_culled, 1);
         assert_eq!(s1.faces_culled, 1);
@@ -1560,7 +1588,7 @@ mod tests {
         let atlas = fixture_atlas();
         let art = fixture_art(&atlas, &registry);
         let world = world_with(&registry, &[(0, 0, 0, "bread:grass")]);
-        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None);
+        let (meshes, _) = mesh_section(&world, SectionPos::new(0, 0, 0), &art, None, None);
         let top_uv = atlas.tile_uv("face_top").unwrap();
         // Top face verts are the first four (up face emitted first).
         for v in &meshes.opaque.vertices[..4] {
@@ -1597,7 +1625,7 @@ mod tests {
             &[(3, 3, 3, "bread:stone"), (20, 0, 0, "bread:stone")],
         );
         mesher.notify_changed(BlockPos::new(3, 3, 3));
-        let rebuilt = mesher.mesh_dirty(&world, &art, None);
+        let rebuilt = mesher.mesh_dirty(&world, &art, None, None);
         assert_eq!(rebuilt.len(), 1, "only the dirty section was meshed");
         assert_eq!(rebuilt[0].2.faces_emitted, 6);
     }

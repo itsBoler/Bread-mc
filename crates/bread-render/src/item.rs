@@ -84,6 +84,7 @@ pub fn build_item_mesh(items: &[ItemInstance]) -> crate::mesh::Mesh {
                     position: *corner,
                     uv: uvs[i],
                     tint: item.tint,
+                    light: [255, 0, 0, 0],
                 });
             }
             mesh.indices
