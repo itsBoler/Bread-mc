@@ -288,6 +288,33 @@
             "material": "opaque",
             "sound": "stone",
             "textures": "face_side"
+        },
+        "bread:cake": {
+            "geometry": "cake",
+            "occlusion": "none",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": "face_side"
+        },
+        "bread:box": {
+            "geometry": {
+                "box": {
+                    "min": [
+                        0,
+                        0,
+                        0
+                    ],
+                    "max": [
+                        16,
+                        8,
+                        16
+                    ]
+                }
+            },
+            "occlusion": "none",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": "face_side"
         }
     }
 }

@@ -1464,6 +1464,63 @@ fn composters_matches_golden() {
     compare_or_update_golden("composters_320x180.png", &pixels);
 }
 
+/// Cake (bite) and explicit-box fixtures rendered through the real pipeline.
+#[test]
+fn cake_box_matches_golden() {
+    let core = headless_core();
+    let registry = fixture_registry();
+    let atlas_image = load_fixture_atlas();
+    let art = fixture_block_art(&registry, &atlas_image);
+    let stone = registry.find("bread:stone").unwrap();
+    let cake0 = registry.find("bread:cake[bite_counter=0]").unwrap();
+    let cake3 = registry.find("bread:cake[bite_counter=3]").unwrap();
+    let cake6 = registry.find("bread:cake[bite_counter=6]").unwrap();
+    let box_ = registry.find("bread:box").unwrap();
+    let air = StateId(0);
+    let mut world = World::new(air);
+    for x in 0..10 {
+        for z in 0..6 {
+            world.set_block(BlockPos::new(x, 0, z), stone).unwrap();
+        }
+    }
+    world.set_block(BlockPos::new(1, 1, 2), cake0).unwrap();
+    world.set_block(BlockPos::new(4, 1, 2), cake3).unwrap();
+    world.set_block(BlockPos::new(7, 1, 2), cake6).unwrap();
+    world.set_block(BlockPos::new(9, 1, 4), box_).unwrap();
+    let sections = [SectionPos::new(0, 0, 0)];
+    let mut mesher = SectionMesher::new();
+    mesher.mark_all_dirty(sections);
+    let updates = mesher.mesh_dirty(&world, &art, None, None, None);
+    let mut render_world = RenderWorld::new(
+        &core,
+        &atlas_image,
+        wgpu::Color {
+            r: 0.055,
+            g: 0.075,
+            b: 0.14,
+            a: 1.0,
+        },
+    )
+    .unwrap();
+    render_world.replace_meshes(&core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
+    let camera = PerspectiveCamera::look_at(
+        Vec3::new(5.0, 4.5, 9.0),
+        Vec3::new(5.0, 1.0, 2.5),
+        55.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        200.0,
+    )
+    .unwrap();
+    let vp = camera.view_projection();
+    render_world.set_camera(&core, vp);
+    let pixels = render_world
+        .render_to_texture(&core, vp, WIDTH, HEIGHT)
+        .unwrap();
+    assert_scene_content(&pixels, "cake box");
+    compare_or_update_golden("cake_box_320x180.png", &pixels);
+}
+
 /// Shape showcase: one of every implemented archetype, side by side, so the
 /// golden image covers slabs, stairs, walls, fences and plants individually.
 #[test]

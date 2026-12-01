@@ -940,6 +940,7 @@ mod tests {
             "bread:fence_gate_north": { "geometry": "fence_gate_north", "occlusion": "none", "material": "opaque", "textures": "face_side" },
             "bread:plant": { "geometry": "cross", "occlusion": "none", "material": "cutout", "textures": "face_top" },
             "bread:pane": { "geometry": "pane", "occlusion": "none", "material": "opaque", "textures": "face_side" },
+            "bread:box": { "geometry": { "box": { "min": [0, 0, 0], "max": [16, 8, 16] } }, "occlusion": "none", "material": "opaque", "textures": "face_side" },
             "bread:grass": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": { "up": "face_top", "side": "face_side", "down": "face_bottom" }, "tint": { "up": "grass" } },
             "bread:dry": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "face_top", "tint": "dry_foliage" },
             "bread:ao": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "face_top", "ambient_occlusion": true },
@@ -947,7 +948,7 @@ mod tests {
         }
     }"#;
 
-    fn fixture_art(atlas: &AtlasImage, registry: &StateRegistry) -> BlockArt {
+    pub(crate) fn fixture_art(atlas: &AtlasImage, registry: &StateRegistry) -> BlockArt {
         let table = BlockTable::from_str(FIXTURE_TABLE, "t.json").unwrap();
         let mut warnings = Vec::new();
         BlockArt::resolve(registry, &table, atlas, &mut warnings)
@@ -1013,6 +1014,7 @@ mod tests {
             "bread:fence_gate_north",
             "bread:plant",
             "bread:pane",
+            "bread:box",
             "bread:grass",
             "bread:dry",
             "bread:ao",
@@ -1991,5 +1993,25 @@ mod sky_sampling_tests {
         // Up face samples y=16 (non-existing) -> fully sky-lit.
         let l = face_light(|p| sky.get(p), BlockPos::new(0, 15, 0), &b, 0);
         assert_eq!(l, [255; 4]);
+    }
+}
+
+#[cfg(test)]
+mod box_tests {
+    use super::*;
+
+    #[test]
+    fn box_geometry_emits_the_declared_box() {
+        let registry = super::tests::test_registry();
+        let atlas = super::tests::fixture_atlas();
+        let art = super::tests::fixture_art(&atlas, &registry);
+        let state = registry.find("bread:box").unwrap();
+        let world = super::tests::world_with(&registry, &[(0, 0, 0, "bread:box")]);
+        let visual = art.visual(state).unwrap();
+        let geo = cell_geometry(&world, &art, BlockPos::new(0, 0, 0), visual, None);
+        assert_eq!(geo.boxes.len(), 1);
+        assert_eq!(geo.boxes[0].min, [0.0, 0.0, 0.0]);
+        // 16/16 x 8/16 x 16/16 in world units.
+        assert_eq!(geo.boxes[0].max, [1.0, 0.5, 1.0]);
     }
 }

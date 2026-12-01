@@ -1673,3 +1673,61 @@ mod composter_tests {
         assert_eq!(b[0].max, [16.0, 17.0, 16.0]);
     }
 }
+
+#[cfg(test)]
+mod cake_tests {
+    use super::*;
+
+    const TABLE: &str = r#"{
+        "format_version": "1.0.0",
+        "blocks": { "bread:cake": { "geometry": "cake", "occlusion": "none", "material": "opaque", "textures": "face_side" } }
+    }"#;
+
+    fn cake(bites: &str) -> StateBox {
+        let table = BlockTable::from_str(TABLE, "t.json").unwrap();
+        let props = BTreeMap::from([("bite_counter".to_string(), bites.to_string())]);
+        table
+            .get("bread:cake")
+            .unwrap()
+            .special_boxes(&props)
+            .unwrap()
+            .unwrap()
+            .into_iter()
+            .next()
+            .unwrap()
+    }
+
+    #[test]
+    fn cake_whole_spans_the_cell() {
+        let b = cake("0");
+        assert_eq!(b.min, [1.0, 0.0, 1.0]);
+        assert_eq!(b.max, [15.0, 8.0, 15.0]);
+    }
+
+    #[test]
+    fn cake_bites_shrink_from_the_left() {
+        assert_eq!(cake("3").min, [7.0, 0.0, 1.0]);
+        assert_eq!(cake("6").min, [13.0, 0.0, 1.0]);
+    }
+
+    #[test]
+    fn cake_bites_are_clamped() {
+        assert_eq!(cake("99").min, [13.0, 0.0, 1.0]);
+    }
+}
+
+#[cfg(test)]
+mod translucent_loader_tests {
+    use super::*;
+
+    #[test]
+    fn translucent_material_is_accepted_by_the_loader() {
+        let table = BlockTable::from_str(
+            r#"{"format_version":"1.0.0","blocks":{"bread:translucent":{"geometry":"cube","occlusion":"none","material":"translucent","textures":"face_side"}}}"#,
+            "t.json",
+        )
+        .unwrap();
+        let def = table.get("bread:translucent").unwrap();
+        assert_eq!(def.material, BlockMaterial::Translucent);
+    }
+}
