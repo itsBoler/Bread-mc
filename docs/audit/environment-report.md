@@ -536,6 +536,15 @@ emulator -list-avds → bread_test
 - BREAD-defined item physics; item rendering and Bedrock parity remain open.
   **ARM64 hardware: NOT VERIFIED.**
 
+## 10hh. Phase 7g — dropped-item rendering (2026-11-15)
+
+- **404/404** workspace tests; **10/10** samples-gated; **32/32** goldens
+  (prior 31 unchanged + items); Clippy/fmt clean.
+- Item mesh unit tests and items golden; AVD 4/4.
+- Clean-room APKs: arm64 `4d2afd47…`, x86_64 `dc69545f…`; 44-file audit.
+- Flat cube item visuals; vanilla models/merging/hand rendering remain open.
+  **ARM64 hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

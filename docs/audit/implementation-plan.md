@@ -542,6 +542,14 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - 401 tests; 10/10 samples; 31/31 goldens; reproducible APKs; AVD 4/4.
 - Item rendering, merge/stacking, horizontal physics and Bedrock parity open.
 
+## 9h. Phase 7g — dropped-item rendering (DONE increment, 2026-11-15)
+
+**STATUS: DONE increment** (ADR-0038).
+- Item cube mesh builder, RenderWorld item draw, Game item mesh, Android upload.
+- `items_320x180.png` golden; item mesh unit tests.
+- 404 tests; 10/10 samples; 32/32 goldens; reproducible APKs; AVD 4/4.
+- Flat cube visuals only; vanilla item models/merging/hand rendering open.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.
