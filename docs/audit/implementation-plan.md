@@ -564,6 +564,13 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - 412 tests; 10/10 samples; 32/32 goldens; reproducible APKs; AVD 4/4.
 - Panel visual unconfirmed; Bedrock recipe/UI parity UNKNOWN.
 
+## 9k. Phase 7j — HUD upload fix (DONE increment, 2026-11-15)
+
+**STATUS: DONE increment** (ADR-0041).
+- Removed overlay upload skip; panel golden/regression; harness foreground capture.
+- 414 tests; 10/10 samples; 33/33 goldens.
+- Crafting panel visual still unconfirmed; AVD process-exit flake.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

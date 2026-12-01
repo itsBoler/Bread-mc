@@ -562,6 +562,14 @@ emulator -list-avds → bread_test
 - Panel visual unconfirmed; Bedrock parity remains UNKNOWN. **ARM64 hardware:
   NOT VERIFIED.**
 
+## 10kk. Phase 7j — HUD upload fix (2026-11-15)
+
+- **414/414** workspace tests; **10/10** samples-gated; **33/33** goldens
+  (prior 32 unchanged + ui_panel); Clippy/fmt clean.
+- Large-panel golden and repeated-overlay unit test.
+- AVD harness intermittently exits the app/captures launcher; crafting panel
+  visual confirmation remains open. **ARM64 hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

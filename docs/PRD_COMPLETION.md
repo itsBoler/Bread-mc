@@ -2,7 +2,7 @@
 
 **Created:** 2026-11-14
 **Source of truth:** `docs/PRD.md` (664 lines) and `docs/MASTER_ENGINEERING_DIRECTIVE`
-**Latest accepted baseline:** `16df294d` (Phase 7i crafting)
+**Latest accepted baseline:** `e35b9516` (Phase 7j HUD upload fix)
 **Status legend:** DONE = implemented + validated · PARTIAL = subset implemented ·
 MISSING = absent · BLOCKED = external dependency · UNVERIFIED = implemented but lacks
 required reference/hardware validation.
@@ -188,7 +188,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
 | Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
-| Regression tests | PARTIAL | 412 tests, 32 goldens + 24 redstone corpus cases | live-client behavioral corpus |
+| Regression tests | PARTIAL | 414 tests, 33 goldens + 24 redstone corpus cases | live-client behavioral corpus |
 
 ---
 
@@ -329,6 +329,9 @@ spawn/save/restore/integrate. Bedrock entity behavior/AI remains open.
   multiset recipes, fixture stone/slab recipes, 3×3 panel + output preview,
   touch craft mode. Panel visual not confirmed on AVD; Bedrock recipe/UI parity
   remains UNKNOWN.
+- **7j — HUD upload fix:** DONE increment (`e35b9516`). Removed overlay upload
+  skip, added large-panel golden/regression and harness foreground capture.
+  Crafting panel visual confirmation remains open.
 
 ### Phase 8 — Redstone engine
 
@@ -451,3 +454,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `31809920` | Phase 7g | dropped-item cube rendering, item golden; 404 tests; APKs 4d2afd47/dc69545f; AVD 4/4 | PRD §7 |
 | `be13f7c3` | Phase 7h | yaw→facing orientation, append-only east stair, oriented placement; 407 tests; APKs edaca495/4f48cf48; AVD 4/4 | PRD §7 |
 | `16df294d` | Phase 7i | shapeless crafting model/panel, fixture recipes; 412 tests; APKs b168c6ca/3990aaa5; AVD 4/4 | PRD §7 |
+| `e35b9516` | Phase 7j | HUD upload skip fix, panel golden/regression, harness foreground capture; 414 tests/33 goldens | PRD §7 |
