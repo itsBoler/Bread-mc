@@ -7,7 +7,7 @@
 use bread_core::grid::BlockPos;
 use bread_world::{ItemEntity, StateId, World};
 
-use crate::interaction::Inventory;
+use crate::interaction::{Inventory, MAX_STACK};
 
 /// Item lifecycle tuning. BREAD-defined.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -20,6 +20,8 @@ pub struct ItemsConfig {
     pub pickup_delay: u32,
     /// Ticks before an item despawns.
     pub despawn_ticks: u32,
+    /// Items of the same state within this distance merge (blocks).
+    pub merge_radius: f64,
 }
 
 impl Default for ItemsConfig {
@@ -29,6 +31,7 @@ impl Default for ItemsConfig {
             pickup_radius: 1.6,
             pickup_delay: 10,
             despawn_ticks: 6000,
+            merge_radius: 0.5,
         }
     }
 }
@@ -38,6 +41,7 @@ impl Default for ItemsConfig {
 pub enum ItemEvent {
     PickedUp { id: u64, state: StateId, count: u8 },
     Despawned { id: u64 },
+    Merged { into: u64, from: u64, count: u8 },
 }
 
 /// Advance item physics and lifecycle for one tick.
@@ -57,7 +61,7 @@ pub fn tick_items(
         return Vec::new();
     }
     world.items_mut().tick(dt);
-    let mut events = Vec::new();
+    let mut events = merge_items(world, config.merge_radius);
 
     let ids: Vec<u64> = world.items().iter().map(|item| item.id).collect();
     for id in ids {
@@ -128,6 +132,47 @@ pub fn tick_items(
     events
 }
 
+/// Merge nearby dropped items of the same state, keeping the lower id and
+/// respecting the stack limit. Deterministic (id order). BREAD-defined.
+fn merge_items(world: &mut World, radius: f64) -> Vec<ItemEvent> {
+    let snap: Vec<ItemEntity> = world.items().iter().copied().collect();
+    let mut events = Vec::new();
+    let mut removed: Vec<u64> = Vec::new();
+    for a in 0..snap.len() {
+        if removed.contains(&snap[a].id) {
+            continue;
+        }
+        for b in (a + 1)..snap.len() {
+            if removed.contains(&snap[b].id) || snap[a].state != snap[b].state {
+                continue;
+            }
+            let dx = snap[a].position[0] - snap[b].position[0];
+            let dy = snap[a].position[1] - snap[b].position[1];
+            let dz = snap[a].position[2] - snap[b].position[2];
+            if dx * dx + dy * dy + dz * dz > radius * radius {
+                continue;
+            }
+            let combined = snap[a].count as u16 + snap[b].count as u16;
+            if combined > MAX_STACK as u16 {
+                continue;
+            }
+            if let Some(stored) = world.items_mut().get_mut(snap[a].id) {
+                stored.count = combined as u8;
+            }
+            removed.push(snap[b].id);
+            events.push(ItemEvent::Merged {
+                into: snap[a].id,
+                from: snap[b].id,
+                count: combined as u8,
+            });
+        }
+    }
+    for id in removed {
+        world.remove_item(id);
+    }
+    events
+}
+
 /// Spawn one dropped block item at a block centre with a small upward toss.
 pub fn spawn_block_drop(world: &mut World, state: StateId, pos: BlockPos) -> Option<u64> {
     world.spawn_item(
@@ -163,6 +208,38 @@ mod tests {
 
     fn solid(state: StateId) -> bool {
         state == STONE
+    }
+
+    #[test]
+    fn nearby_same_state_items_merge() {
+        let mut world = floor_world();
+        let a = world
+            .spawn_item(STONE, 1, [0.5, 1.5, 0.5], [0.0, 0.0, 0.0])
+            .unwrap();
+        let b = world
+            .spawn_item(STONE, 1, [0.6, 1.5, 0.5], [0.0, 0.0, 0.0])
+            .unwrap();
+        let events = tick_items(&mut world, None, None, solid, ItemsConfig::default(), 0.05);
+        assert!(events.iter().any(|e| matches!(e, ItemEvent::Merged { .. })));
+        assert_eq!(world.items().iter().count(), 1);
+        assert_eq!(world.items().get(a).unwrap().count, 2);
+        assert!(world.items().get(b).is_none());
+    }
+
+    #[test]
+    fn different_states_and_over_stack_do_not_merge() {
+        let mut world = floor_world();
+        // Different state: no merge.
+        world.spawn_item(STONE, 1, [0.5, 1.5, 0.5], [0.0, 0.0, 0.0]);
+        world.spawn_item(AIR, 1, [0.5, 1.5, 0.5], [0.0, 0.0, 0.0]);
+        tick_items(&mut world, None, None, solid, ItemsConfig::default(), 0.05);
+        assert_eq!(world.items().iter().count(), 2);
+        // Over the stack limit: no merge.
+        let mut world = floor_world();
+        world.spawn_item(STONE, 63, [0.5, 1.5, 0.5], [0.0, 0.0, 0.0]);
+        world.spawn_item(STONE, 2, [0.5, 1.5, 0.5], [0.0, 0.0, 0.0]);
+        tick_items(&mut world, None, None, solid, ItemsConfig::default(), 0.05);
+        assert_eq!(world.items().iter().count(), 2);
     }
 
     #[test]

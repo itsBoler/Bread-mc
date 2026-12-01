@@ -502,6 +502,9 @@ impl AndroidRenderer {
                     ItemEvent::Despawned { id } => {
                         tracing::info!(id, "item despawned");
                     }
+                    ItemEvent::Merged { into, from, count } => {
+                        tracing::info!(into, from, count, "items merged");
+                    }
                 }
             }
             self.sim_tick += 1;
