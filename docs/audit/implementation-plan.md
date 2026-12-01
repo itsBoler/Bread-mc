@@ -550,6 +550,13 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - 404 tests; 10/10 samples; 32/32 goldens; reproducible APKs; AVD 4/4.
 - Flat cube visuals only; vanilla item models/merging/hand rendering open.
 
+## 9i. Phase 7h — directional placement (DONE increment, 2026-11-15)
+
+**STATUS: DONE increment** (ADR-0039).
+- Yaw→facing, property/fixture-name rewrite, east stair state, oriented placement.
+- 407 tests; 10/10 samples; 32/32 goldens; reproducible APKs; AVD 4/4.
+- Exact Bedrock orientation rules remain UNKNOWN.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

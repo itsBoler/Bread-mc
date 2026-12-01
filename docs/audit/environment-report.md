@@ -545,6 +545,14 @@ emulator -list-avds → bread_test
 - Flat cube item visuals; vanilla models/merging/hand rendering remain open.
   **ARM64 hardware: NOT VERIFIED.**
 
+## 10ii. Phase 7h — directional placement (2026-11-15)
+
+- **407/407** workspace tests; **10/10** samples-gated; **32/32** goldens
+  unchanged; Clippy/fmt clean.
+- Orientation unit tests; AVD 4/4.
+- Clean-room APKs: arm64 `edaca495…`, x86_64 `4f48cf48…`; 44-file audit.
+- Exact Bedrock orientation rules remain UNKNOWN. **ARM64 hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.
