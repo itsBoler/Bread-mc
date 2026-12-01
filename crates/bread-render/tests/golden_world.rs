@@ -1072,6 +1072,65 @@ fn pbr_block_light_matches_golden() {
     compare_or_update_golden("pbr_block_light_320x180.png", &pixels);
 }
 
+/// Smooth per-corner light gradient across a flat surface.
+#[test]
+fn smooth_light_matches_golden() {
+    let core = headless_core();
+    let registry = fixture_registry();
+    let atlas_image = load_fixture_atlas();
+    let art = fixture_block_art(&registry, &atlas_image);
+    let stone = registry.find("bread:stone").unwrap();
+    let glow = registry.find("bread:pbr_emissive").unwrap();
+    let air = StateId(0);
+    let mut world = World::new(air);
+    for x in 0..12 {
+        for z in 0..8 {
+            world.set_block(BlockPos::new(x, 0, z), stone).unwrap();
+        }
+    }
+    world.set_block(BlockPos::new(0, 1, 0), glow).unwrap();
+    let mut light = LightStore::new();
+    recompute_region(
+        &world,
+        &mut light,
+        ChunkPos::new(0, 0),
+        |s| if s == glow { 15 } else { 0 },
+        |s| s == air || s == glow,
+    );
+    let sections = [SectionPos::new(0, 0, 0)];
+    let mut mesher = SectionMesher::new();
+    mesher.mark_all_dirty(sections);
+    let updates = mesher.mesh_dirty(&world, &art, None, Some(&light));
+    let mut render_world = RenderWorld::new(
+        &core,
+        &atlas_image,
+        wgpu::Color {
+            r: 0.055,
+            g: 0.075,
+            b: 0.14,
+            a: 1.0,
+        },
+    )
+    .unwrap();
+    render_world.replace_meshes(&core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
+    let camera = PerspectiveCamera::look_at(
+        Vec3::new(6.0, 3.0, 9.0),
+        Vec3::new(6.0, 0.5, 3.0),
+        55.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        200.0,
+    )
+    .unwrap();
+    let vp = camera.view_projection();
+    render_world.set_camera(&core, vp);
+    let pixels = render_world
+        .render_to_texture(&core, vp, WIDTH, HEIGHT)
+        .unwrap();
+    assert_scene_content(&pixels, "smooth light");
+    compare_or_update_golden("smooth_light_320x180.png", &pixels);
+}
+
 /// Shape showcase: one of every implemented archetype, side by side, so the
 /// golden image covers slabs, stairs, walls, fences and plants individually.
 #[test]

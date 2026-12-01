@@ -350,3 +350,58 @@ fn ao_mesh_cost_and_vertex_bytes_unchanged() {
     );
     assert_eq!(std::mem::size_of::<bread_render::Vertex>(), 28);
 }
+
+/// Reproducible mesh-with-light cost (run ignored in release):
+/// `cargo test --release -p bread-render --test performance mesh_light_cost_baseline -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn mesh_light_cost_baseline() {
+    use bread_world::{LightStore, recompute_region};
+    let registry = fixture_registry();
+    let atlas = fixture_atlas();
+    let art = fixture_art(&registry, &atlas);
+    let stone = registry.find("bread:stone").unwrap();
+    let glow = registry.find("bread:pbr_emissive").unwrap();
+    let mut world = World::new(StateId(0));
+    for x in 0..16 {
+        for z in 0..16 {
+            world.set_block(BlockPos::new(x, 0, z), stone).unwrap();
+        }
+    }
+    world.set_block(BlockPos::new(0, 1, 0), glow).unwrap();
+    let mut light = LightStore::new();
+    recompute_region(
+        &world,
+        &mut light,
+        bread_core::grid::ChunkPos::new(0, 0),
+        |s| if s == glow { 15 } else { 0 },
+        |s| s != stone,
+    );
+    let n = 20;
+    let time = |with_light: bool| {
+        let mut mesher = SectionMesher::new();
+        mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
+        let start = Instant::now();
+        for _ in 0..n {
+            mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
+            let l = if with_light { Some(&light) } else { None };
+            let _ = mesher.mesh_dirty(&world, &art, None, l);
+        }
+        start.elapsed().as_secs_f64() * 1000.0 / n as f64
+    };
+    let off = time(false);
+    let on = time(true);
+    let verts = {
+        let mut m = SectionMesher::new();
+        m.mark_all_dirty([SectionPos::new(0, 0, 0)]);
+        m.mesh_dirty(&world, &art, None, Some(&light))
+            .into_iter()
+            .map(|(_, ms, _)| ms.vertex_count())
+            .sum::<usize>()
+    };
+    println!(
+        "MESH_LIGHT_COST_BASELINE mesh_ms_off={off:.3} mesh_ms_on={on:.3} overhead_ms={:.3} verts={verts} vertex_bytes={}",
+        on - off,
+        std::mem::size_of::<bread_render::Vertex>()
+    );
+}

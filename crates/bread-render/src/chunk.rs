@@ -329,6 +329,7 @@ fn shape_to_world(r#box: ShapeBox, cell_origin: [f32; 3], face_uvs: [FaceUv; 6])
         face_uvs,
         face_tints: [crate::mesh::NO_TINT; 6],
         face_ao: [[255; 4]; 6],
+        face_light: [[255; 4]; 6],
         cull: [false; 6],
     }
 }
@@ -433,6 +434,70 @@ fn face_ao(
             ),
         );
         out[i] = ao_value(ao_level(side1, side2, corner), exponent);
+    }
+    out
+}
+
+/// Per-corner smooth block light for one full-cell face: average the light of
+/// the outside neighbour and the three cells sharing each corner (edge-adjacent
+/// and diagonal). Opaque cells carry 0 light (propagation never enters them),
+/// so corners near opaque geometry darken. Partial geometry stays fully lit.
+/// This is surface-light sampling and is independent of [`face_ao`].
+fn face_light(
+    get: impl Fn(BlockPos) -> u8,
+    pos: BlockPos,
+    r#box: &VoxelBox,
+    face: usize,
+) -> [u8; 4] {
+    let cell_origin = [pos.x as f32, pos.y as f32, pos.z as f32];
+    if !face_spans_cell(r#box, face, cell_origin) {
+        return [255; 4];
+    }
+    let (axis, sign, t0, t1) = face_axes(face);
+    let mut front = pos;
+    match axis {
+        0 => front.x += sign,
+        1 => front.y += sign,
+        _ => front.z += sign,
+    }
+    let corner_offset = |s: i32, axis: usize| -> (i32, i32, i32) {
+        match axis {
+            0 => (s, 0, 0),
+            1 => (0, s, 0),
+            _ => (0, 0, s),
+        }
+    };
+    let sample = |corner: [f32; 3], i: usize| -> i32 {
+        if corner[i] - cell_origin[i] > 0.5 {
+            1
+        } else {
+            -1
+        }
+    };
+    let mut out = [255u8; 4];
+    for (i, c) in face_corners(r#box, face).iter().enumerate() {
+        let s0 = sample(*c, t0);
+        let s1 = sample(*c, t1);
+        let d0 = corner_offset(s0, t0);
+        let d1 = corner_offset(s1, t1);
+        let base = get(front);
+        let side1 = get(BlockPos::new(
+            front.x + d0.0,
+            front.y + d0.1,
+            front.z + d0.2,
+        ));
+        let side2 = get(BlockPos::new(
+            front.x + d1.0,
+            front.y + d1.1,
+            front.z + d1.2,
+        ));
+        let diag = get(BlockPos::new(
+            front.x + d0.0 + d1.0,
+            front.y + d0.1 + d1.1,
+            front.z + d0.2 + d1.2,
+        ));
+        let avg = (base as u16 + side1 as u16 + side2 as u16 + diag as u16 + 2) / 4;
+        out[i] = (avg * 17).min(255) as u8;
     }
     out
 }
@@ -664,7 +729,14 @@ pub fn mesh_section(
                     continue; // air or unregistered state
                 };
 
-                let geometry = cell_geometry(world, art, pos, visual, tint);
+                let mut geometry = cell_geometry(world, art, pos, visual, tint);
+                if let Some(store) = light {
+                    for vb in geometry.boxes.iter_mut() {
+                        for face in 0..6 {
+                            vb.face_light[face] = face_light(|p| store.get(p), pos, vb, face);
+                        }
+                    }
+                }
                 let mesh = match (visual.material, visual.pbr) {
                     (MaterialKind::Opaque, false) => &mut opaque,
                     (MaterialKind::Opaque, true) => &mut opaque_pbr,
@@ -672,8 +744,8 @@ pub fn mesh_section(
                     (MaterialKind::Cutout, true) => &mut cutout_pbr,
                 };
                 let faces_before = mesh.indices.len();
-                let verts_before = mesh.vertices.len();
                 emit_boxes(mesh, &geometry.boxes);
+                let cross_verts_before = mesh.vertices.len();
                 for (quad, tint) in &geometry.crosses {
                     // Crosses sample their declared tile (face 2 is the
                     // representative side texture), not the whole atlas.
@@ -687,14 +759,13 @@ pub fn mesh_section(
                     emit_double_sided_quad(mesh, *quad, uvs, *tint);
                 }
                 if let Some(store) = light {
-                    // Sample the block and its face neighbours so solid faces
-                    // adjacent to lit air are lit (BREAD-defined).
+                    // Crosses (plants) carry a flat per-block light.
                     let mut level = store.get(pos);
                     for (dx, dy, dz) in NEIGHBOR {
                         level =
                             level.max(store.get(BlockPos::new(pos.x + dx, pos.y + dy, pos.z + dz)));
                     }
-                    for v in &mut mesh.vertices[verts_before..] {
+                    for v in &mut mesh.vertices[cross_verts_before..] {
                         v.light = [level * 17, 0, 0, 0];
                     }
                 }
@@ -1628,5 +1699,67 @@ mod tests {
         let rebuilt = mesher.mesh_dirty(&world, &art, None, None);
         assert_eq!(rebuilt.len(), 1, "only the dirty section was meshed");
         assert_eq!(rebuilt[0].2.faces_emitted, 6);
+    }
+
+    fn full(origin: [f32; 3]) -> VoxelBox {
+        VoxelBox::full_cell(origin, [FaceUv::FULL; 6])
+    }
+
+    #[test]
+    fn face_light_is_uniform_under_uniform_illumination() {
+        let b = full([0.0, 0.0, 0.0]);
+        for face in 0..6 {
+            let l = face_light(|_| 10, BlockPos::new(0, 0, 0), &b, face);
+            assert_eq!(l, [170; 4], "face {face}");
+        }
+    }
+
+    #[test]
+    fn face_light_interpolates_differing_neighbours() {
+        let b = full([0.0, 0.0, 0.0]);
+        // Bright on -X, dark on +X.
+        let l = face_light(
+            |p| if p.x <= 0 { 15 } else { 0 },
+            BlockPos::new(0, 0, 0),
+            &b,
+            0,
+        );
+        assert!(
+            l.iter().min() != l.iter().max(),
+            "expected a gradient, got {l:?}"
+        );
+    }
+
+    #[test]
+    fn face_light_is_dark_when_neighbours_are_unlit() {
+        let b = full([0.0, 0.0, 0.0]);
+        let l = face_light(|_| 0, BlockPos::new(0, 0, 0), &b, 0);
+        assert_eq!(l, [0; 4]);
+    }
+
+    #[test]
+    fn face_light_samples_across_chunk_boundary() {
+        // Block at x=15 (chunk 0); bright light only in the +X neighbour chunk.
+        let b = full([15.0, 0.0, 0.0]);
+        let l = face_light(
+            |p| if p.x >= 16 { 15 } else { 0 },
+            BlockPos::new(15, 0, 0),
+            &b,
+            4, // east(+X) face
+        );
+        assert!(l.iter().any(|v| *v > 0), "cross-chunk light missing: {l:?}");
+    }
+
+    #[test]
+    fn face_light_occludes_behind_opaque_cells() {
+        let b = full([0.0, 0.0, 0.0]);
+        // Opaque (0 light) on +X only; -X lit.
+        let l = face_light(
+            |p| if p.x >= 0 { 0 } else { 15 },
+            BlockPos::new(0, 0, 0),
+            &b,
+            0,
+        );
+        assert!(l.contains(&0), "opaque side should darken: {l:?}");
     }
 }
