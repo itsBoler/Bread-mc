@@ -26,9 +26,6 @@ use crate::world::World;
 const SIDE: usize = 16;
 /// Blocks per section.
 const SECTION_BLOCKS: usize = SIDE * SIDE * SIDE;
-/// Vertical block scan bounds for source gathering (BREAD-defined world range).
-const MIN_Y: i32 = -64;
-const MAX_Y: i32 = 320;
 
 /// One 16³ section of block-light levels (0–15), one byte per block.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -122,39 +119,53 @@ pub fn recompute_region(
     emission: impl Fn(StateId) -> u8,
     transparent: impl Fn(StateId) -> bool,
 ) {
-    let mut box_chunks = Vec::new();
+    // Write region: the edited chunk and its immediate neighbours (3×3). Only
+    // these columns are (re)computed and owned by this call.
+    let mut write_chunks = Vec::new();
     for dx in -1..=1i32 {
         for dz in -1..=1i32 {
-            box_chunks.push(ChunkPos::new(center.x + dx, center.z + dz));
+            write_chunks.push(ChunkPos::new(center.x + dx, center.z + dz));
         }
     }
-    for pos in &box_chunks {
+    for pos in &write_chunks {
         light.clear_column(*pos);
     }
 
-    let in_box = |p: BlockPos| -> bool {
+    let in_write = |p: BlockPos| -> bool {
         let c = p.chunk();
         (c.x - center.x).abs() <= 1 && (c.z - center.z).abs() <= 1
     };
 
     let mut queue: VecDeque<(BlockPos, u8)> = VecDeque::new();
-    // Seed from sources inside the box.
-    for chunk in &box_chunks {
-        let base_x = chunk.x as i64 * SIDE as i64;
-        let base_z = chunk.z as i64 * SIDE as i64;
-        for lx in 0..SIDE {
-            for lz in 0..SIDE {
-                let wx = (base_x + lx as i64) as i32;
-                let wz = (base_z + lz as i64) as i32;
-                let y0 = MIN_Y;
-                let y1 = MAX_Y;
-                for y in y0..=y1 {
-                    let state = world.get_block(BlockPos::new(wx, y, wz));
-                    let e = emission(state);
-                    if e > 0 {
-                        let p = BlockPos::new(wx, y, wz);
-                        light.set(p, e);
-                        queue.push_back((p, e));
+    // Seed from every source within one chunk of the write region (5×5). A
+    // source up to 15 blocks outside the write region can still reach it, so
+    // the seed region must extend one chunk beyond the write region on each
+    // side; otherwise external contributions would be erased. Only existing
+    // sections are scanned (unloaded columns hold no sources).
+    for dx in -2..=2i32 {
+        for dz in -2..=2i32 {
+            let chunk = ChunkPos::new(center.x + dx, center.z + dz);
+            let Some(column) = world.chunk(chunk) else {
+                continue;
+            };
+            let base_x = chunk.x as i64 * SIDE as i64;
+            let base_z = chunk.z as i64 * SIDE as i64;
+            for sy in column.section_ys() {
+                for ly in 0..SIDE {
+                    let y = sy * SIDE as i32 + ly as i32;
+                    for lx in 0..SIDE {
+                        for lz in 0..SIDE {
+                            let wx = (base_x + lx as i64) as i32;
+                            let wz = (base_z + lz as i64) as i32;
+                            let p = BlockPos::new(wx, y, wz);
+                            let e = emission(world.get_block(p));
+                            if e > 0 {
+                                if in_write(p) {
+                                    light.set(p, e);
+                                }
+                                queue.push_back((p, e));
+                            }
+                        }
                     }
                 }
             }
@@ -175,8 +186,8 @@ pub fn recompute_region(
             (0, 0, 1),
         ] {
             let n = BlockPos::new(p.x + dx, p.y + dy, p.z + dz);
-            if !in_box(n) {
-                continue;
+            if !in_write(n) {
+                continue; // only the write region is recomputed
             }
             let state = world.get_block(n);
             if !transparent(state) {
@@ -278,16 +289,136 @@ mod tests {
         w.set_block(BlockPos::new(0, 1, 0), GLOW).unwrap();
         w.set_block(BlockPos::new(0, 2, 0), GLOW).unwrap();
         let mut light = LightStore::new();
-        let start = std::time::Instant::now();
         let n = 50;
+        let mut samples = Vec::with_capacity(n);
         for _ in 0..n {
+            let start = std::time::Instant::now();
             recompute_region(&w, &mut light, ChunkPos::new(0, 0), emission, transparent);
+            samples.push(start.elapsed().as_secs_f64() * 1000.0);
         }
-        let ms = start.elapsed().as_secs_f64() * 1000.0;
+        samples.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let total: f64 = samples.iter().sum();
+        let lit: usize = light
+            .lit_columns()
+            .iter()
+            .map(|c| {
+                let base_x = c.x * 16;
+                let base_z = c.z * 16;
+                (0..16)
+                    .flat_map(|lx| (0..16).map(move |lz| (lx, lz)))
+                    .map(|(lx, lz)| {
+                        (0..64)
+                            .filter(|y| light.get(BlockPos::new(base_x + lx, *y, base_z + lz)) > 0)
+                            .count()
+                    })
+                    .sum::<usize>()
+            })
+            .sum();
         println!(
-            "LIGHT_RECOMPUTE_BASELINE iters={n} total_ms={ms:.3} per_ms={:.3}",
-            ms / n as f64
+            "LIGHT_RECOMPUTE_BASELINE iters={n} total_ms={total:.3} mean_ms={:.3} min_ms={:.3} median_ms={:.3} max_ms={:.3} lit_blocks={lit}",
+            total / n as f64,
+            samples[0],
+            samples[n / 2],
+            samples[n - 1],
         );
+    }
+
+    /// External source in chunk +2 (x=32) must keep lighting chunk +1 (x=31)
+    /// after an unrelated edit + recompute in chunk 0.
+    #[test]
+    fn external_source_positive_x_is_preserved() {
+        let mut w = World::new(AIR);
+        w.set_block(BlockPos::new(32, 1, 0), GLOW).unwrap();
+        let mut light = LightStore::new();
+        recompute_region(&w, &mut light, ChunkPos::new(0, 0), emission, transparent);
+        assert_eq!(light.get(BlockPos::new(31, 1, 0)), 14);
+        assert_eq!(light.get(BlockPos::new(30, 1, 0)), 13);
+        // Unrelated edit in chunk 0, then recompute: contribution must survive.
+        w.set_block(BlockPos::new(5, 5, 5), STONE).unwrap();
+        recompute_region(&w, &mut light, ChunkPos::new(0, 0), emission, transparent);
+        assert_eq!(light.get(BlockPos::new(31, 1, 0)), 14);
+    }
+
+    #[test]
+    fn external_source_negative_x_is_preserved() {
+        let mut w = World::new(AIR);
+        // x=-17 is in chunk -2 (x=-32..-17); reaches x=-16 (chunk -1).
+        w.set_block(BlockPos::new(-17, 1, 0), GLOW).unwrap();
+        let mut light = LightStore::new();
+        recompute_region(&w, &mut light, ChunkPos::new(0, 0), emission, transparent);
+        assert_eq!(light.get(BlockPos::new(-16, 1, 0)), 14);
+        assert_eq!(light.get(BlockPos::new(-15, 1, 0)), 13);
+    }
+
+    #[test]
+    fn external_source_positive_z_is_preserved() {
+        let mut w = World::new(AIR);
+        w.set_block(BlockPos::new(0, 1, 32), GLOW).unwrap();
+        let mut light = LightStore::new();
+        recompute_region(&w, &mut light, ChunkPos::new(0, 0), emission, transparent);
+        assert_eq!(light.get(BlockPos::new(0, 1, 31)), 14);
+    }
+
+    #[test]
+    fn external_source_negative_z_is_preserved() {
+        let mut w = World::new(AIR);
+        w.set_block(BlockPos::new(0, 1, -17), GLOW).unwrap();
+        let mut light = LightStore::new();
+        recompute_region(&w, &mut light, ChunkPos::new(0, 0), emission, transparent);
+        assert_eq!(light.get(BlockPos::new(0, 1, -16)), 14);
+    }
+
+    #[test]
+    fn vertical_source_spreads_down_and_up() {
+        let mut w = World::new(AIR);
+        w.set_block(BlockPos::new(0, 40, 0), GLOW).unwrap();
+        let mut light = LightStore::new();
+        recompute_region(&w, &mut light, ChunkPos::new(0, 0), emission, transparent);
+        assert_eq!(light.get(BlockPos::new(0, 40, 0)), 15);
+        assert_eq!(light.get(BlockPos::new(0, 39, 0)), 14);
+        assert_eq!(light.get(BlockPos::new(0, 41, 0)), 14);
+        assert_eq!(light.get(BlockPos::new(0, 30, 0)), 5);
+    }
+
+    /// Different source/edit insertion orders converge to the same light field.
+    #[test]
+    fn insertion_order_does_not_change_light() {
+        let coords: Vec<(i32, i32, i32)> = vec![
+            (0, 1, 0),
+            (3, 1, 2),
+            (-2, 1, 1),
+            (1, 2, -1),
+            (32, 1, 0),
+            (-17, 1, 0),
+            (0, 1, 32),
+            (0, 1, -17),
+        ];
+        let build = |order: &[usize]| {
+            let mut w = World::new(AIR);
+            for &i in order {
+                let (x, y, z) = coords[i];
+                w.set_block(BlockPos::new(x, y, z), GLOW).unwrap();
+            }
+            let mut light = LightStore::new();
+            recompute_region(&w, &mut light, ChunkPos::new(0, 0), emission, transparent);
+            light
+        };
+        let forward: Vec<usize> = (0..coords.len()).collect();
+        let mut reverse = forward.clone();
+        reverse.reverse();
+        // A deterministic shuffle.
+        let mut shuffled = forward.clone();
+        let mut seed = 0x1234_5678u64;
+        for i in (1..shuffled.len()).rev() {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let j = (seed >> 33) as usize % (i + 1);
+            shuffled.swap(i, j);
+        }
+        let a = build(&forward);
+        let b = build(&reverse);
+        let c = build(&shuffled);
+        assert_eq!(a, b);
+        assert_eq!(a, c);
     }
 
     #[test]

@@ -188,7 +188,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
 | Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
-| Regression tests | PARTIAL | 440 tests, 36 goldens + 24 redstone corpus cases | live-client behavioral corpus |
+| Regression tests | PARTIAL | 446 tests, 36 goldens + 24 redstone corpus cases | live-client behavioral corpus |
 
 ---
 
@@ -279,10 +279,17 @@ no stale light). Exact Bedrock lighting is **UNKNOWN**; no parity claimed.
   deterministically and mark sections dirty; `frame_update` bakes light. Light is
   never persisted (recomputed from blocks). 440 tests; 36 goldens; APKs
   0bcb3fd9/49bec20a; AVD 4/4.
-- **5a-4** DONE increment (this change): `light_recompute_baseline` (ignored,
-  release) — host EPYC 7763 ~18.9 ms per 3×3-box recompute. Host x86_64 only;
-  **physical ARM64 NOT VERIFIED**. Recompute is per-edit (infrequent); incremental
-  recompute is a documented future optimization.
+- **5a-4** DONE increment: `light_recompute_baseline` (ignored, release).
+- **5a-5** DONE increment (this change): **correctness audit + fix**. The old
+  algorithm seeded sources only from the 3×3 write box, so a source in chunk +2
+  (x=32) had its contribution to x=31 erased by an unrelated chunk-0 recompute.
+  Fix: seed a **5×5** region (write ±2) while clearing/writing only the **3×3**
+  write region and bounding BFS to it; scan only existing sections. Regression
+  tests cover external sources in ±X/±Z and vertical, plus insertion-order
+  convergence. New baseline (section-aware): host EPYC 7763 **mean 1.79 ms**
+  (min 1.67 / median 1.71 / max 2.80), 2960 lit blocks — host x86_64 only,
+  **physical ARM64 NOT VERIFIED**; per-edit cost is within a 60 fps budget for
+  occasional edits. 446 tests; 36 goldens; APKs bb5ebbcd/af8b3652; AVD 4/4.
 
 ### Phase 6 — World & simulation foundations
 
