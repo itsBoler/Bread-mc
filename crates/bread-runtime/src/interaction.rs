@@ -196,7 +196,7 @@ impl ToolTier {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ToolStack {
     pub kind: ToolKind,
     pub tier: ToolTier,
@@ -217,7 +217,7 @@ impl ToolStack {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ItemKind {
     Block(StateId),
     Tool(ToolStack),

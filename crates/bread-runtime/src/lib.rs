@@ -6,6 +6,7 @@
 //! enters in Phase 2 as a thin `bread-android` shim above this crate.
 
 pub mod config;
+pub mod crafting;
 pub mod engine;
 pub mod game;
 pub mod interaction;
@@ -19,6 +20,7 @@ pub mod touch;
 pub mod vanilla_redstone;
 
 mod error;
+pub use crafting::{CraftingGrid, CraftingSystem, GRID_SLOTS, Recipe};
 pub use engine::Engine;
 pub use error::RuntimeError;
 pub use interaction::{

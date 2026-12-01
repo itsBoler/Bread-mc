@@ -23,6 +23,9 @@ pub struct TouchInput {
     pending_slot: Option<usize>,
     break_pointer: Option<i32>,
     break_held: bool,
+    craft_mode: bool,
+    craft_tap: Option<(f32, f32)>,
+    toggle_pending: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -53,6 +56,9 @@ impl TouchInput {
             pending_slot: None,
             break_pointer: None,
             break_held: false,
+            craft_mode: false,
+            craft_tap: None,
+            toggle_pending: false,
         }
     }
 
@@ -131,7 +137,30 @@ impl TouchInput {
         x < self.width as f32 * 0.42
     }
 
+    pub fn set_craft_mode(&mut self, enabled: bool) {
+        self.craft_mode = enabled;
+        if !enabled {
+            self.craft_tap = None;
+        }
+    }
+
+    pub fn take_craft_toggle(&mut self) -> bool {
+        std::mem::take(&mut self.toggle_pending)
+    }
+
+    pub fn take_craft_tap(&mut self) -> Option<(f32, f32)> {
+        self.craft_tap.take()
+    }
+
     pub fn down(&mut self, id: i32, x: f32, y: f32) {
+        if !self.craft_mode && x > self.width as f32 * 0.90 && y < self.height as f32 * 0.10 {
+            self.toggle_pending = true;
+            return;
+        }
+        if self.craft_mode {
+            self.craft_tap = Some((x / self.width as f32, y / self.height as f32));
+            return;
+        }
         if self.jump_zone(x, y) {
             self.jump_pointer = Some(id);
             self.jump = true;
@@ -244,6 +273,19 @@ mod tests {
         assert_eq!(t.take_slot(), Some(4));
         assert_eq!(t.take_slot(), None);
         assert!(!t.jump(), "action taps must not jump");
+    }
+
+    #[test]
+    fn craft_toggle_and_panel_tap() {
+        let mut t = TouchInput::new(1000, 500);
+        t.down(8, 950.0, 20.0);
+        assert!(t.take_craft_toggle());
+        t.set_craft_mode(true);
+        t.down(9, 400.0, 200.0);
+        let (x, y) = t.take_craft_tap().unwrap();
+        assert!((x - 0.4).abs() < 1e-6);
+        assert!((y - 0.4).abs() < 1e-6);
+        assert_eq!(t.movement(), [0.0, 0.0], "craft mode blocks movement");
     }
 
     #[test]

@@ -23,7 +23,9 @@ use bread_world::{
 };
 use glam::{Mat4, Vec3};
 
+use crate::crafting::{CraftingGrid, CraftingSystem, Recipe};
 use crate::error::RuntimeError;
+use crate::interaction::ItemKind;
 use crate::interaction::{
     BlockHit, BreakPlan, DEFAULT_REACH, HOTBAR_SLOTS, Inventory, ItemStack, MiningProgress,
     ToolKind, ToolStack, ToolTier, break_plan, is_replaceable, player_intersects_block, raycast,
@@ -95,6 +97,9 @@ pub struct Game {
     break_hardness: Vec<f32>,
     break_tool: Vec<Option<(ToolKind, u8)>>,
     items_config: ItemsConfig,
+    crafting: CraftingSystem,
+    crafting_grid: CraftingGrid,
+    crafting_open: bool,
     /// Generic redstone bindings for fixture components.
     redstone: RedstoneSystem,
     /// Player-centered chunk streaming.
@@ -187,6 +192,21 @@ impl Game {
             "bread:redstone_lamp_on",
             1,
         );
+
+        let stone_id = fixture_state(&registry, "bread:stone");
+        let slab_id = fixture_state(&registry, "bread:slab_bottom");
+        let crafting = CraftingSystem::with_recipes(vec![
+            Recipe {
+                name: "3 stone -> 6 slabs".into(),
+                ingredients: vec![ItemKind::Block(stone_id); 3],
+                output: ItemStack::block(slab_id, 6).unwrap(),
+            },
+            Recipe {
+                name: "2 slabs -> 1 stone".into(),
+                ingredients: vec![ItemKind::Block(slab_id); 2],
+                output: ItemStack::block(stone_id, 1).unwrap(),
+            },
+        ]);
 
         let inventory = Inventory::with_items([
             ItemStack::block(fixture_state(&registry, "bread:stone"), 64),
@@ -304,6 +324,9 @@ impl Game {
             break_hardness,
             break_tool,
             items_config: ItemsConfig::default(),
+            crafting,
+            crafting_grid: CraftingGrid::new(),
+            crafting_open: false,
             redstone,
             streamer: ChunkStreamer::new(
                 StreamConfig::new(STREAM_RADIUS, STREAM_KEEP_RADIUS),
@@ -578,6 +601,111 @@ impl Game {
         }
     }
 
+    pub fn crafting_open(&self) -> bool {
+        self.crafting_open
+    }
+
+    pub fn toggle_crafting(&mut self) {
+        self.crafting_open = !self.crafting_open;
+        if !self.crafting_open {
+            self.crafting_grid.clear();
+        }
+        tracing::info!(open = self.crafting_open, "crafting panel toggled");
+    }
+
+    pub fn crafting_grid(&self) -> &CraftingGrid {
+        &self.crafting_grid
+    }
+
+    fn return_stack_to_inventory(&mut self, stack: ItemStack) {
+        match stack.kind {
+            ItemKind::Block(state) => {
+                self.inventory.add_item(state, stack.count);
+            }
+            ItemKind::Tool(tool) => {
+                if stack.count == 1 {
+                    self.inventory.add_tool(tool);
+                }
+            }
+        }
+    }
+
+    /// Handle a normalized panel tap (0..1, top-left origin).
+    pub fn handle_craft_tap(&mut self, x: f32, y: f32) {
+        if (0.82..=0.86).contains(&x) && (0.17..=0.21).contains(&y) {
+            self.toggle_crafting();
+            return;
+        }
+        if (0.68..=0.80).contains(&x) && (0.35..=0.47).contains(&y) {
+            if let Some(output) = self.crafting.craft(&mut self.crafting_grid) {
+                let leftover = CraftingSystem::add_output(&mut self.inventory, output);
+                if leftover > 0 {
+                    tracing::warn!("crafted output did not fit in the hotbar");
+                }
+            }
+            return;
+        }
+        let grid_x = (x - 0.30) / 0.14;
+        let grid_y = (y - 0.25) / 0.14;
+        if !(0.0..3.0).contains(&grid_x) || !(0.0..3.0).contains(&grid_y) {
+            return;
+        }
+        let index = grid_y as usize * 3 + grid_x as usize;
+        if let Some(selected) = self.inventory.selected_item() {
+            if let Some(existing) = self.crafting_grid.slot(index) {
+                self.return_stack_to_inventory(existing);
+            }
+            if self.inventory.consume_selected(1) {
+                self.crafting_grid
+                    .set_slot(index, ItemStack::block(selected, 1));
+            }
+        } else if let Some(existing) = self.crafting_grid.slot(index) {
+            self.return_stack_to_inventory(existing);
+            self.crafting_grid.set_slot(index, None);
+        }
+    }
+
+    fn draw_item_icon(&self, ui: &mut UiOverlay, kind: ItemKind, min: [f32; 2], max: [f32; 2]) {
+        match kind {
+            ItemKind::Block(state) => {
+                if let Some(visual) = self.art.visual(state) {
+                    let uv = visual.face_tiles[0];
+                    ui.icon(min, max, [uv.u0, uv.v0, uv.u1, uv.v1], [1.0, 1.0, 1.0, 1.0]);
+                }
+            }
+            ItemKind::Tool(tool) => {
+                let c = tool_color(tool);
+                ui.rect(min, max, [c[0], c[1], c[2], 0.95]);
+            }
+        }
+    }
+
+    fn crafting_overlay(&self, ui: &mut UiOverlay) {
+        ui.rect([0.25, 0.15], [0.85, 0.75], [0.02, 0.02, 0.03, 0.92]);
+        ui.rect([0.82, 0.17], [0.86, 0.21], [0.80, 0.20, 0.20, 0.95]);
+        for j in 0..3 {
+            for i in 0..3 {
+                let x0 = 0.30 + i as f32 * 0.14;
+                let y0 = 0.25 + j as f32 * 0.14;
+                let x1 = x0 + 0.12;
+                let y1 = y0 + 0.12;
+                ui.rect([x0, y0], [x1, y1], [0.15, 0.15, 0.17, 0.95]);
+                if let Some(stack) = self.crafting_grid.slot(j * 3 + i) {
+                    self.draw_item_icon(
+                        ui,
+                        stack.kind,
+                        [x0 + 0.01, y0 + 0.01],
+                        [x1 - 0.01, y1 - 0.01],
+                    );
+                }
+            }
+        }
+        ui.rect([0.68, 0.35], [0.80, 0.47], [0.15, 0.15, 0.17, 0.95]);
+        if let Some(output) = self.crafting.preview(&self.crafting_grid) {
+            self.draw_item_icon(ui, output.kind, [0.69, 0.36], [0.79, 0.46]);
+        }
+    }
+
     pub fn select_slot(&mut self, index: usize) -> bool {
         self.inventory.select(index)
     }
@@ -652,6 +780,14 @@ impl Game {
             let y = 0.70 + i as f32 * 0.09;
             ui.rect([sx, y], [sx + 0.05, y + 0.07], *color);
         }
+        if self.crafting_open {
+            self.crafting_overlay(&mut ui);
+        }
+        tracing::info!(
+            open = self.crafting_open,
+            rects = ui.len(),
+            "hud overlay built"
+        );
         ui
     }
 

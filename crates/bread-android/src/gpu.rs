@@ -474,6 +474,13 @@ impl AndroidRenderer {
             let selected = self.game.select_slot(slot);
             tracing::info!(slot, selected, "hotbar slot selected");
         }
+        if self.touch.take_craft_toggle() {
+            self.game.toggle_crafting();
+            self.touch.set_craft_mode(self.game.crafting_open());
+        }
+        if let Some((x, y)) = self.touch.take_craft_tap() {
+            self.game.handle_craft_tap(x, y);
+        }
         let tick = std::time::Duration::from_millis(50);
         while self.sim_accum >= tick {
             self.sim_accum -= tick;
