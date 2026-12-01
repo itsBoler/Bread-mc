@@ -16,6 +16,7 @@ pub mod item_entity;
 pub mod section;
 pub mod snapshot;
 pub mod streaming;
+pub mod terrain;
 pub mod world;
 
 mod error;
@@ -31,4 +32,5 @@ pub use item_entity::{ItemEntity, ItemEntityStore, MAX_ITEM_ENTITIES};
 pub use section::{Section, SectionDelta};
 pub use snapshot::{WorldSnapshot, decode_world, encode_world, encode_world_with_entities};
 pub use streaming::{ChunkStreamer, StreamConfig, StreamDelta};
+pub use terrain::{GeneratedChunk, TerrainConfig, TerrainGenerator};
 pub use world::World;
