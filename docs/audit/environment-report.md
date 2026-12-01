@@ -599,6 +599,13 @@ emulator -list-avds → bread_test
 - Clean-room APKs: arm64 `d89a9c17…`, x86_64 `52277133…`; 44-file audit.
 - BREAD-defined patterns; Bedrock parity UNKNOWN. **ARM64 hardware: NOT VERIFIED.**
 
+## 10pp. Phase 6g — entity physics (2026-11-15)
+
+- **422/422** workspace tests; **10/10** samples-gated; **34/34** goldens; Clippy/fmt clean.
+- Entity fall/rest + determinism unit tests; AVD 4/4.
+- Clean-room APKs: arm64 `1afa5b35…`, x86_64 `6834cf2e…`; 44-file audit.
+- BREAD-defined physics; behavior/AI and Bedrock parity remain open. **ARM64 hardware: NOT VERIFIED.**
+
 ## 11. Phase 2 verification results (2026-11-14)
 
 - NDK r28c installed via `sdkmanager "ndk;28.2.13676358"`.

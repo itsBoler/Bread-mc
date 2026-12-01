@@ -599,6 +599,13 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - 420 tests; 10/10 samples; 34/34 goldens; AVD 4/4; APKs d89a9c17/52277133.
 - BREAD-defined patterns; Bedrock parity UNKNOWN.
 
+## 9p. Phase 6g — entity physics (DONE increment, 2026-11-15)
+
+**STATUS: DONE increment.**
+- tick_entities gravity + floor collision; engine headless tick.
+- 422 tests; 10/10 samples; 34/34 goldens; AVD 4/4; APKs 1afa5b35/6834cf2e.
+- BREAD-defined; behavior/AI/pathfinding and Bedrock parity open.
+
 ## 9. Beyond Phase 4 (roadmap pointers, not commitments)
 
 - Phase 3 (rendering foundation): DONE — atlas pipeline built + uploaded; textured cube scene; deterministic golden on Lavapipe (environment-labeled); camera BEDROCK-like FOV investigation is a Phase 4+ evidence-tracked task.

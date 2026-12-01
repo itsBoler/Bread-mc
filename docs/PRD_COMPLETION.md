@@ -2,7 +2,7 @@
 
 **Created:** 2026-11-14
 **Source of truth:** `docs/PRD.md` (664 lines) and `docs/MASTER_ENGINEERING_DIRECTIVE`
-**Latest accepted baseline:** `2ae921f7` (Phase 7n shaped crafting)
+**Latest accepted baseline:** `8dd783a9` (Phase 6g entity physics)
 **Status legend:** DONE = implemented + validated · PARTIAL = subset implemented ·
 MISSING = absent · BLOCKED = external dependency · UNVERIFIED = implemented but lacks
 required reference/hardware validation.
@@ -188,7 +188,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
 | Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
-| Regression tests | PARTIAL | 420 tests, 34 goldens + 24 redstone corpus cases | live-client behavioral corpus |
+| Regression tests | PARTIAL | 422 tests, 34 goldens + 24 redstone corpus cases | live-client behavioral corpus |
 
 ---
 
@@ -280,6 +280,12 @@ Water/translucency (5-remaining)
 **6e — Entity persistence and fixed-tick integration** — DONE increment
 `253a3c4a`. Store restore validation, BREADW01 v2 entity section, engine
 spawn/save/restore/integrate. Bedrock entity behavior/AI remains open.
+
+**6g — Entity gravity and floor collision** — DONE increment `8dd783a9`.
+`bread_runtime::entities::tick_entities` applies deterministic gravity +
+block-floor collision (half-height 0.4, all-axis integration) in id order;
+Engine headless loop ticks it. BREAD-defined physics; behavior/AI/pathfinding
+and Bedrock parity remain open.
 
 **6d — Automatic chunk streaming and memory handoff**
 - Deterministic load radius + hysteresis, park/unpark encoded columns, snapshot
@@ -471,3 +477,4 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `9497ab88` | Phase 7l | first-person held-item viewmodel (block/tool cube), item tint; 417 tests/34 goldens; APKs 99c49177/256ce16d; AVD 4/4 | PRD §5/§7 |
 | `a67e8637` | Phase 7m | dropped-item merging (same-state, stack-limited, deterministic); 419 tests/34 goldens; APKs 4181d16a/47bf803d; AVD 4/4 | PRD §7 |
 | `2ae921f7` | Phase 7n | shaped 3×3 crafting recipes (exact pattern), fixture recipe; 420 tests/34 goldens; APKs d89a9c17/52277133; AVD 4/4 | PRD §7 |
+| `8dd783a9` | Phase 6g | entity gravity + floor collision, engine tick; 422 tests/34 goldens; APKs 1afa5b35/6834cf2e; AVD 4/4 | PRD §6 |
