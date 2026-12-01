@@ -1624,3 +1624,52 @@ mod door_trapdoor_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod composter_tests {
+    use super::*;
+
+    const TABLE: &str = r#"{
+        "format_version": "1.0.0",
+        "blocks": {
+            "bread:composter": { "geometry": "composter", "occlusion": "none", "material": "opaque", "textures": "face_side" }
+        }
+    }"#;
+
+    fn boxes(level: &str) -> Vec<StateBox> {
+        let table = BlockTable::from_str(TABLE, "t.json").unwrap();
+        let props = BTreeMap::from([("composter_fill_level".to_string(), level.to_string())]);
+        table
+            .get("bread:composter")
+            .unwrap()
+            .special_boxes(&props)
+            .unwrap()
+            .unwrap()
+    }
+
+    #[test]
+    fn composter_empty_is_a_shallow_base_with_walls() {
+        let b = boxes("0");
+        assert_eq!(b.len(), 5);
+        assert_eq!(b[0].max, [16.0, 2.0, 16.0]);
+    }
+
+    #[test]
+    fn composter_half_full_raises_the_fill() {
+        let b = boxes("4");
+        assert_eq!(b[0].max, [16.0, 9.0, 16.0]);
+    }
+
+    #[test]
+    fn composter_full_is_the_tallest_fill() {
+        let b = boxes("8");
+        assert_eq!(b[0].max, [16.0, 17.0, 16.0]);
+    }
+
+    #[test]
+    fn composter_fill_level_is_clamped() {
+        // Out-of-range clamps to 0..=8; 99 -> 8.
+        let b = boxes("99");
+        assert_eq!(b[0].max, [16.0, 17.0, 16.0]);
+    }
+}

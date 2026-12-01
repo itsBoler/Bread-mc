@@ -1403,6 +1403,67 @@ fn doors_trapdoors_matches_golden() {
     compare_or_update_golden("doors_trapdoors_320x180.png", &pixels);
 }
 
+/// Composter fill-level fixtures rendered through the real pipeline.
+#[test]
+fn composters_matches_golden() {
+    let core = headless_core();
+    let registry = fixture_registry();
+    let atlas_image = load_fixture_atlas();
+    let art = fixture_block_art(&registry, &atlas_image);
+    let stone = registry.find("bread:stone").unwrap();
+    let c0 = registry
+        .find("bread:composter[composter_fill_level=0]")
+        .unwrap();
+    let c4 = registry
+        .find("bread:composter[composter_fill_level=4]")
+        .unwrap();
+    let c8 = registry
+        .find("bread:composter[composter_fill_level=8]")
+        .unwrap();
+    let air = StateId(0);
+    let mut world = World::new(air);
+    for x in 0..10 {
+        for z in 0..6 {
+            world.set_block(BlockPos::new(x, 0, z), stone).unwrap();
+        }
+    }
+    world.set_block(BlockPos::new(2, 1, 2), c0).unwrap();
+    world.set_block(BlockPos::new(5, 1, 2), c4).unwrap();
+    world.set_block(BlockPos::new(8, 1, 2), c8).unwrap();
+    let sections = [SectionPos::new(0, 0, 0)];
+    let mut mesher = SectionMesher::new();
+    mesher.mark_all_dirty(sections);
+    let updates = mesher.mesh_dirty(&world, &art, None, None, None);
+    let mut render_world = RenderWorld::new(
+        &core,
+        &atlas_image,
+        wgpu::Color {
+            r: 0.055,
+            g: 0.075,
+            b: 0.14,
+            a: 1.0,
+        },
+    )
+    .unwrap();
+    render_world.replace_meshes(&core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
+    let camera = PerspectiveCamera::look_at(
+        Vec3::new(5.0, 4.5, 9.0),
+        Vec3::new(5.0, 1.2, 2.0),
+        55.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        200.0,
+    )
+    .unwrap();
+    let vp = camera.view_projection();
+    render_world.set_camera(&core, vp);
+    let pixels = render_world
+        .render_to_texture(&core, vp, WIDTH, HEIGHT)
+        .unwrap();
+    assert_scene_content(&pixels, "composters");
+    compare_or_update_golden("composters_320x180.png", &pixels);
+}
+
 /// Shape showcase: one of every implemented archetype, side by side, so the
 /// golden image covers slabs, stairs, walls, fences and plants individually.
 #[test]

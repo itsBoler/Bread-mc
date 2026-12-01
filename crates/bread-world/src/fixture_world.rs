@@ -22,7 +22,7 @@ use crate::world::World;
 /// Registration order of fixture states (append-only): air is always id 0.
 /// Matches the alphabetical order in
 /// `tests/reference/assets/fixtures/block_table.json`.
-pub const FIXTURE_BLOCK_NAMES: [&str; 41] = [
+pub const FIXTURE_BLOCK_NAMES: [&str; 44] = [
     "minecraft:air",
     "bread:dirt",
     "bread:fence",
@@ -70,6 +70,9 @@ pub const FIXTURE_BLOCK_NAMES: [&str; 41] = [
     "bread:trapdoor[facing=south,open_bit=true,upside_down_bit=false]",
     "bread:trapdoor[facing=east,open_bit=false,upside_down_bit=true]",
     "bread:trapdoor[facing=west,open_bit=true,upside_down_bit=true]",
+    "bread:composter[composter_fill_level=0]",
+    "bread:composter[composter_fill_level=4]",
+    "bread:composter[composter_fill_level=8]",
 ];
 
 /// Build the fixture registry: air + the fixture blocks.

@@ -281,6 +281,13 @@
             "material": "opaque",
             "sound": "stone",
             "textures": "face_side"
+        },
+        "bread:composter": {
+            "geometry": "composter",
+            "occlusion": "none",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": "face_side"
         }
     }
 }
