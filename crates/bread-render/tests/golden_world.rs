@@ -796,6 +796,67 @@ fn ui_panel_matches_golden() {
     compare_or_update_golden("ui_panel_320x180.png", &pixels);
 }
 
+/// Crafting panel layout rendered through the UI pipeline.
+#[test]
+fn crafting_panel_matches_golden() {
+    let core = headless_core();
+    let registry = fixture_registry();
+    let stone = registry.find("bread:stone").unwrap();
+    let mut world = World::new(StateId(0));
+    for x in 0..8 {
+        for z in 0..6 {
+            world.set_block(BlockPos::new(x, 0, z), stone).unwrap();
+        }
+    }
+    let atlas_image = load_fixture_atlas();
+    let art = fixture_block_art(&registry, &atlas_image);
+    let sections = [SectionPos::new(0, 0, 0)];
+    let mut mesher = SectionMesher::new();
+    mesher.mark_all_dirty(sections);
+    let updates = mesher.mesh_dirty(&world, &art, None);
+    let mut render_world = RenderWorld::new(
+        &core,
+        &atlas_image,
+        wgpu::Color {
+            r: 0.055,
+            g: 0.075,
+            b: 0.14,
+            a: 1.0,
+        },
+    )
+    .unwrap();
+    render_world.replace_meshes(&core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
+    // Mirrors bread_runtime::game::crafting_panel_rects (pinned by a unit test).
+    let mut ui = UiOverlay::new();
+    ui.rect([0.25, 0.15], [0.85, 0.75], [0.02, 0.02, 0.03, 0.92]);
+    ui.rect([0.82, 0.17], [0.86, 0.21], [0.80, 0.20, 0.20, 0.95]);
+    for j in 0..3 {
+        for i in 0..3 {
+            let x0 = 0.30 + i as f32 * 0.14;
+            let y0 = 0.25 + j as f32 * 0.14;
+            ui.rect([x0, y0], [x0 + 0.12, y0 + 0.12], [0.15, 0.15, 0.17, 0.95]);
+        }
+    }
+    ui.rect([0.68, 0.35], [0.80, 0.47], [0.15, 0.15, 0.17, 0.95]);
+    render_world.set_ui(&core, ui);
+    let camera = PerspectiveCamera::look_at(
+        Vec3::new(3.5, 4.0, 8.0),
+        Vec3::new(3.5, 1.2, 2.5),
+        48.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        200.0,
+    )
+    .unwrap();
+    let vp = camera.view_projection();
+    render_world.set_camera(&core, vp);
+    let pixels = render_world
+        .render_to_texture(&core, vp, WIDTH, HEIGHT)
+        .unwrap();
+    assert_scene_content(&pixels, "crafting panel");
+    compare_or_update_golden("crafting_panel_320x180.png", &pixels);
+}
+
 /// Shape showcase: one of every implemented archetype, side by side, so the
 /// golden image covers slabs, stairs, walls, fences and plants individually.
 #[test]

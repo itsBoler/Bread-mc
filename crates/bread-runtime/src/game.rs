@@ -65,6 +65,24 @@ pub struct GameAssets {
     pub flipbooks: FlipbookLibrary,
 }
 
+/// Build the crafting panel rectangles (background, close button, 3×3 grid,
+/// output box) in normalized screen space. Pure and renderer-independent so
+/// the panel can be regression-tested and rendered in goldens.
+pub fn crafting_panel_rects() -> UiOverlay {
+    let mut ui = UiOverlay::new();
+    ui.rect([0.25, 0.15], [0.85, 0.75], [0.02, 0.02, 0.03, 0.92]);
+    ui.rect([0.82, 0.17], [0.86, 0.21], [0.80, 0.20, 0.20, 0.95]);
+    for j in 0..3 {
+        for i in 0..3 {
+            let x0 = 0.30 + i as f32 * 0.14;
+            let y0 = 0.25 + j as f32 * 0.14;
+            ui.rect([x0, y0], [x0 + 0.12, y0 + 0.12], [0.15, 0.15, 0.17, 0.95]);
+        }
+    }
+    ui.rect([0.68, 0.35], [0.80, 0.47], [0.15, 0.15, 0.17, 0.95]);
+    ui
+}
+
 /// The shared fixture world, wired to everything the engine needs for a
 /// complete frame without any platform concepts.
 pub struct Game {
@@ -681,26 +699,23 @@ impl Game {
     }
 
     fn crafting_overlay(&self, ui: &mut UiOverlay) {
-        ui.rect([0.25, 0.15], [0.85, 0.75], [0.02, 0.02, 0.03, 0.92]);
-        ui.rect([0.82, 0.17], [0.86, 0.21], [0.80, 0.20, 0.20, 0.95]);
+        for rect in crafting_panel_rects().rects() {
+            ui.push(*rect);
+        }
         for j in 0..3 {
             for i in 0..3 {
-                let x0 = 0.30 + i as f32 * 0.14;
-                let y0 = 0.25 + j as f32 * 0.14;
-                let x1 = x0 + 0.12;
-                let y1 = y0 + 0.12;
-                ui.rect([x0, y0], [x1, y1], [0.15, 0.15, 0.17, 0.95]);
                 if let Some(stack) = self.crafting_grid.slot(j * 3 + i) {
+                    let x0 = 0.30 + i as f32 * 0.14;
+                    let y0 = 0.25 + j as f32 * 0.14;
                     self.draw_item_icon(
                         ui,
                         stack.kind,
                         [x0 + 0.01, y0 + 0.01],
-                        [x1 - 0.01, y1 - 0.01],
+                        [x0 + 0.11, y0 + 0.11],
                     );
                 }
             }
         }
-        ui.rect([0.68, 0.35], [0.80, 0.47], [0.15, 0.15, 0.17, 0.95]);
         if let Some(output) = self.crafting.preview(&self.crafting_grid) {
             self.draw_item_icon(ui, output.kind, [0.69, 0.36], [0.79, 0.46]);
         }
@@ -906,4 +921,33 @@ fn slot_color(state: StateId) -> [f32; 3] {
         ((id * 137 + 80) % 200) as f32 / 255.0 + 0.15,
         ((id * 199 + 120) % 200) as f32 / 255.0 + 0.15,
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::crafting_panel_rects;
+
+    #[test]
+    fn crafting_panel_has_background_close_grid_and_output() {
+        let ui = crafting_panel_rects();
+        // background + close + 9 cells + output = 12 rects.
+        assert_eq!(ui.rects().len(), 12);
+        let bg = ui.rects()[0];
+        assert_eq!(bg.min, [0.25, 0.15]);
+        assert_eq!(bg.max, [0.85, 0.75]);
+        let close = ui.rects()[1];
+        assert_eq!(close.min, [0.82, 0.17]);
+        // 3×3 grid cells all present with the cell colour.
+        for j in 0..3 {
+            for i in 0..3 {
+                let r = ui.rects()[2 + j * 3 + i];
+                let x0 = 0.30 + i as f32 * 0.14;
+                let y0 = 0.25 + j as f32 * 0.14;
+                assert_eq!(r.min, [x0, y0]);
+                assert_eq!(r.color, [0.15, 0.15, 0.17, 0.95]);
+            }
+        }
+        let output = ui.rects()[11];
+        assert_eq!(output.min, [0.68, 0.35]);
+    }
 }
