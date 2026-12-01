@@ -18,8 +18,8 @@ use bread_resources::{
     LoadedTextureSet, WorldLightingSettings, build_data_atlas,
 };
 use bread_world::{
-    BiomeRegistry, ChunkStreamer, StateId, StateRegistry, StreamConfig, StreamDelta, TerrainConfig,
-    TerrainGenerator, World, build_fixture_world, fixture_registry, fixture_state,
+    BiomeRegistry, ChunkStreamer, LightStore, StateId, StateRegistry, StreamConfig, StreamDelta,
+    TerrainConfig, TerrainGenerator, World, build_fixture_world, fixture_registry, fixture_state,
 };
 use glam::{Mat4, Vec3};
 
@@ -137,6 +137,9 @@ pub struct Game {
     terrain: Option<TerrainGenerator>,
     pending_generation: Vec<ChunkPos>,
     generated: std::collections::HashSet<ChunkPos>,
+    /// Derived block-light cache (never authoritative; rebuilt from blocks).
+    light: LightStore,
+    glow_state: Option<StateId>,
     /// BREAD-defined interaction reach (blocks).
     reach: f64,
     fov_y_radians: f32,
@@ -388,11 +391,14 @@ impl Game {
             terrain: None,
             pending_generation: Vec::new(),
             generated: std::collections::HashSet::new(),
+            light: LightStore::new(),
+            glow_state: None,
             reach: DEFAULT_REACH,
             fov_y_radians: 55.0_f32.to_radians(),
             clear_color: [0.055, 0.075, 0.14, 1.0],
         };
         game.update_streaming()?;
+        game.enable_block_light();
         Ok(game)
     }
 
@@ -528,6 +534,9 @@ impl Game {
             self.mesher.mark_all_dirty(sections);
             self.world.set_biome_column(pos.x * 16, pos.z * 16, biome);
             self.generated.insert(pos);
+            if self.glow_state.is_some() {
+                self.recompute_light(pos);
+            }
             done += 1;
         }
         done
@@ -978,8 +987,13 @@ impl Game {
             biomes: &self.biomes,
             palette: &self.palette,
         };
+        let light = if self.glow_state.is_some() {
+            Some(&self.light)
+        } else {
+            None
+        };
         self.mesher
-            .mesh_dirty(&self.world, &self.art, Some(&resolver), None)
+            .mesh_dirty(&self.world, &self.art, Some(&resolver), light)
             .into_iter()
             .map(|(section, meshes, stats)| {
                 if stats.faces_emitted > 0 {
@@ -996,12 +1010,59 @@ impl Game {
             .collect()
     }
 
+    /// Enable dynamic block lighting (opt-in). Recomputes around the player.
+    pub fn enable_block_light(&mut self) {
+        self.glow_state = self.registry.find("bread:pbr_emissive");
+        let p = self.player.player().position;
+        let center = BlockPos::new(p[0].floor() as i32, 0, p[2].floor() as i32).chunk();
+        self.recompute_light(center);
+    }
+
+    pub fn block_light_enabled(&self) -> bool {
+        self.glow_state.is_some()
+    }
+
+    /// Deterministic block-light recompute over the 3×3 box around `center`,
+    /// then mark the box's sections dirty for the next mesh pass.
+    pub fn recompute_light(&mut self, center: ChunkPos) {
+        let world = &self.world;
+        let light = &mut self.light;
+        let art = &self.art;
+        let glow = self.glow_state;
+        bread_world::recompute_region(
+            world,
+            light,
+            center,
+            |s| if glow == Some(s) { 15 } else { 0 },
+            |s| {
+                art.visual(s)
+                    .map(|v| v.occlusion != bread_resources::Occlusion::Full)
+                    .unwrap_or(true)
+            },
+        );
+        let mut sections = Vec::new();
+        for dx in -1..=1i32 {
+            for dz in -1..=1i32 {
+                let pos = ChunkPos::new(center.x + dx, center.z + dz);
+                if let Some(chunk) = world.chunk(pos) {
+                    for sy in chunk.section_ys() {
+                        sections.push(SectionPos::new(pos.x, sy, pos.z));
+                    }
+                }
+            }
+        }
+        self.mesher.mark_all_dirty(sections);
+    }
+
     /// Change a single block (tooling/tests and future gameplay paths).
     /// Returns whether the write had an effect.
     pub fn set_block(&mut self, pos: BlockPos, state: StateId) -> Result<bool, RuntimeError> {
         let changed = self.world.set_block(pos, state)?.is_some();
         if changed {
             self.mesher.notify_changed(pos);
+            if self.glow_state.is_some() {
+                self.recompute_light(pos.chunk());
+            }
             self.sync_redstone();
         }
         Ok(changed)

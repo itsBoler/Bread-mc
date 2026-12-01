@@ -274,7 +274,11 @@ no stale light). Exact Bedrock lighting is **UNKNOWN**; no parity claimed.
   (stride 28); `mesh_section`/`mesh_dirty` sample the light store (block + face
   neighbours); shader applies `mix(0.2,1,light)` (BREAD-defined ambient floor).
   `block_light_320x180.png` golden; existing goldens unchanged (light 255 = full).
-  440 tests; 36 goldens; APKs 894c668a/95a18a99; AVD 4/4.
+- **5a-3** DONE increment (this change): Game owns a derived `LightStore`
+  (enabled by default); `set_block` and `generate_pending` recompute the 3×3 box
+  deterministically and mark sections dirty; `frame_update` bakes light. Light is
+  never persisted (recomputed from blocks). 440 tests; 36 goldens; APKs
+  0bcb3fd9/49bec20a; AVD 4/4.
 
 ### Phase 6 — World & simulation foundations
 
