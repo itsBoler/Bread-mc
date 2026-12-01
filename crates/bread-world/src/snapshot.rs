@@ -1,11 +1,12 @@
 //! Deterministic world snapshots (persistence).
 //!
-//! Format `BREADW01` v2, little-endian:
+//! Format `BREADW01` v3, little-endian:
 //! magic · version · state-name table · biome-name table · default state id ·
 //! chunks (position, biome id or none, sections in Y order with RLE cells) ·
-//! entities (id, kind, position, velocity).
+//! entities (id, kind, position, velocity) ·
+//! item entities (id, state, count, position, velocity, age).
 //!
-//! v1 (no entity section) remains decodable. State ids are not portable across
+//! v1 (no entity section) and v2 (no item section) remain decodable. State ids are not portable across
 //! registries; the snapshot stores the canonical state-name list and rebuilds
 //! the registry in id order. Biomes are stored by name table + id. Runtime
 //! revision is derived state and resets to 0 after restore. The format is
@@ -21,11 +22,12 @@ use crate::block::{StateId, StateRegistry};
 use crate::chunk::Chunk;
 use crate::entity::{Entity, EntityId, EntityStore};
 use crate::error::WorldError;
+use crate::item_entity::ItemEntity;
 use crate::section::Section;
 use crate::world::World;
 
 const MAGIC: &[u8; 8] = b"BREADW01";
-const VERSION: u16 = 2;
+const VERSION: u16 = 3;
 const NO_BIOME: u16 = u16::MAX;
 
 /// Restored world + the registries needed to interpret its ids.
@@ -101,6 +103,20 @@ pub fn encode_world_with_entities(
         for value in entity.velocity {
             put_f64(&mut out, value);
         }
+    }
+
+    put_u32(&mut out, world.items().len() as u32);
+    for item in world.items().iter() {
+        put_u64(&mut out, item.id);
+        put_u16(&mut out, item.state.0);
+        out.push(item.count);
+        for value in item.position {
+            put_f64(&mut out, value);
+        }
+        for value in item.velocity {
+            put_f64(&mut out, value);
+        }
+        put_u32(&mut out, item.age);
     }
     out
 }
@@ -186,7 +202,7 @@ pub fn decode_world(bytes: &[u8]) -> Result<WorldSnapshot, WorldError> {
         return Err(WorldError::InvalidSnapshot("bad magic".into()));
     }
     let version = r.u16()?;
-    if version != 1 && version != VERSION {
+    if !(1..=VERSION).contains(&version) {
         return Err(WorldError::InvalidSnapshot(format!(
             "unsupported version {version}"
         )));
@@ -252,9 +268,41 @@ pub fn decode_world(bytes: &[u8]) -> Result<WorldSnapshot, WorldError> {
             });
         }
     }
+    let mut items = Vec::new();
+    if version >= 3 {
+        let item_count = r.u32()? as usize;
+        for _ in 0..item_count {
+            let id = r.u64()?;
+            let state = StateId(r.u16()?);
+            if state.0 as usize >= states.len() {
+                return Err(WorldError::InvalidSnapshot(
+                    "item state id out of range".into(),
+                ));
+            }
+            let count = r.u8()?;
+            let mut position = [0.0; 3];
+            for value in &mut position {
+                *value = r.f64()?;
+            }
+            let mut velocity = [0.0; 3];
+            for value in &mut velocity {
+                *value = r.f64()?;
+            }
+            let age = r.u32()?;
+            items.push(ItemEntity {
+                id,
+                state,
+                count,
+                position,
+                velocity,
+                age,
+            });
+        }
+    }
     if r.at != bytes.len() {
         return Err(WorldError::InvalidSnapshot("trailing bytes".into()));
     }
+    world.insert_persisted_items(items)?;
     Ok(WorldSnapshot {
         states,
         biomes,
@@ -297,6 +345,9 @@ impl Reader<'_> {
         let out = &self.bytes[self.at..end];
         self.at = end;
         Ok(out)
+    }
+    fn u8(&mut self) -> Result<u8, WorldError> {
+        Ok(self.bytes(1)?[0])
     }
     fn u16(&mut self) -> Result<u16, WorldError> {
         Ok(u16::from_le_bytes(self.bytes(2)?.try_into().unwrap()))
@@ -431,6 +482,27 @@ mod tests {
             &before,
         );
         assert_eq!(bytes, again, "entity snapshots must be deterministic");
+    }
+
+    #[test]
+    fn item_entities_roundtrip_with_world() {
+        let mut states = StateRegistry::new();
+        let air = states.register("minecraft:air").unwrap();
+        let stone = states.register("minecraft:stone").unwrap();
+        let biomes = BiomeRegistry::new();
+        let mut world = World::new(air);
+        world
+            .spawn_item(stone, 3, [1.5, 2.25, 3.5], [0.0, 1.0, 0.0])
+            .unwrap();
+        let bytes = encode_world(&world, &states, &biomes);
+        let restored = decode_world(&bytes).unwrap();
+        assert_eq!(restored.world.item_count(), 1);
+        let item = restored.world.items().iter().next().unwrap();
+        assert_eq!(item.state, stone);
+        assert_eq!(item.count, 3);
+        assert_eq!(item.position, [1.5, 2.25, 3.5]);
+        let again = encode_world(&restored.world, &restored.states, &restored.biomes);
+        assert_eq!(bytes, again);
     }
 
     #[test]

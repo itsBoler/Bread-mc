@@ -9,6 +9,7 @@ pub mod config;
 pub mod engine;
 pub mod game;
 pub mod interaction;
+pub mod items;
 pub mod player;
 pub mod player_state;
 pub mod redstone;
@@ -24,6 +25,7 @@ pub use interaction::{
     MAX_STACK, MiningProgress, ToolKind, ToolStack, ToolTier, break_plan, is_replaceable,
     player_intersects_block, raycast,
 };
+pub use items::{ItemEvent, ItemsConfig, item_summary, spawn_block_drop, tick_items};
 pub use player::{
     PLAYER_TICK_SECONDS, Player, PlayerConfig, PlayerController, PlayerInput, PlayerTickResult,
     build_collision_table,

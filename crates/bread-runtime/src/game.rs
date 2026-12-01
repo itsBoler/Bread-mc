@@ -28,6 +28,7 @@ use crate::interaction::{
     BlockHit, BreakPlan, DEFAULT_REACH, HOTBAR_SLOTS, Inventory, ItemStack, MiningProgress,
     ToolKind, ToolStack, ToolTier, break_plan, is_replaceable, player_intersects_block, raycast,
 };
+use crate::items::{ItemEvent, ItemsConfig, spawn_block_drop, tick_items};
 use crate::player::{PlayerConfig, PlayerController, PlayerInput, build_collision_table};
 use crate::redstone::RedstoneSystem;
 use bread_simulation::{Face, FaceMask, RedstoneRole};
@@ -92,6 +93,7 @@ pub struct Game {
     mining: MiningProgress,
     break_hardness: Vec<f32>,
     break_tool: Vec<Option<(ToolKind, u8)>>,
+    items_config: ItemsConfig,
     /// Generic redstone bindings for fixture components.
     redstone: RedstoneSystem,
     /// Player-centered chunk streaming.
@@ -300,6 +302,7 @@ impl Game {
             mining: MiningProgress::new(),
             break_hardness,
             break_tool,
+            items_config: ItemsConfig::default(),
             redstone,
             streamer: ChunkStreamer::new(
                 StreamConfig::new(STREAM_RADIUS, STREAM_KEEP_RADIUS),
@@ -380,6 +383,24 @@ impl Game {
         &self.inventory
     }
 
+    /// Authoritative dropped-item store.
+    pub fn items(&self) -> &bread_world::ItemEntityStore {
+        self.world.items()
+    }
+
+    /// Advance dropped-item physics, pickup and despawn one fixed tick.
+    pub fn tick_items(&mut self, dt: f64) -> Vec<ItemEvent> {
+        let feet = self.player.player().position;
+        tick_items(
+            &mut self.world,
+            Some(feet),
+            Some(&mut self.inventory),
+            |state| self.player.is_solid_state(state),
+            self.items_config,
+            dt,
+        )
+    }
+
     /// Encode the authoritative player pose + hotbar (`BREADP01`).
     pub fn player_state_bytes(&self) -> Result<Vec<u8>, RuntimeError> {
         crate::player_state::encode_player_state(
@@ -457,9 +478,16 @@ impl Game {
             self.mesher.notify_changed(pos);
             self.sync_redstone();
             if drop {
-                let leftover = self.inventory.add_item(state, 1);
-                if leftover > 0 {
-                    tracing::warn!(?pos, "hotbar full; broken block drop lost");
+                match spawn_block_drop(&mut self.world, state, pos) {
+                    Some(id) => tracing::info!(?pos, id, "block drop spawned"),
+                    None => {
+                        // Capacity cap reached (or invalid pose): keep the
+                        // block item rather than silently losing it.
+                        let leftover = self.inventory.add_item(state, 1);
+                        if leftover > 0 {
+                            tracing::warn!(?pos, "item-entity cap reached; broken block drop lost");
+                        }
+                    }
                 }
             }
             Some(pos)

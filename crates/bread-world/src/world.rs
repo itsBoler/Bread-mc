@@ -12,6 +12,7 @@ use crate::biome::BiomeId;
 use crate::block::StateId;
 use crate::chunk::Chunk;
 use crate::error::WorldError;
+use crate::item_entity::{ItemEntity, ItemEntityStore};
 use crate::section::SectionDelta;
 
 /// The authoritative world. Owns all block state; nothing else holds it.
@@ -22,6 +23,7 @@ pub struct World {
     /// Parked columns: unloaded from the active set but retained as encoded
     /// payloads so streaming actually frees their sparse section maps.
     cold_chunks: HashMap<ChunkPos, Vec<u8>>,
+    items: ItemEntityStore,
     revision: u64,
     /// Biome per chunk column (biome colours live in the resource layer).
     biomes: HashMap<ChunkPos, BiomeId>,
@@ -35,6 +37,7 @@ impl World {
             default_state,
             chunks: HashMap::new(),
             cold_chunks: HashMap::new(),
+            items: ItemEntityStore::new(),
             revision: 0,
             biomes: HashMap::new(),
         }
@@ -230,6 +233,40 @@ impl World {
 
     pub(crate) fn cold_chunk_map(&self) -> &HashMap<ChunkPos, Vec<u8>> {
         &self.cold_chunks
+    }
+
+    pub fn items(&self) -> &ItemEntityStore {
+        &self.items
+    }
+
+    pub fn items_mut(&mut self) -> &mut ItemEntityStore {
+        &mut self.items
+    }
+
+    pub fn spawn_item(
+        &mut self,
+        state: StateId,
+        count: u8,
+        position: [f64; 3],
+        velocity: [f64; 3],
+    ) -> Option<u64> {
+        self.items.spawn(state, count, position, velocity)
+    }
+
+    pub fn remove_item(&mut self, id: u64) -> Option<ItemEntity> {
+        self.items.remove(id)
+    }
+
+    pub fn item_count(&self) -> usize {
+        self.items.len()
+    }
+
+    pub(crate) fn insert_persisted_items(
+        &mut self,
+        items: impl IntoIterator<Item = ItemEntity>,
+    ) -> Result<(), WorldError> {
+        self.items = ItemEntityStore::restore(items)?;
+        Ok(())
     }
 
     pub(crate) fn biome_map(&self) -> &HashMap<ChunkPos, BiomeId> {

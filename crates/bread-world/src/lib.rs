@@ -12,6 +12,7 @@ pub mod block;
 pub mod chunk;
 pub mod entity;
 pub mod fixture_world;
+pub mod item_entity;
 pub mod section;
 pub mod snapshot;
 pub mod streaming;
@@ -26,6 +27,7 @@ pub use error::WorldError;
 pub use fixture_world::{
     FIXTURE_BLOCK_NAMES, build_fixture_world, fixture_registry, fixture_state,
 };
+pub use item_entity::{ItemEntity, ItemEntityStore, MAX_ITEM_ENTITIES};
 pub use section::{Section, SectionDelta};
 pub use snapshot::{WorldSnapshot, decode_world, encode_world, encode_world_with_entities};
 pub use streaming::{ChunkStreamer, StreamConfig, StreamDelta};

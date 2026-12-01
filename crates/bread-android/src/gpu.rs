@@ -27,7 +27,7 @@ use bread_resources::{
     parse_client_biome, parse_climate, parse_world_lighting,
 };
 use bread_runtime::game::{Game, GameAssets};
-use bread_runtime::{PlayerInput, TouchInput};
+use bread_runtime::{ItemEvent, PlayerInput, TouchInput};
 
 /// Owned carrier for the raw handles wgpu needs; owns the `ANativeWindow`
 /// reference clone so the surface may be held arbitrarily long.
@@ -486,6 +486,16 @@ impl AndroidRenderer {
             });
             if let Some(pos) = self.game.update_mining(self.touch.break_held(), 0.05) {
                 tracing::info!(?pos, "block broken");
+            }
+            for event in self.game.tick_items(0.05) {
+                match event {
+                    ItemEvent::PickedUp { state, count, .. } => {
+                        tracing::info!(state = state.0, count, "item picked up");
+                    }
+                    ItemEvent::Despawned { id } => {
+                        tracing::info!(id, "item despawned");
+                    }
+                }
             }
             self.sim_tick += 1;
         }

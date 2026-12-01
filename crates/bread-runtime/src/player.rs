@@ -175,6 +175,13 @@ impl PlayerController {
         self.colliders = colliders;
     }
 
+    /// Whether a block state has any solid collision box.
+    pub fn is_solid_state(&self, state: StateId) -> bool {
+        self.colliders
+            .get(state.0 as usize)
+            .is_some_and(|boxes| !boxes.is_empty())
+    }
+
     /// Accumulate look intent outside the fixed tick (touch is event-driven).
     pub fn apply_look(&mut self, yaw_delta: f32, pitch_delta: f32) {
         let tau = std::f32::consts::TAU;

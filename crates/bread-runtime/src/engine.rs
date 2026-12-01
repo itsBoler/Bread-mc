@@ -127,6 +127,10 @@ impl Engine {
         &self.world
     }
 
+    pub fn world_mut(&mut self) -> &mut World {
+        &mut self.world
+    }
+
     pub fn registry(&self) -> &bread_world::block::StateRegistry {
         &self.registry
     }
@@ -325,6 +329,18 @@ impl Engine {
             let due = self.block_updates.drain_due(self.scheduler.tick());
             self.block_updates_processed += due.len() as u64;
             self.entities.integrate(dt);
+            // Headless item infrastructure: age/physics/despawn only. Any
+            // non-air state is treated as a floor; full collision and pickup
+            // live in the gameplay layer (Game).
+            let air = self.world.default_state_id();
+            crate::items::tick_items(
+                &mut self.world,
+                None,
+                None,
+                |state| state != air,
+                crate::items::ItemsConfig::default(),
+                dt,
+            );
             let changed = self.step_vanilla_redstone();
             self.redstone_changes += changed.len() as u64;
         }
@@ -688,6 +704,30 @@ mod tests {
         assert_eq!(sa.ticks_run, sb.ticks_run);
         assert_eq!(a.pending_block_updates(), 0);
         assert_eq!(b.pending_block_updates(), 0);
+    }
+
+    #[test]
+    fn item_entities_survive_engine_save_restore_and_resume() {
+        let mut a = Engine::initialize(EngineConfig::default()).unwrap();
+        let stone = a.registry().find("minecraft:stone").unwrap();
+        a.world_mut()
+            .spawn_item(stone, 3, [1.5, 4.0, 1.5], [0.0, 1.0, 0.0])
+            .unwrap();
+        a.run_headless(4);
+        let saved = a.save_world();
+        let mut b = Engine::initialize(EngineConfig::default()).unwrap();
+        b.restore_world(&saved).unwrap();
+        assert_eq!(b.world().item_count(), 1);
+        assert_same_items(&a, &b);
+        a.run_headless(20);
+        b.run_headless(20);
+        assert_same_items(&a, &b);
+    }
+
+    fn assert_same_items(a: &Engine, b: &Engine) {
+        let ia: Vec<_> = a.world().items().iter().copied().collect();
+        let ib: Vec<_> = b.world().items().iter().copied().collect();
+        assert_eq!(ia, ib);
     }
 
     #[test]
