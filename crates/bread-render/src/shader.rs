@@ -102,6 +102,32 @@ struct Lighting {
     fog_params: vec4<f32>,
 };
 @group(1) @binding(1) var<uniform> lighting: Lighting;
+@group(1) @binding(2) var shadow_tex: texture_depth_2d;
+@group(1) @binding(3) var shadow_samp: sampler_comparison;
+@group(1) @binding(4) var<uniform> light_vp: mat4x4<f32>;
+
+const SHADOW_BIAS: f32 = 0.002;
+const SHADOW_TEXEL: f32 = 1.0 / 1024.0;
+
+fn shadow_factor(world_pos: vec3<f32>) -> f32 {
+    if (light_vp[3].w < 0.5) {
+        return 1.0;
+    }
+    let clip = light_vp * vec4<f32>(world_pos, 1.0);
+    let uv = clip.xy * 0.5 + 0.5;
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+        return 1.0;
+    }
+    let depth = clip.z - SHADOW_BIAS;
+    var sum = 0.0;
+    for (var i = -1; i <= 1; i = i + 1) {
+        for (var j = -1; j <= 1; j = j + 1) {
+            let off = vec2<f32>(f32(i), f32(j)) * SHADOW_TEXEL;
+            sum = sum + textureSampleCompare(shadow_tex, shadow_samp, uv + off, depth);
+        }
+    }
+    return sum / 9.0;
+}
 
 @group(0) @binding(0) var t_atlas: texture_2d<f32>;
 @group(0) @binding(1) var s_atlas: sampler;
@@ -210,7 +236,7 @@ fn fs_opaque(in: VertexOutput) -> @location(0) vec4<f32> {
     let sky = in.light.y * lighting.emissive.z;
     let lit = max(in.light.x, sky);
     let light = mix(0.2, 1.0, lit);
-    let color = base.rgb * in.tint.rgb * in.tint.a * light;
+    let color = base.rgb * in.tint.rgb * in.tint.a * light * shadow_factor(in.world_pos);
     return vec4<f32>(apply_fog(color, in.world_pos), base.a);
 }
 
@@ -225,7 +251,7 @@ fn fs_cutout(in: VertexOutput) -> @location(0) vec4<f32> {
     let sky = in.light.y * lighting.emissive.z;
     let lit = max(in.light.x, sky);
     let light = mix(0.2, 1.0, lit);
-    let color = tex.rgb * in.tint.rgb * in.tint.a * light;
+    let color = tex.rgb * in.tint.rgb * in.tint.a * light * shadow_factor(in.world_pos);
     return vec4<f32>(apply_fog(color, in.world_pos), tex.a);
 }
 
@@ -335,7 +361,7 @@ fn fs_opaque_pbr(in: VertexOutput) -> @location(0) vec4<f32> {
     let shaded = shade_pbr(albedo, mer, n, v) * in.tint.a;
     let sky = in.light.y * lighting.emissive.z;
     let lit = max(in.light.x, sky);
-    let light = mix(0.2, 1.0, lit);
+    let light = mix(0.2, 1.0, lit) * shadow_factor(in.world_pos);
     return vec4<f32>(apply_fog(shaded * light, in.world_pos), albedo_sample.a);
 }
 
@@ -352,7 +378,7 @@ fn fs_cutout_pbr(in: VertexOutput) -> @location(0) vec4<f32> {
     let shaded = shade_pbr(albedo, mer, n, v) * in.tint.a;
     let sky = in.light.y * lighting.emissive.z;
     let lit = max(in.light.x, sky);
-    let light = mix(0.2, 1.0, lit);
+    let light = mix(0.2, 1.0, lit) * shadow_factor(in.world_pos);
     return vec4<f32>(apply_fog(shaded * light, in.world_pos), 1.0);
 }
 "#;

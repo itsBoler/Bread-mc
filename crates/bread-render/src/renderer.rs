@@ -470,7 +470,7 @@ impl ShadowMap {
             uniform_buffer,
             bind_group,
             light_view_proj: Mat4::IDENTITY,
-            enabled: true,
+            enabled: false,
         })
     }
 
@@ -561,6 +561,7 @@ pub struct RenderWorld {
     item_buffers: Option<MeshBuffers>,
     animator: Option<AtlasAnimator>,
     shadow: ShadowMap,
+    shadow_matrix_buffer: wgpu::Buffer,
 }
 
 struct UiBuffers {
@@ -621,9 +622,21 @@ impl RenderWorld {
             0,
             bytemuck::bytes_of(&lighting.to_uniform()),
         );
-        let camera_bind_group =
-            core.materials
-                .camera_bind_group(&core.device, &camera_buffer, &lighting_buffer);
+        let shadow = ShadowMap::new(core)?;
+        let shadow_matrix_buffer = core.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("bread-shadow-matrix"),
+            size: 64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let camera_bind_group = core.materials.camera_bind_group(
+            &core.device,
+            &camera_buffer,
+            &lighting_buffer,
+            shadow.view(),
+            shadow.sampler(),
+            &shadow_matrix_buffer,
+        );
         let opaque_pipeline = core
             .materials
             .pipeline(crate::material::MATERIAL_OPAQUE)
@@ -777,8 +790,18 @@ impl RenderWorld {
             ui_icon_buffers: None,
             item_buffers: None,
             animator: None,
-            shadow: ShadowMap::new(core)?,
+            shadow,
+            shadow_matrix_buffer,
         })
+    }
+
+    /// Enable/disable shadow receiving (default off preserves prior output).
+    pub fn set_shadows_enabled(&mut self, enabled: bool) {
+        self.shadow.set_enabled(enabled);
+    }
+
+    pub fn shadows_enabled(&self) -> bool {
+        self.shadow.is_enabled()
     }
 
     /// Write the camera uniform for this frame.
@@ -962,11 +985,23 @@ impl RenderWorld {
             });
         let frustum = Frustum::from_view_projection(view_projection);
         let visible = self.store.visible_sections(&frustum);
-        if let Some(lvp) = compute_light_matrix(
+        let lvp = compute_light_matrix(
             self.lighting.sun.direction,
             camera_eye_from_vp(view_projection),
-        ) {
-            draw_shadow_pass(core, &mut encoder, &self.shadow, lvp, &visible, &mut stats);
+        );
+        let m = lvp.unwrap_or(Mat4::ZERO);
+        let mut arr = m.to_cols_array();
+        arr[15] = if self.shadows_enabled() && lvp.is_some() {
+            1.0
+        } else {
+            0.0
+        };
+        core.queue
+            .write_buffer(&self.shadow_matrix_buffer, 0, bytemuck::cast_slice(&arr));
+        if self.shadows_enabled() {
+            if let Some(l) = lvp {
+                draw_shadow_pass(core, &mut encoder, &self.shadow, l, &visible, &mut stats);
+            }
         }
         draw_store(
             &mut encoder,
@@ -1418,11 +1453,23 @@ impl SurfaceRenderer {
         let frustum = Frustum::from_view_projection(view_projection);
         let mut stats = FrameRenderStats::default();
         let visible = world.store.visible_sections(&frustum);
-        if let Some(lvp) = compute_light_matrix(
+        let lvp = compute_light_matrix(
             world.lighting.sun.direction,
             camera_eye_from_vp(view_projection),
-        ) {
-            draw_shadow_pass(core, &mut encoder, &world.shadow, lvp, &visible, &mut stats);
+        );
+        let m = lvp.unwrap_or(Mat4::ZERO);
+        let mut arr = m.to_cols_array();
+        arr[15] = if world.shadows_enabled() && lvp.is_some() {
+            1.0
+        } else {
+            0.0
+        };
+        core.queue
+            .write_buffer(&world.shadow_matrix_buffer, 0, bytemuck::cast_slice(&arr));
+        if world.shadows_enabled() {
+            if let Some(l) = lvp {
+                draw_shadow_pass(core, &mut encoder, &world.shadow, l, &visible, &mut stats);
+            }
         }
         draw_store(
             &mut encoder,
