@@ -453,3 +453,45 @@ fn door_mesh_cost_baseline() {
         total_tris / n
     );
 }
+
+/// Water mesh cost (run ignored in release):
+/// `cargo test --release -p bread-render --test performance water_mesh_cost_baseline -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn water_mesh_cost_baseline() {
+    let registry = fixture_registry();
+    let atlas = fixture_atlas();
+    let art = fixture_art(&registry, &atlas);
+    let stone = registry.find("bread:stone").unwrap();
+    let water = registry.find("bread:water").unwrap();
+    let mut world = World::new(StateId(0));
+    for x in 0..16 {
+        for z in 0..16 {
+            world.set_block(BlockPos::new(x, 0, z), stone).unwrap();
+        }
+    }
+    for x in 0..16 {
+        for z in 0..16 {
+            world.set_block(BlockPos::new(x, 1, z), water).unwrap();
+        }
+    }
+    let n = 20;
+    let mut verts = 0usize;
+    let mut tris = 0usize;
+    let start = Instant::now();
+    for _ in 0..n {
+        let mut mesher = SectionMesher::new();
+        mesher.mark_all_dirty([SectionPos::new(0, 0, 0)]);
+        let updates = mesher.mesh_dirty(&world, &art, None, None, None);
+        for (_, m, _) in &updates {
+            verts += m.translucent.vertex_count();
+            tris += m.translucent.index_count() / 3;
+        }
+    }
+    let ms = start.elapsed().as_secs_f64() * 1000.0 / n as f64;
+    println!(
+        "WATER_MESH_COST_BASELINE iters={n} per_ms={ms:.3} verts={} tris={}",
+        verts / n,
+        tris / n
+    );
+}

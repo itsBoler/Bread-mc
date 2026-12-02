@@ -322,6 +322,13 @@
             "material": "translucent",
             "sound": "glass",
             "textures": "face_side"
+        },
+        "bread:water": {
+            "geometry": "water",
+            "occlusion": "none",
+            "material": "translucent",
+            "sound": "glass",
+            "textures": "face_side"
         }
     }
 }

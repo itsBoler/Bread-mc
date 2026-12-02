@@ -188,7 +188,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
 | Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
-| Regression tests | PARTIAL | 491 tests, 45 golden fns/41 files + 24 redstone corpus cases | live-client behavioral corpus |
+| Regression tests | PARTIAL | 495 tests, 46 golden fns/42 files + 24 redstone corpus cases | live-client behavioral corpus |
 
 ---
 
@@ -302,6 +302,12 @@ no stale light). Exact Bedrock lighting is **UNKNOWN**; no parity claimed.
 - **5d-2** `345ad0ff`: coverage audit + composter fixtures (`composters` golden); golden reconciliation (none removed).
 - **5d-3** `800f3b7c`: cake/box fixtures (`cake_box` golden) + translucency design (`docs/audit/translucency-baseline.md`).
 - **5e-1** `a451cd6f`: generic translucent pass (`MATERIAL_TRANSLUCENT`, per-section back-to-front sort, `translucent` golden).
+- **5e-2** `a6e106da` chain: static water geometry + material. `GeometrySpec::Water`
+  (BREAD-defined): lowered top (14/16) unless water above, sides only vs non-water,
+  no internal faces, routed through the translucent pass (0.6 BREAD alpha; audited
+  water alpha/MER noted, not auto-PBR). `bread:water` fixture + `water_320x180`
+  golden. Water mesh 1280 verts/640 tris, ~0.37 ms/section (host x86_64). 495 tests;
+  46 goldens; APKs a6e106da/dce722f2; AVD 4/4.
 - **5e-1 follow-up** `4d38503c`: camera-eye correctness (`camera_eye_from_vp` = VP⁻¹·(0,0,−1,0), verified vs real transforms) + water resource/geometry audit (`docs/audit/water-resources.md`, not implemented). 491 tests; 45 goldens; APKs dd3575f1/45e8835c; AVD 4/4.
 - **Limitations (all above):** per-section translucent sort only (within/cross-chunk per-quad overlap not guaranteed); partial-geometry flat-lit; single light channel (no skylight/day-night cycle); water not implemented. Bedrock parity **UNKNOWN**; physical ARM64 **NOT VERIFIED**.
 

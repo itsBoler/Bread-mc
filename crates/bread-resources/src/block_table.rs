@@ -83,6 +83,9 @@ pub enum GeometrySpec {
     Composter,
     /// Cake; bite counter selects the official sample box.
     Cake,
+    /// Static water body; lowered top + neighbour-aware sides at mesh time.
+    /// Geometry is **INFERRED** (exact Bedrock water height UNKNOWN).
+    Water,
 }
 
 /// Bedrock `vertical_half` state (evidenced in the samples, property type).
@@ -1038,6 +1041,7 @@ fn parse_geometry_str(s: &str, name: &str, path_hint: &str) -> Result<GeometrySp
         "pane" => return Ok(GeometrySpec::Pane),
         "composter" => return Ok(GeometrySpec::Composter),
         "cake" => return Ok(GeometrySpec::Cake),
+        "water" => return Ok(GeometrySpec::Water),
         _ => {}
     }
     if let Some(rest) = s.strip_prefix("stair_") {

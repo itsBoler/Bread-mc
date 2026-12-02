@@ -514,6 +514,12 @@ fn connects_to_structure(neighbor: Option<&BlockVisual>) -> bool {
     }
 }
 
+/// Is the block at `pos` a static water body?
+fn is_water(art: &BlockArt, world: &World, pos: BlockPos) -> bool {
+    art.visual(world.get_block(pos))
+        .is_some_and(|v| matches!(v.geometry, GeometrySpec::Water))
+}
+
 /// Build the geometry of one block, resolving neighbour-dependent shapes
 /// (walls, fences) from the world.
 fn cell_geometry(
@@ -589,6 +595,13 @@ fn cell_geometry(
                     }
                 }
                 list
+            }
+            GeometrySpec::Water => {
+                // Lowered top (14/16) unless water continues above; sides are
+                // culled against water neighbours after box creation.
+                let above_water = is_water(art, world, BlockPos::new(pos.x, pos.y + 1, pos.z));
+                let top = if above_water { 16.0 } else { 14.0 };
+                vec![ShapeBox::new([0.0, 0.0, 0.0], [16.0, top, 16.0])]
             }
             GeometrySpec::Cross => {
                 // Plants are two crossed double-sided quads.
@@ -704,6 +717,22 @@ fn cell_geometry(
             };
             if neighbor_hides_face(&neighbor_boxes, face, r#box) {
                 r#box.cull[face] = true;
+            }
+        }
+    }
+
+    // Water: cull internal faces between adjacent water bodies (no internal
+    // surfaces); the lowered top is culled when water continues above.
+    if matches!(visual.geometry, GeometrySpec::Water) {
+        for b in boxes.iter_mut() {
+            for (face, (dx, dy, dz)) in NEIGHBOR.iter().enumerate() {
+                if is_water(
+                    art,
+                    world,
+                    BlockPos::new(pos.x + dx, pos.y + dy, pos.z + dz),
+                ) {
+                    b.cull[face] = true;
+                }
             }
         }
     }
@@ -951,6 +980,7 @@ mod tests {
             "bread:plant": { "geometry": "cross", "occlusion": "none", "material": "cutout", "textures": "face_top" },
             "bread:pane": { "geometry": "pane", "occlusion": "none", "material": "opaque", "textures": "face_side" },
             "bread:box": { "geometry": { "box": { "min": [0, 0, 0], "max": [16, 8, 16] } }, "occlusion": "none", "material": "opaque", "textures": "face_side" },
+            "bread:water": { "geometry": "water", "occlusion": "none", "material": "translucent", "textures": "face_side" },
             "bread:grass": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": { "up": "face_top", "side": "face_side", "down": "face_bottom" }, "tint": { "up": "grass" } },
             "bread:dry": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "face_top", "tint": "dry_foliage" },
             "bread:ao": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "face_top", "ambient_occlusion": true },
@@ -1025,6 +1055,7 @@ mod tests {
             "bread:plant",
             "bread:pane",
             "bread:box",
+            "bread:water",
             "bread:grass",
             "bread:dry",
             "bread:ao",
@@ -2023,5 +2054,53 @@ mod box_tests {
         assert_eq!(geo.boxes[0].min, [0.0, 0.0, 0.0]);
         // 16/16 x 8/16 x 16/16 in world units.
         assert_eq!(geo.boxes[0].max, [1.0, 0.5, 1.0]);
+    }
+}
+
+#[cfg(test)]
+mod water_tests {
+    use super::*;
+
+    fn geo(registry: &StateRegistry, world: &World, pos: BlockPos) -> CellGeometry {
+        let atlas = super::tests::fixture_atlas();
+        let art = super::tests::fixture_art(&atlas, registry);
+        let visual = art.visual(world.get_block(pos)).unwrap();
+        cell_geometry(world, &art, pos, visual, None)
+    }
+
+    #[test]
+    fn isolated_water_has_a_lowered_top() {
+        let registry = super::tests::test_registry();
+        let world = super::tests::world_with(&registry, &[(0, 1, 0, "bread:water")]);
+        let g = geo(&registry, &world, BlockPos::new(0, 1, 0));
+        assert_eq!(g.boxes.len(), 1);
+        // World-space max y = cell base (1) + lowered top (14/16).
+        assert!(
+            (g.boxes[0].max[1] - 1.875).abs() < 1e-6,
+            "lowered top 14/16"
+        );
+    }
+
+    #[test]
+    fn water_under_water_has_a_full_top() {
+        let registry = super::tests::test_registry();
+        let world = super::tests::world_with(
+            &registry,
+            &[(0, 1, 0, "bread:water"), (0, 2, 0, "bread:water")],
+        );
+        let g = geo(&registry, &world, BlockPos::new(0, 1, 0));
+        assert!((g.boxes[0].max[1] - 2.0).abs() < 1e-6, "full top 16/16");
+    }
+
+    #[test]
+    fn water_to_water_side_is_culled() {
+        let registry = super::tests::test_registry();
+        let world = super::tests::world_with(
+            &registry,
+            &[(0, 1, 0, "bread:water"), (0, 1, 1, "bread:water")],
+        );
+        let g = geo(&registry, &world, BlockPos::new(0, 1, 0));
+        // +Z (south) neighbour is water -> face 3 culled.
+        assert!(g.boxes[0].cull[3], "internal south face culled");
     }
 }
