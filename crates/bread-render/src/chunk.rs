@@ -57,6 +57,7 @@ impl TintResolver<'_> {
 pub enum MaterialKind {
     Opaque,
     Cutout,
+    Translucent,
 }
 
 /// A block resolved to renderable form (geometry, occlusion, material, UVs).
@@ -169,12 +170,7 @@ fn resolve_one(
     let material = match def.material {
         BlockMaterial::Opaque => MaterialKind::Opaque,
         BlockMaterial::Cutout => MaterialKind::Cutout,
-        BlockMaterial::Translucent => {
-            warnings.push(format!(
-                "block `{name}` is translucent; rendering as cutout until Phase 5"
-            ));
-            MaterialKind::Cutout
-        }
+        BlockMaterial::Translucent => MaterialKind::Translucent,
     };
 
     Some(BlockVisual {
@@ -264,6 +260,7 @@ pub struct SectionMeshes {
     pub cutout: Mesh,
     pub opaque_pbr: Mesh,
     pub cutout_pbr: Mesh,
+    pub translucent: Mesh,
 }
 
 impl SectionMeshes {
@@ -272,6 +269,7 @@ impl SectionMeshes {
             + self.cutout.vertices.len()
             + self.opaque_pbr.vertices.len()
             + self.cutout_pbr.vertices.len()
+            + self.translucent.vertices.len()
     }
 
     pub fn index_count(&self) -> usize {
@@ -279,6 +277,7 @@ impl SectionMeshes {
             + self.cutout.index_count()
             + self.opaque_pbr.index_count()
             + self.cutout_pbr.index_count()
+            + self.translucent.index_count()
     }
 }
 
@@ -628,6 +627,14 @@ fn cell_geometry(
         }
     }
 
+    // Translucent materials use the tint alpha as opacity (0.6); AO does not
+    // apply to the translucent pass.
+    if visual.material == MaterialKind::Translucent {
+        for t in face_tints.iter_mut() {
+            t[3] = 153;
+        }
+    }
+
     // Cross-shaped plants use one representative tile for both quads and
     // take the block's first declared tint slot. (Previously they emitted
     // full-atlas 0..1 UVs, which sampled unrelated tiles — fixed here.)
@@ -719,6 +726,7 @@ pub fn mesh_section(
     let mut cutout = Mesh::new();
     let mut opaque_pbr = Mesh::new();
     let mut cutout_pbr = Mesh::new();
+    let mut translucent = Mesh::new();
 
     for y in 0..SECTION_SIZE as usize {
         for x in 0..SECTION_SIZE as usize {
@@ -760,6 +768,7 @@ pub fn mesh_section(
                     (MaterialKind::Opaque, true) => &mut opaque_pbr,
                     (MaterialKind::Cutout, false) => &mut cutout,
                     (MaterialKind::Cutout, true) => &mut cutout_pbr,
+                    (MaterialKind::Translucent, _) => &mut translucent,
                 };
                 let faces_before = mesh.indices.len();
                 emit_boxes(mesh, &geometry.boxes);
@@ -819,6 +828,7 @@ pub fn mesh_section(
         cutout,
         opaque_pbr,
         cutout_pbr,
+        translucent,
     };
     stats.vertices = meshes.vertex_count() as u32;
     stats.indices = meshes.index_count() as u32;

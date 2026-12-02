@@ -32,6 +32,8 @@ pub const MATERIAL_PBR_OPAQUE: &str = "pbr-opaque";
 pub const MATERIAL_PBR_CUTOUT: &str = "pbr-cutout";
 /// Gradient sky (fullscreen triangle, no vertex buffer, no depth write).
 pub const MATERIAL_SKY: &str = "sky";
+/// Straight-alpha translucent geometry (blended, no depth write).
+pub const MATERIAL_TRANSLUCENT: &str = "translucent";
 
 /// Camera uniform block. `view_proj` transforms world → clip; `camera_pos`
 /// is the world-space eye needed by the PBR shading model's view vector.
@@ -213,6 +215,46 @@ impl MaterialSystem {
             )
         };
 
+        let make_translucent = || -> Result<wgpu::RenderPipeline, RenderError> {
+            Ok(
+                device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some("bread-material-translucent"),
+                    layout: Some(&pipeline_layout),
+                    vertex: wgpu::VertexState {
+                        module: &shader,
+                        entry_point: Some("vs_main"),
+                        compilation_options: Default::default(),
+                        buffers: &[Some(vertex_buffer_layout())],
+                    },
+                    fragment: Some(wgpu::FragmentState {
+                        module: &shader,
+                        entry_point: Some("fs_translucent"),
+                        compilation_options: Default::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format: color_format,
+                            blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    primitive: wgpu::PrimitiveState {
+                        topology: wgpu::PrimitiveTopology::TriangleList,
+                        cull_mode: None,
+                        ..Default::default()
+                    },
+                    depth_stencil: Some(wgpu::DepthStencilState {
+                        format: wgpu::TextureFormat::Depth24Plus,
+                        depth_write_enabled: Some(false),
+                        depth_compare: Some(wgpu::CompareFunction::Less),
+                        stencil: wgpu::StencilState::default(),
+                        bias: wgpu::DepthBiasState::default(),
+                    }),
+                    multisample: wgpu::MultisampleState::default(),
+                    multiview_mask: None,
+                    cache: None,
+                }),
+            )
+        };
+
         let mut pipelines = HashMap::new();
         pipelines.insert(MATERIAL_OPAQUE, make("bread-material-opaque", "fs_opaque")?);
         pipelines.insert(MATERIAL_CUTOUT, make("bread-material-cutout", "fs_cutout")?);
@@ -225,6 +267,7 @@ impl MaterialSystem {
             make("bread-material-pbr-cutout", "fs_cutout_pbr")?,
         );
         pipelines.insert(MATERIAL_SKY, make_sky()?);
+        pipelines.insert(MATERIAL_TRANSLUCENT, make_translucent()?);
 
         Ok(Self {
             camera_layout,

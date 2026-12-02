@@ -221,6 +221,7 @@ pub struct StoredSection {
     pub cutout: Option<MeshBuffers>,
     pub opaque_pbr: Option<MeshBuffers>,
     pub cutout_pbr: Option<MeshBuffers>,
+    pub translucent: Option<MeshBuffers>,
     pub aabb: Aabb,
     pub index_count: u32,
     pub vertex_count: u32,
@@ -276,6 +277,7 @@ impl MeshStore {
             let cutout = upload(meshes.cutout);
             let opaque_pbr = upload(meshes.opaque_pbr);
             let cutout_pbr = upload(meshes.cutout_pbr);
+            let translucent = upload(meshes.translucent);
             let origin = glam::Vec3::new(
                 (pos.x * 16) as f32,
                 (pos.y * 16) as f32,
@@ -289,6 +291,7 @@ impl MeshStore {
                     cutout,
                     opaque_pbr,
                     cutout_pbr,
+                    translucent,
                     aabb: Aabb::new(origin, origin + glam::Vec3::splat(16.0)),
                     index_count,
                     vertex_count,
@@ -375,6 +378,7 @@ pub struct RenderWorld {
     cutout_pipeline: wgpu::RenderPipeline,
     opaque_pbr_pipeline: wgpu::RenderPipeline,
     cutout_pbr_pipeline: wgpu::RenderPipeline,
+    translucent_pipeline: wgpu::RenderPipeline,
     sky_pipeline: wgpu::RenderPipeline,
     ui_pipeline: wgpu::RenderPipeline,
     ui_icon_pipeline: wgpu::RenderPipeline,
@@ -465,6 +469,11 @@ impl RenderWorld {
             .materials
             .pipeline(crate::material::MATERIAL_PBR_CUTOUT)
             .expect("PBR cutout material is always registered")
+            .clone();
+        let translucent_pipeline = core
+            .materials
+            .pipeline(crate::material::MATERIAL_TRANSLUCENT)
+            .expect("translucent material is always registered")
             .clone();
         let sky_pipeline = core
             .materials
@@ -585,6 +594,7 @@ impl RenderWorld {
             cutout_pipeline,
             opaque_pbr_pipeline,
             cutout_pbr_pipeline,
+            translucent_pipeline,
             sky_pipeline,
             ui_pipeline,
             ui_icon_pipeline,
@@ -776,7 +786,15 @@ impl RenderWorld {
                 label: Some("bread-golden-encoder"),
             });
         let frustum = Frustum::from_view_projection(view_projection);
-        draw_store(&mut encoder, &view, &depth_view, self, &frustum, &mut stats);
+        draw_store(
+            &mut encoder,
+            &view,
+            &depth_view,
+            self,
+            &frustum,
+            view_projection.inverse().row(3).truncate(),
+            &mut stats,
+        );
 
         // COPY_BYTES_PER_ROW_ALIGNMENT = 256 for buffer copies.
         let padded = (width * 4 + 255) & !255;
@@ -838,6 +856,27 @@ impl RenderWorld {
     }
 }
 
+/// Deterministic back-to-front order for translucent sections: farthest
+/// section-center first, ties broken by ascending section key.
+fn sort_translucent<'a>(
+    sections: &[&'a StoredSection],
+    camera_pos: glam::Vec3,
+) -> Vec<&'a StoredSection> {
+    let mut v: Vec<&StoredSection> = sections
+        .iter()
+        .filter(|s| s.translucent.is_some())
+        .copied()
+        .collect();
+    v.sort_by(|a, b| {
+        let da = ((a.aabb.min + a.aabb.max) * 0.5 - camera_pos).length_squared();
+        let db = ((b.aabb.min + b.aabb.max) * 0.5 - camera_pos).length_squared();
+        db.partial_cmp(&da)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(a.key.cmp(&b.key))
+    });
+    v
+}
+
 /// Record one render pass drawing every visible section (opaque first, then
 /// cutout).
 fn draw_store(
@@ -846,6 +885,7 @@ fn draw_store(
     depth_view: &wgpu::TextureView,
     world: &RenderWorld,
     frustum: &Frustum,
+    camera_pos: glam::Vec3,
     stats: &mut FrameRenderStats,
 ) {
     let visible = world.store.visible_sections(frustum);
@@ -939,6 +979,22 @@ fn draw_store(
         pass.set_bind_group(1, &world.camera_bind_group, &[]);
         pass.draw(0..3, 0..1);
         stats.draw_calls += 1;
+    }
+
+    // Translucent pass: back-to-front by section-center distance (deterministic
+    // tie-break by section key). Depth-tested against opaque, no depth write.
+    for section in sort_translucent(&visible, camera_pos) {
+        let Some(buffers) = section.translucent.as_ref() else {
+            continue;
+        };
+        pass.set_pipeline(&world.translucent_pipeline);
+        pass.set_bind_group(0, &world.atlas_bind_group, &[]);
+        pass.set_bind_group(1, &world.camera_bind_group, &[]);
+        pass.set_vertex_buffer(0, buffers.vertex_buffer.slice(..));
+        pass.set_index_buffer(buffers.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+        pass.draw_indexed(0..buffers.index_count, 0, 0..1);
+        stats.draw_calls += 1;
+        stats.indices += buffers.index_count;
     }
 
     // Dropped item cubes (opaque, depth-tested).
@@ -1098,6 +1154,7 @@ impl SurfaceRenderer {
             &self.depth_view,
             world,
             &frustum,
+            view_projection.inverse().row(3).truncate(),
             &mut stats,
         );
         diagnostics.tick_with_world_stats(frame_start, stats);
@@ -1182,6 +1239,7 @@ mod tests {
             cutout: None,
             opaque_pbr: None,
             cutout_pbr: None,
+            translucent: None,
             aabb: Aabb::new(origin, origin + Vec3::splat(16.0)),
             index_count: 0,
             vertex_count: 0,
@@ -1256,5 +1314,63 @@ mod ui_tests {
         second.rect([0.2, 0.2], [0.3, 0.3], [0.0, 1.0, 0.0, 1.0]);
         world.set_ui(&core, second);
         assert_eq!(world.ui_overlay().rects().len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod translucent_sort_tests {
+    use super::*;
+    use glam::Vec3;
+    use wgpu::util::DeviceExt;
+
+    fn section(core: &RendererCore, key: SectionPos) -> StoredSection {
+        let dev = &core.device;
+        let v = dev.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: None,
+            contents: &[0u8; 4],
+            usage: wgpu::BufferUsages::VERTEX,
+        });
+        let i = dev.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: None,
+            contents: &[0u8; 4],
+            usage: wgpu::BufferUsages::INDEX,
+        });
+        let origin = Vec3::new(
+            (key.x * 16) as f32,
+            (key.y * 16) as f32,
+            (key.z * 16) as f32,
+        );
+        StoredSection {
+            key,
+            opaque: None,
+            cutout: None,
+            opaque_pbr: None,
+            cutout_pbr: None,
+            translucent: Some(MeshBuffers {
+                vertex_buffer: v,
+                index_buffer: i,
+                index_count: 0,
+            }),
+            aabb: Aabb::new(origin, origin + Vec3::splat(16.0)),
+            index_count: 0,
+            vertex_count: 0,
+        }
+    }
+
+    #[test]
+    fn translucent_sections_sort_far_to_near_deterministically() {
+        let core = RendererCore::headless().expect("headless vulkan");
+        let a = section(&core, SectionPos::new(0, 0, 0));
+        let b = section(&core, SectionPos::new(5, 0, 0));
+        let vis: Vec<&StoredSection> = vec![&a, &b];
+        let cam = Vec3::ZERO;
+        let order: Vec<SectionPos> = sort_translucent(&vis, cam).iter().map(|s| s.key).collect();
+        assert_eq!(
+            order,
+            vec![SectionPos::new(5, 0, 0), SectionPos::new(0, 0, 0)]
+        );
+        // Deterministic across repeated calls.
+        let order2: Vec<SectionPos> = sort_translucent(&vis, cam).iter().map(|s| s.key).collect();
+        assert_eq!(order, order2);
     }
 }

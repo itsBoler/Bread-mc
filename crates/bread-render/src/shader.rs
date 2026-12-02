@@ -229,6 +229,17 @@ fn fs_cutout(in: VertexOutput) -> @location(0) vec4<f32> {
     return vec4<f32>(apply_fog(color, in.world_pos), tex.a);
 }
 
+@fragment
+fn fs_translucent(in: VertexOutput) -> @location(0) vec4<f32> {
+    let tex = textureSample(t_atlas, s_atlas, in.uv);
+    // Straight-alpha translucent: tint.a is opacity (AO does not apply here).
+    let sky = in.light.y * lighting.emissive.z;
+    let lit = max(in.light.x, sky);
+    let light = mix(0.2, 1.0, lit);
+    let color = tex.rgb * in.tint.rgb * light;
+    return vec4<f32>(apply_fog(color, in.world_pos), in.tint.a);
+}
+
 // --- PBR path -------------------------------------------------------------
 
 const PI: f32 = 3.14159265359;

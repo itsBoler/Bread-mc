@@ -1521,6 +1521,63 @@ fn cake_box_matches_golden() {
     compare_or_update_golden("cake_box_320x180.png", &pixels);
 }
 
+/// Generic translucent pass: overlap, cross-chunk, and opaque interaction.
+#[test]
+fn translucent_matches_golden() {
+    let core = headless_core();
+    let registry = fixture_registry();
+    let atlas_image = load_fixture_atlas();
+    let art = fixture_block_art(&registry, &atlas_image);
+    let stone = registry.find("bread:stone").unwrap();
+    let glass = registry.find("bread:translucent").unwrap();
+    let air = StateId(0);
+    let mut world = World::new(air);
+    for x in 0..24 {
+        for z in 0..8 {
+            world.set_block(BlockPos::new(x, 0, z), stone).unwrap();
+        }
+    }
+    // Two overlapping translucent cubes in chunk 0.
+    world.set_block(BlockPos::new(2, 1, 2), glass).unwrap();
+    world.set_block(BlockPos::new(3, 1, 2), glass).unwrap();
+    // One translucent cube in chunk +1 (cross-chunk).
+    world.set_block(BlockPos::new(18, 1, 2), glass).unwrap();
+    // Opaque block in front of a translucent cube (from the camera).
+    world.set_block(BlockPos::new(2, 1, 4), stone).unwrap();
+    let sections = [SectionPos::new(0, 0, 0), SectionPos::new(1, 0, 0)];
+    let mut mesher = SectionMesher::new();
+    mesher.mark_all_dirty(sections);
+    let updates = mesher.mesh_dirty(&world, &art, None, None, None);
+    let mut render_world = RenderWorld::new(
+        &core,
+        &atlas_image,
+        wgpu::Color {
+            r: 0.055,
+            g: 0.075,
+            b: 0.14,
+            a: 1.0,
+        },
+    )
+    .unwrap();
+    render_world.replace_meshes(&core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
+    let camera = PerspectiveCamera::look_at(
+        Vec3::new(8.0, 5.0, 10.0),
+        Vec3::new(8.0, 1.0, 2.0),
+        55.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        200.0,
+    )
+    .unwrap();
+    let vp = camera.view_projection();
+    render_world.set_camera(&core, vp);
+    let pixels = render_world
+        .render_to_texture(&core, vp, WIDTH, HEIGHT)
+        .unwrap();
+    assert_scene_content(&pixels, "translucent");
+    compare_or_update_golden("translucent_320x180.png", &pixels);
+}
+
 /// Shape showcase: one of every implemented archetype, side by side, so the
 /// golden image covers slabs, stairs, walls, fences and plants individually.
 #[test]

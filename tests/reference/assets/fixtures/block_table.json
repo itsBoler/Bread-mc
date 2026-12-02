@@ -315,6 +315,13 @@
             "material": "opaque",
             "sound": "stone",
             "textures": "face_side"
+        },
+        "bread:translucent": {
+            "geometry": "cube",
+            "occlusion": "none",
+            "material": "translucent",
+            "sound": "glass",
+            "textures": "face_side"
         }
     }
 }
