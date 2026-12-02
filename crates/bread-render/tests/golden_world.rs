@@ -1760,6 +1760,114 @@ fn translucent_shadows_matches_golden() {
     compare_or_update_golden("translucent_shadows_320x180.png", &pixels);
 }
 
+/// Shadow acne on a horizontal receiver (flat floor + wall).
+#[test]
+fn shadow_acne_flat_matches_golden() {
+    shadow_scene_golden("shadow_acne_flat_320x180.png", 0, 4.0, 9.0, 5.0, 1.0, 2.0);
+}
+
+/// Peter-panning on thin geometry (a thin post).
+#[test]
+fn shadow_peterpan_thin_matches_golden() {
+    shadow_scene_golden(
+        "shadow_peterpan_thin_320x180.png",
+        1,
+        4.0,
+        9.0,
+        5.0,
+        1.0,
+        2.0,
+    );
+}
+
+/// PCF behaviour near a shadow-map coverage transition.
+#[test]
+fn shadow_pcf_edge_matches_golden() {
+    shadow_scene_golden("shadow_pcf_edge_320x180.png", 2, 6.0, 10.0, 6.0, 1.0, 2.0);
+}
+
+/// Sloped/vertical self-shadowing (stairs).
+#[test]
+fn shadow_sloped_matches_golden() {
+    shadow_scene_golden("shadow_sloped_320x180.png", 3, 5.0, 9.0, 5.0, 1.0, 3.0);
+}
+
+fn shadow_scene_golden(name: &str, variant: u32, cx: f32, cy: f32, cz: f32, tx: f32, tz: f32) {
+    let core = headless_core();
+    let registry = fixture_registry();
+    let atlas_image = load_fixture_atlas();
+    let art = fixture_block_art(&registry, &atlas_image);
+    let stone = registry.find("bread:stone").unwrap();
+    let stairs = registry.find("bread:stairs_north").unwrap();
+    let air = StateId(0);
+    let mut world = World::new(air);
+    for x in 0..12 {
+        for z in 0..8 {
+            world.set_block(BlockPos::new(x, 0, z), stone).unwrap();
+        }
+    }
+    match variant {
+        0 => {
+            for y in 1..=4 {
+                for z in 0..8 {
+                    world.set_block(BlockPos::new(5, y, z), stone).unwrap();
+                }
+            }
+        }
+        1 => {
+            for y in 1..=5 {
+                world.set_block(BlockPos::new(5, y, 3), stone).unwrap();
+            }
+        }
+        2 => {
+            for y in 1..=4 {
+                for z in 0..8 {
+                    world.set_block(BlockPos::new(8, y, z), stone).unwrap();
+                }
+            }
+        }
+        _ => {
+            for z in 0..8 {
+                world.set_block(BlockPos::new(5, 1, z), stairs).unwrap();
+                world.set_block(BlockPos::new(5, 2, z), stairs).unwrap();
+            }
+        }
+    }
+    let sections = [SectionPos::new(0, 0, 0)];
+    let mut mesher = SectionMesher::new();
+    mesher.mark_all_dirty(sections);
+    let updates = mesher.mesh_dirty(&world, &art, None, None, None);
+    let mut render_world = RenderWorld::new(
+        &core,
+        &atlas_image,
+        wgpu::Color {
+            r: 0.055,
+            g: 0.075,
+            b: 0.14,
+            a: 1.0,
+        },
+    )
+    .unwrap();
+    render_world.set_shadows_enabled(true);
+    render_world.replace_meshes(&core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
+    let camera = PerspectiveCamera::look_at(
+        Vec3::new(cx, cy, cz),
+        Vec3::new(5.0, tx, tz),
+        55.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        200.0,
+    )
+    .unwrap();
+    let vp = camera.view_projection();
+    render_world.set_camera(&core, vp);
+    let pixels = render_world
+        .render_to_texture(&core, vp, WIDTH, HEIGHT)
+        .unwrap();
+    assert_scene_content(&pixels, name);
+    compare_or_update_golden(name, &pixels);
+}
+
 /// Shape showcase: one of every implemented archetype, side by side, so the
 /// golden image covers slabs, stairs, walls, fences and plants individually.
 #[test]

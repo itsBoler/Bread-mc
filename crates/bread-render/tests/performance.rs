@@ -505,42 +505,56 @@ fn receiver_shadow_cost_baseline() {
     let atlas = fixture_atlas();
     let art = fixture_art(&registry, &atlas);
     let stone = registry.find("bread:stone").unwrap();
-    let mut world = World::new(StateId(0));
-    for x in 0..16 {
-        for z in 0..16 {
-            world.set_block(BlockPos::new(x, 0, z), stone).unwrap();
-        }
-    }
-    for y in 1..=4 {
-        for z in 0..16 {
-            world.set_block(BlockPos::new(8, y, z), stone).unwrap();
-        }
-    }
-    let sections = [SectionPos::new(0, 0, 0)];
+    let plant = registry.find("bread:plant").unwrap();
+    let pbr = registry.find("bread:pbr_metal").unwrap();
+    let water = registry.find("bread:translucent").unwrap();
     let cam = camera();
-    let vp = cam.view_projection();
-    let run = |shadows: bool| -> f64 {
+    let measure = |label: &str, block: StateId, w: u32, h: u32, shadows: bool| -> f64 {
         let core = RendererCore::headless().expect("headless vulkan");
-        let mut rw = RenderWorld::new(&core, &atlas, wgpu::Color::BLACK).unwrap();
-        rw.set_shadows_enabled(shadows);
+        let mut world = World::new(StateId(0));
+        for x in 0..16 {
+            for z in 0..16 {
+                world.set_block(BlockPos::new(x, 0, z), stone).unwrap();
+            }
+        }
+        for x in 0..16 {
+            for z in 0..16 {
+                world.set_block(BlockPos::new(x, 1, z), block).unwrap();
+            }
+        }
+        let sections = [SectionPos::new(0, 0, 0)];
         let mut mesher = SectionMesher::new();
         mesher.mark_all_dirty(sections);
         let updates = mesher.mesh_dirty(&world, &art, None, None, None);
+        let mut rw = RenderWorld::new(&core, &atlas, wgpu::Color::BLACK).unwrap();
+        rw.set_shadows_enabled(shadows);
         rw.replace_meshes(&core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
+        let vp = cam.view_projection();
         rw.set_camera(&core, vp);
         for _ in 0..WARMUP {
-            let _ = rw.render_to_texture(&core, vp, WIDTH, HEIGHT).unwrap();
+            let _ = rw.render_to_texture(&core, vp, w, h).unwrap();
         }
         let start = Instant::now();
         for _ in 0..FRAMES {
-            let _ = rw.render_to_texture(&core, vp, WIDTH, HEIGHT).unwrap();
+            let _ = rw.render_to_texture(&core, vp, w, h).unwrap();
         }
-        start.elapsed().as_secs_f64() * 1000.0 / FRAMES as f64
+        let ms = start.elapsed().as_secs_f64() * 1000.0 / FRAMES as f64;
+        println!("RECV_COST label={label} res={w}x{h} shadows={shadows} ms={ms:.3}");
+        ms
     };
-    let off = run(false);
-    let on = run(true);
-    println!(
-        "RECEIVER_SHADOW_COST_BASELINE shadows_off_ms={off:.3} shadows_on_ms={on:.3} overhead_ms={:.3}",
-        on - off
-    );
+    for (label, block) in [
+        ("opaque", stone),
+        ("cutout", plant),
+        ("pbr", pbr),
+        ("translucent", water),
+    ] {
+        for (w, h) in [(320u32, 180u32), (640, 360)] {
+            let off = measure(label, block, w, h, false);
+            let on = measure(label, block, w, h, true);
+            println!(
+                "RECV_COST_OVERHEAD label={label} res={w}x{h} overhead_ms={:.3}",
+                on - off
+            );
+        }
+    }
 }
