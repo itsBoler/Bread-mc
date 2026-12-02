@@ -329,6 +329,13 @@
             "material": "translucent",
             "sound": "glass",
             "textures": "face_side"
+        },
+        "bread:fence_gate_north": {
+            "geometry": "fence_gate_north",
+            "occlusion": "none",
+            "material": "opaque",
+            "sound": "stone",
+            "textures": "face_side"
         }
     }
 }

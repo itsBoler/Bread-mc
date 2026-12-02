@@ -188,7 +188,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
 | Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
-| Regression tests | PARTIAL | 495 tests, 46 golden fns/42 files + 24 redstone corpus cases | live-client behavioral corpus |
+| Regression tests | PARTIAL | 496 tests, 47 golden fns/42 files + 24 redstone corpus cases | live-client behavioral corpus |
 
 ---
 
@@ -308,6 +308,10 @@ no stale light). Exact Bedrock lighting is **UNKNOWN**; no parity claimed.
   water alpha/MER noted, not auto-PBR). `bread:water` fixture + `water_320x180`
   golden. Water mesh 1280 verts/640 tris, ~0.37 ms/section (host x86_64). 495 tests;
   46 goldens; APKs a6e106da/dce722f2; AVD 4/4.
+- **5 post-water audit** (this change): Phase 5 matrix (`docs/audit/phase5-completion.md`),
+  geometry coverage guard (all 14 GeometrySpec families incl. fence gate), shadows
+  feasibility proposal (not implemented). 496 tests; 47 goldens; APKs b206537e/26361293;
+  AVD 4/4. Recommended next: 5f-1 dynamic shadows.
 - **5e-1 follow-up** `4d38503c`: camera-eye correctness (`camera_eye_from_vp` = VP⁻¹·(0,0,−1,0), verified vs real transforms) + water resource/geometry audit (`docs/audit/water-resources.md`, not implemented). 491 tests; 45 goldens; APKs dd3575f1/45e8835c; AVD 4/4.
 - **Limitations (all above):** per-section translucent sort only (within/cross-chunk per-quad overlap not guaranteed); partial-geometry flat-lit; single light channel (no skylight/day-night cycle); water not implemented. Bedrock parity **UNKNOWN**; physical ARM64 **NOT VERIFIED**.
 

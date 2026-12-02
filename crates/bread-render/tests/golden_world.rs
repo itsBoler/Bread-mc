@@ -2915,3 +2915,62 @@ fn specialized_block_meshing_is_deterministic_and_counts_boxes() {
         "specialized render must be deterministic"
     );
 }
+
+/// Coverage guard: every GeometrySpec family has at least one append-only fixture.
+#[test]
+fn every_geometry_family_has_a_fixture() {
+    use bread_resources::GeometrySpec;
+    fn fam(g: &GeometrySpec) -> &'static str {
+        match g {
+            GeometrySpec::Cube => "cube",
+            GeometrySpec::Box { .. } => "box",
+            GeometrySpec::Slab { .. } => "slab",
+            GeometrySpec::Stair { .. } => "stair",
+            GeometrySpec::Wall => "wall",
+            GeometrySpec::Fence => "fence",
+            GeometrySpec::FenceGate { .. } => "fencegate",
+            GeometrySpec::Cross => "cross",
+            GeometrySpec::Door => "door",
+            GeometrySpec::Trapdoor => "trapdoor",
+            GeometrySpec::Pane => "pane",
+            GeometrySpec::Composter => "composter",
+            GeometrySpec::Cake => "cake",
+            GeometrySpec::Water => "water",
+        }
+    }
+    let registry = fixture_registry();
+    let atlas = load_fixture_atlas();
+    let art = fixture_block_art(&registry, &atlas);
+    let mut seen = std::collections::BTreeSet::new();
+    for name in bread_world::FIXTURE_BLOCK_NAMES {
+        if let Some(state) = registry.find(name) {
+            if let Some(v) = art.visual(state) {
+                seen.insert(fam(&v.geometry));
+            }
+        }
+    }
+    let all: std::collections::BTreeSet<&str> = [
+        "cube",
+        "box",
+        "slab",
+        "stair",
+        "wall",
+        "fence",
+        "fencegate",
+        "cross",
+        "door",
+        "trapdoor",
+        "pane",
+        "composter",
+        "cake",
+        "water",
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(
+        seen,
+        all,
+        "missing geometry fixtures: {:?}",
+        all.difference(&seen).collect::<Vec<_>>()
+    );
+}
