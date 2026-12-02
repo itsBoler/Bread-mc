@@ -4,9 +4,9 @@
 **Role:** interim reference acquisition/classification. No rendering/golden/test changes.
 
 ## 1. Counts
-- Documentation sources found: **7** (S1–S7 in `docs/reference/minecraft-bedrock-fancy/reference-index.md`).
+- Documentation sources found: **11** (S1–S11; +S8 minecraft.wiki, S9/S10 official Microsoft Learn VV, S11 Bedrock Wiki) (S1–S7 in `docs/reference/minecraft-bedrock-fancy/reference-index.md`).
 - Actual **image files** acquired/verified: **0** (BLOCKED — web image search unavailable; agent cannot view images; no URLs fabricated).
-- Confidence of sources: A (official) = 2 (S4 VV, S5); B (community/secondary) = 4 (S1,S2,S6,S7); C = 1 (S3).
+- Confidence of sources: A (official) = 4 (S4,S5,S9,S10); B (secondary) = 5 (S1,S2,S6,S7,S8); C = 2 (S3,S11).
 
 ## 2. Source diversity
 - Official Microsoft/Minecraft Help: S4, S5. Community wiki: S1,S2,S3. Official feedback: S6. Community bug mirror: S7. No single-source reliance; still documentation-only (no images).

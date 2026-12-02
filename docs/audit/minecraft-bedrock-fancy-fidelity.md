@@ -142,3 +142,25 @@ Acquired **7 documentation sources** (no image files; image search unavailable, 
 - **Shadow distinction (documented, secondary+official):** Simple = no entity ground shadows; **Fancy = static circular entity ground shadows** on blocks below entities (+ dynamic entity lighting); Vibrant Visuals = directional pixelated; Ray Traced = soft. **General directional block/environmental shadow mapping is NOT documented as a Fancy requirement (UNKNOWN).**
 - **Reassessment:** BREAD 5f directional shadows are BREAD-defined, isolated, default off; evidence does **not** establish them as a Fancy requirement. Retain; do not expand. A future verified task may add circular entity ground shadows.
 - **Parity status unchanged:** Bedrock Fancy parity remains **UNKNOWN** (no reference images/matched scenes). Internet docs are secondary/official context, never VERIFIED_BEDROCK. Physical ARM64 NOT VERIFIED. Image capture remains BLOCKED.
+
+---
+
+## 13. Update — external research supplement (post-5ed44d09)
+Added sources S8–S11 (`reference-index.md`): minecraft.wiki Graphics settings (secondary), **Microsoft Learn Shadow Customization + VV Editor (official, VV)**, Bedrock Wiki remove-shadows (community).
+
+**Shadow evidence (unchanged direction, now stronger):**
+- Simple = no entity ground shadows; **Fancy = static round shadows beneath entities**; Vibrant Visuals = pixelated directional object shadows; Ray Traced = soft directional shadows.
+- Microsoft Learn **explicitly** documents **blocky and soft shadow styles as Vibrant Visuals resource-pack functionality** (S9) — i.e., **not** Fancy.
+- Therefore BREAD's **directional shadow mapping is not an established Fancy requirement** (external docs, not runtime captures). Keep isolated + default off; do not expand.
+
+**Distinct concepts (do not conflate):**
+- **Entity ground shadow:** flat/round blob under an entity (Fancy). BREAD: NOT IMPLEMENTED.
+- **Directional environmental shadow:** cast by blocks/objects across terrain (VV/RTX; BREAD 5f is this, BREAD-defined, off).
+- **Block-face shading:** per-face directional brightness (BREAD `shader.rs` sun+ambient). VERIFIED_IMPLEMENTATION.
+- **Ambient occlusion:** per-vertex corner darkening from nearby geometry (BREAD `chunk.rs` face_ao). VERIFIED_IMPLEMENTATION; independent of shadows/light.
+
+**Likely observable Fancy entity shadow (inferred, not exact):** a small, flat, round/elliptical dark blob directly beneath each entity, constant size/opacity, no directional offset, following the entity; not a projected silhouette. UNKNOWN exact shape/opacity/size.
+
+**Future task (proposed):** *Entity ground shadows* — render a flat circular/quad blob under entities via a decal/quad in the world pass; acceptance: entity-following blob, no directional offset, deterministic, off by default, golden `entity_shadow_*`; Bedrock parity UNKNOWN until reference. Depends on entity rendering (Phase 6).
+
+**Status:** Bedrock Fancy parity still **UNKNOWN** (docs only, no runtime captures). Physical ARM64 NOT VERIFIED. Image capture BLOCKED.
