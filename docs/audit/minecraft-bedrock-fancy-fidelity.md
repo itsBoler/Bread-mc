@@ -134,3 +134,11 @@ Acceptance for each: matched-scene capture comparison with documented camera/wor
 - **Five highest-priority next tasks:** (1) obtain Bedrock reference; (2) shading/AO fidelity; (3) shadow necessity; (4) water/sky/fog; (5) hand/entity rendering.
 - **Missing evidence:** all Bedrock Fancy captures; physical ARM64 CPU/GPU; matched-scene comparisons.
 - **Principle:** reproduce Bedrock Fancy, not a modernized voxel interpretation. No rendering code changed; goldens preserved.
+---
+
+## 12. Update — internet documentation evidence (2026-11-15)
+Acquired **7 documentation sources** (no image files; image search unavailable, agent cannot view images — no URLs fabricated). See `docs/audit/internet-reference-quality.md` and `docs/reference/minecraft-bedrock-fancy/`.
+
+- **Shadow distinction (documented, secondary+official):** Simple = no entity ground shadows; **Fancy = static circular entity ground shadows** on blocks below entities (+ dynamic entity lighting); Vibrant Visuals = directional pixelated; Ray Traced = soft. **General directional block/environmental shadow mapping is NOT documented as a Fancy requirement (UNKNOWN).**
+- **Reassessment:** BREAD 5f directional shadows are BREAD-defined, isolated, default off; evidence does **not** establish them as a Fancy requirement. Retain; do not expand. A future verified task may add circular entity ground shadows.
+- **Parity status unchanged:** Bedrock Fancy parity remains **UNKNOWN** (no reference images/matched scenes). Internet docs are secondary/official context, never VERIFIED_BEDROCK. Physical ARM64 NOT VERIFIED. Image capture remains BLOCKED.
