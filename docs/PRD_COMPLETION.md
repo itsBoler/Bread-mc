@@ -320,6 +320,10 @@ no stale light). Exact Bedrock lighting is **UNKNOWN**; no parity claimed.
 - **5e-1 follow-up** `4d38503c`: camera-eye correctness (`camera_eye_from_vp` = VP⁻¹·(0,0,−1,0), verified vs real transforms) + water resource/geometry audit (`docs/audit/water-resources.md`, not implemented). 491 tests; 45 goldens; APKs dd3575f1/45e8835c; AVD 4/4.
 - **Limitations (all above):** per-section translucent sort only (within/cross-chunk per-quad overlap not guaranteed); partial-geometry flat-lit; single light channel (no skylight/day-night cycle); water not implemented. Bedrock parity **UNKNOWN**; physical ARM64 **NOT VERIFIED**.
 
+### Phase 5 — Bedrock Fancy fidelity (audit)
+
+Full audit in `docs/audit/minecraft-bedrock-fancy-fidelity.md`. BREAD has a broad, tested renderer (materials, lighting, AO, water, shadows), but **Bedrock Fancy parity is UNKNOWN for every subsystem** — no Bedrock reference is available in this environment (BLOCKED). Shadows (5f) are BREAD-defined, isolated, default off; their necessity in Bedrock Fancy is UNKNOWN. No VERIFIED_BEDROCK claim is made. Physical ARM64 NOT VERIFIED.
+
 ### Phase 6 — World & simulation foundations
 
 **6a — Block states/properties, collision, interaction metadata**
