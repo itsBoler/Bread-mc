@@ -792,7 +792,7 @@ impl RenderWorld {
             &depth_view,
             self,
             &frustum,
-            view_projection.inverse().row(3).truncate(),
+            camera_eye_from_vp(view_projection),
             &mut stats,
         );
 
@@ -853,6 +853,21 @@ impl RenderWorld {
         drop(data);
         buffer.unmap();
         Ok(tight)
+    }
+}
+
+/// Recover the camera world position from a view-projection matrix.
+///
+/// For BREAD's standard right-handed perspective (glam `perspective_rh`), the
+/// projection maps the view origin to `(0,0,−1,0)`, so the camera centre is
+/// `VP⁻¹ · (0,0,−1,0)` dehomogenised. This is exact for perspective; callers
+/// must use the same VP that is bound for rendering.
+fn camera_eye_from_vp(vp: Mat4) -> glam::Vec3 {
+    let e = vp.inverse() * glam::Vec4::new(0.0, 0.0, -1.0, 0.0);
+    if e.w.abs() > 1e-9 {
+        e.truncate() / e.w
+    } else {
+        glam::Vec3::ZERO
     }
 }
 
@@ -1154,7 +1169,7 @@ impl SurfaceRenderer {
             &self.depth_view,
             world,
             &frustum,
-            view_projection.inverse().row(3).truncate(),
+            camera_eye_from_vp(view_projection),
             &mut stats,
         );
         diagnostics.tick_with_world_stats(frame_start, stats);
@@ -1371,6 +1386,91 @@ mod translucent_sort_tests {
         );
         // Deterministic across repeated calls.
         let order2: Vec<SectionPos> = sort_translucent(&vis, cam).iter().map(|s| s.key).collect();
+        assert_eq!(order, order2);
+    }
+}
+
+#[cfg(test)]
+mod camera_eye_tests {
+    use super::*;
+    use crate::PerspectiveCamera;
+    use glam::Vec3;
+
+    fn vp(eye: Vec3, dir: Vec3) -> Mat4 {
+        PerspectiveCamera::look_at(eye, eye + dir, 45.0_f32.to_radians(), 1.0, 0.1, 200.0)
+            .unwrap()
+            .view_projection()
+    }
+
+    #[test]
+    fn recovers_eye_for_translation_and_rotation() {
+        let eye = Vec3::new(3.0, 4.0, 5.0);
+        for dir in [
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, -1.0),
+            Vec3::new(0.3, -0.2, 0.9).normalize(),
+        ] {
+            let got = camera_eye_from_vp(vp(eye, dir));
+            assert!(
+                (got - eye).length() < 1e-3,
+                "rot {dir:?}: {got:?} != {eye:?}"
+            );
+        }
+        let eye2 = Vec3::new(-10.0, 2.0, 7.0);
+        let got2 = camera_eye_from_vp(vp(eye2, Vec3::new(0.0, 0.0, -1.0)));
+        assert!((got2 - eye2).length() < 1e-3, "{got2:?} != {eye2:?}");
+    }
+
+    #[test]
+    fn sorting_uses_camera_eye_and_is_deterministic() {
+        let core = RendererCore::headless().expect("headless vulkan");
+        let mk = |key: SectionPos| -> StoredSection {
+            let dev = &core.device;
+            use wgpu::util::DeviceExt;
+            let v = dev.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: None,
+                contents: &[0u8; 4],
+                usage: wgpu::BufferUsages::VERTEX,
+            });
+            let i = dev.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: None,
+                contents: &[0u8; 4],
+                usage: wgpu::BufferUsages::INDEX,
+            });
+            let o = Vec3::new((key.x * 16) as f32, 0.0, (key.z * 16) as f32);
+            StoredSection {
+                key,
+                opaque: None,
+                cutout: None,
+                opaque_pbr: None,
+                cutout_pbr: None,
+                translucent: Some(MeshBuffers {
+                    vertex_buffer: v,
+                    index_buffer: i,
+                    index_count: 0,
+                }),
+                aabb: Aabb::new(o, o + Vec3::splat(16.0)),
+                index_count: 0,
+                vertex_count: 0,
+            }
+        };
+        let near = mk(SectionPos::new(0, 0, 0));
+        let far = mk(SectionPos::new(6, 0, 0));
+        let vis: Vec<&StoredSection> = vec![&near, &far];
+        // Camera near the origin looking +X: far (x=6) is farther -> drawn first.
+        let cam_eye = camera_eye_from_vp(vp(Vec3::new(-4.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)));
+        let order: Vec<SectionPos> = sort_translucent(&vis, cam_eye)
+            .iter()
+            .map(|s| s.key)
+            .collect();
+        assert_eq!(
+            order,
+            vec![SectionPos::new(6, 0, 0), SectionPos::new(0, 0, 0)]
+        );
+        let order2: Vec<SectionPos> = sort_translucent(&vis, cam_eye)
+            .iter()
+            .map(|s| s.key)
+            .collect();
         assert_eq!(order, order2);
     }
 }
