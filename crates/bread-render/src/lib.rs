@@ -14,6 +14,7 @@
 pub mod animation;
 pub mod camera;
 pub mod chunk;
+pub mod entity;
 pub mod frustum;
 pub mod item;
 pub mod lighting;
@@ -34,6 +35,7 @@ pub use chunk::{
     BlockArt, BlockVisual, MaterialKind, MeshBuildStats, SectionMesher, SectionMeshes,
     TintResolver, mesh_section,
 };
+pub use entity::{EntityInstance, build_entity_mesh};
 pub use error::RenderError;
 pub use frustum::{Aabb, Frustum, Plane};
 pub use item::{ItemInstance, build_item_mesh};

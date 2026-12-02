@@ -9,6 +9,7 @@ pub mod config;
 pub mod crafting;
 pub mod engine;
 pub mod entities;
+pub mod entity_render;
 pub mod game;
 pub mod interaction;
 pub mod items;
@@ -23,6 +24,7 @@ pub mod vanilla_redstone;
 mod error;
 pub use crafting::{CraftingGrid, CraftingSystem, GRID_SLOTS, Recipe, ShapedRecipe};
 pub use engine::Engine;
+pub use entity_render::{EntityModel, build_instances, model_for};
 pub use error::RuntimeError;
 pub use interaction::{
     BlockHit, BreakPlan, DEFAULT_REACH, HOTBAR_SLOTS, HitFace, Inventory, ItemKind, ItemStack,

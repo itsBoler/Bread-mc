@@ -559,6 +559,7 @@ pub struct RenderWorld {
     ui_buffers: Option<UiBuffers>,
     ui_icon_buffers: Option<UiIconBuffers>,
     item_buffers: Option<MeshBuffers>,
+    entity_buffers: Option<MeshBuffers>,
     animator: Option<AtlasAnimator>,
     shadow: ShadowMap,
     shadow_matrix_buffer: wgpu::Buffer,
@@ -789,6 +790,7 @@ impl RenderWorld {
             ui_buffers: None,
             ui_icon_buffers: None,
             item_buffers: None,
+            entity_buffers: None,
             animator: None,
             shadow,
             shadow_matrix_buffer,
@@ -925,6 +927,30 @@ impl RenderWorld {
 
     pub fn ui_overlay(&self) -> &UiOverlay {
         &self.ui_overlay
+    }
+
+    /// Upload entity boxes for this frame.
+    pub fn set_entities(&mut self, core: &RendererCore, mesh: crate::mesh::Mesh) {
+        use wgpu::util::{BufferInitDescriptor, DeviceExt};
+        if mesh.vertices.is_empty() || mesh.indices.is_empty() {
+            self.entity_buffers = None;
+            return;
+        }
+        let vertex = core.device.create_buffer_init(&BufferInitDescriptor {
+            label: Some("bread-entity-vertices"),
+            contents: bytemuck::cast_slice(&mesh.vertices),
+            usage: wgpu::BufferUsages::VERTEX,
+        });
+        let index = core.device.create_buffer_init(&BufferInitDescriptor {
+            label: Some("bread-entity-indices"),
+            contents: bytemuck::cast_slice(&mesh.indices),
+            usage: wgpu::BufferUsages::INDEX,
+        });
+        self.entity_buffers = Some(MeshBuffers {
+            vertex_buffer: vertex,
+            index_buffer: index,
+            index_count: mesh.indices.len() as u32,
+        });
     }
 
     /// Upload dropped-item cubes for this frame.
@@ -1311,6 +1337,18 @@ fn draw_store(
         pass.draw_indexed(0..items.index_count, 0, 0..1);
         stats.draw_calls += 1;
         stats.indices += items.index_count;
+    }
+
+    // Entity boxes (opaque, depth-tested).
+    if let Some(entities) = world.entity_buffers.as_ref() {
+        pass.set_pipeline(&world.opaque_pipeline);
+        pass.set_bind_group(0, &world.atlas_bind_group, &[]);
+        pass.set_bind_group(1, &world.camera_bind_group, &[]);
+        pass.set_vertex_buffer(0, entities.vertex_buffer.slice(..));
+        pass.set_index_buffer(entities.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+        pass.draw_indexed(0..entities.index_count, 0, 0..1);
+        stats.draw_calls += 1;
+        stats.indices += entities.index_count;
     }
 
     // HUD last: depth-independent, alpha-blended over the scene.

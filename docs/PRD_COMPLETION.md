@@ -188,7 +188,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
 | Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
-| Regression tests | PARTIAL | 502 tests, 53 golden fns/48 files + 24 redstone corpus cases | live-client behavioral corpus |
+| Regression tests | PARTIAL | 511 tests, 54 golden fns/49 files + 24 redstone corpus cases | live-client behavioral corpus |
 
 ---
 
@@ -322,7 +322,7 @@ no stale light). Exact Bedrock lighting is **UNKNOWN**; no parity claimed.
 
 ### Phase 5 — Bedrock Fancy fidelity (audit)
 
-Full audit in `docs/audit/minecraft-bedrock-fancy-fidelity.md`. BREAD has a broad, tested renderer (materials, lighting, AO, water, shadows), but **Bedrock Fancy parity is UNKNOWN for every subsystem** — no Bedrock reference is available in this environment (BLOCKED). Shadows (5f) are BREAD-defined, isolated, default off; their necessity in Bedrock Fancy is UNKNOWN. No VERIFIED_BEDROCK claim is made. Physical ARM64 NOT VERIFIED. Interim internet documentation evidence (7 sources, no images) in `docs/audit/internet-reference-quality.md`: Fancy = circular entity ground shadows; directional block shadows not documented. Parity still UNKNOWN. Entity ground shadows BLOCKED on Phase 6 entity rendering (`docs/audit/entity-ground-shadow-readiness.md`).
+Full audit in `docs/audit/minecraft-bedrock-fancy-fidelity.md`. BREAD has a broad, tested renderer (materials, lighting, AO, water, shadows), but **Bedrock Fancy parity is UNKNOWN for every subsystem** — no Bedrock reference is available in this environment (BLOCKED). Shadows (5f) are BREAD-defined, isolated, default off; their necessity in Bedrock Fancy is UNKNOWN. No VERIFIED_BEDROCK claim is made. Physical ARM64 NOT VERIFIED. Interim internet documentation evidence (7 sources, no images) in `docs/audit/internet-reference-quality.md`: Fancy = circular entity ground shadows; directional block shadows not documented. Parity still UNKNOWN. Entity rendering foundation DONE increment (this change): `bread_render::entity` box mesh + `RenderWorld::set_entities`; `bread_runtime::entity_render` model/instances (interpolation). Entity ground shadows still open (separate pass).
 
 ### Phase 6 — World & simulation foundations
 
