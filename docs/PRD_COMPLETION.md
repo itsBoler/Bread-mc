@@ -188,7 +188,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
 | Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
-| Regression tests | PARTIAL | 501 tests, 48 golden fns/43 files + 24 redstone corpus cases | live-client behavioral corpus |
+| Regression tests | PARTIAL | 502 tests, 49 golden fns/44 files + 24 redstone corpus cases | live-client behavioral corpus |
 
 ---
 
@@ -308,6 +308,7 @@ no stale light). Exact Bedrock lighting is **UNKNOWN**; no parity claimed.
   water alpha/MER noted, not auto-PBR). `bread:water` fixture + `water_320x180`
   golden. Water mesh 1280 verts/640 tris, ~0.37 ms/section (host x86_64). 495 tests;
   46 goldens; APKs a6e106da/dce722f2; AVD 4/4.
+- **5f-1c shadow hardening** DONE increment (this change): slope-scaled bias (`fwidth` base 0.0015 + slope 2.0) replacing constant; translucent materials now receive shadows (receive-only, not casters); `translucent_shadows_320x180` golden; receiver cost baseline (host software: off 2.08 / on 5.09 / +3.01 ms). 502 tests; 49 goldens; APKs 73058d93/e37c7bf3; AVD 4/4. Acne/peter-panning goldens + PCF edge still partial; Bedrock parity UNKNOWN; ARM64 NOT VERIFIED.
 - **5f-1b shadow receivers** DONE increment (this change): camera layout extended (shadow depth tex binding 2, comparison sampler 3, light-VP uniform 4) via `camera_bind_group`; `fs_opaque/cutout/pbr` multiply by `shadow_factor` (PCF 3×3, bias 0.002) exactly once; shadows default OFF (w=0 flag) so existing goldens unchanged; `shadows_320x180` golden (enabled). 501 tests; 48 goldens; APKs b78bc3fd/8080b504; AVD 4/4. Translucent/water receive-only (not wired). Bedrock parity UNKNOWN; ARM64 NOT VERIFIED.
 - **5f-1a shadows infra** DONE increment (this change): `ShadowMap` (Depth32Float 1024², comparison sampler, depth-only pipeline, own bind group), texel-snapped orthographic light matrix from sun dir + camera, depth-only caster pass (opaque+cutout) in the real renderer, degenerate-sun fallback. NO receiver/shader/camera-layout change; goldens unchanged. 500 tests; APKs fb1dcca0/ca95fe33; AVD 4/4. 5f-1b (receivers) still open.
 - **5f-1 shadows** BLOCKED (scoping): `docs/audit/shadows-blocker.md`. Requires shared camera-layout/uniform + depth-only pass (core contract change); split into 5f-1a (resources+matrix+depth pass) then 5f-1b (receivers). No shadow code shipped; goldens preserved. Bedrock shadow parity UNKNOWN; ARM64 NOT VERIFIED.

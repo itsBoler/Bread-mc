@@ -106,7 +106,8 @@ struct Lighting {
 @group(1) @binding(3) var shadow_samp: sampler_comparison;
 @group(1) @binding(4) var<uniform> light_vp: mat4x4<f32>;
 
-const SHADOW_BIAS: f32 = 0.002;
+const SHADOW_BIAS: f32 = 0.0015;
+const SHADOW_SLOPE: f32 = 2.0;
 const SHADOW_TEXEL: f32 = 1.0 / 1024.0;
 
 fn shadow_factor(world_pos: vec3<f32>) -> f32 {
@@ -114,11 +115,14 @@ fn shadow_factor(world_pos: vec3<f32>) -> f32 {
         return 1.0;
     }
     let clip = light_vp * vec4<f32>(world_pos, 1.0);
+    // Derivative computed unconditionally (uniform control flow).
+    let slope = fwidth(clip.z);
     let uv = clip.xy * 0.5 + 0.5;
     if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
         return 1.0;
     }
-    let depth = clip.z - SHADOW_BIAS;
+    // Slope-scaled bias: steeper depth gradients get a larger bias.
+    let depth = clip.z - (SHADOW_BIAS + slope * SHADOW_SLOPE);
     var sum = 0.0;
     for (var i = -1; i <= 1; i = i + 1) {
         for (var j = -1; j <= 1; j = j + 1) {
@@ -262,7 +266,7 @@ fn fs_translucent(in: VertexOutput) -> @location(0) vec4<f32> {
     let sky = in.light.y * lighting.emissive.z;
     let lit = max(in.light.x, sky);
     let light = mix(0.2, 1.0, lit);
-    let color = tex.rgb * in.tint.rgb * light;
+    let color = tex.rgb * in.tint.rgb * light * shadow_factor(in.world_pos);
     return vec4<f32>(apply_fog(color, in.world_pos), in.tint.a);
 }
 

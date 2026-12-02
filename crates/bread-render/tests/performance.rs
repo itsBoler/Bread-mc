@@ -495,3 +495,52 @@ fn water_mesh_cost_baseline() {
         tris / n
     );
 }
+
+/// Receiver shadow cost (run ignored in release):
+/// `cargo test --release -p bread-render --test performance receiver_shadow_cost_baseline -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn receiver_shadow_cost_baseline() {
+    let registry = fixture_registry();
+    let atlas = fixture_atlas();
+    let art = fixture_art(&registry, &atlas);
+    let stone = registry.find("bread:stone").unwrap();
+    let mut world = World::new(StateId(0));
+    for x in 0..16 {
+        for z in 0..16 {
+            world.set_block(BlockPos::new(x, 0, z), stone).unwrap();
+        }
+    }
+    for y in 1..=4 {
+        for z in 0..16 {
+            world.set_block(BlockPos::new(8, y, z), stone).unwrap();
+        }
+    }
+    let sections = [SectionPos::new(0, 0, 0)];
+    let cam = camera();
+    let vp = cam.view_projection();
+    let run = |shadows: bool| -> f64 {
+        let core = RendererCore::headless().expect("headless vulkan");
+        let mut rw = RenderWorld::new(&core, &atlas, wgpu::Color::BLACK).unwrap();
+        rw.set_shadows_enabled(shadows);
+        let mut mesher = SectionMesher::new();
+        mesher.mark_all_dirty(sections);
+        let updates = mesher.mesh_dirty(&world, &art, None, None, None);
+        rw.replace_meshes(&core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
+        rw.set_camera(&core, vp);
+        for _ in 0..WARMUP {
+            let _ = rw.render_to_texture(&core, vp, WIDTH, HEIGHT).unwrap();
+        }
+        let start = Instant::now();
+        for _ in 0..FRAMES {
+            let _ = rw.render_to_texture(&core, vp, WIDTH, HEIGHT).unwrap();
+        }
+        start.elapsed().as_secs_f64() * 1000.0 / FRAMES as f64
+    };
+    let off = run(false);
+    let on = run(true);
+    println!(
+        "RECEIVER_SHADOW_COST_BASELINE shadows_off_ms={off:.3} shadows_on_ms={on:.3} overhead_ms={:.3}",
+        on - off
+    );
+}
