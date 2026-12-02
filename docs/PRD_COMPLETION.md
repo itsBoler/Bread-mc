@@ -188,7 +188,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
 | Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
-| Regression tests | PARTIAL | 496 tests, 47 golden fns/42 files + 24 redstone corpus cases | live-client behavioral corpus |
+| Regression tests | PARTIAL | 500 tests, 47 golden fns/42 files + 24 redstone corpus cases | live-client behavioral corpus |
 
 ---
 
@@ -308,6 +308,7 @@ no stale light). Exact Bedrock lighting is **UNKNOWN**; no parity claimed.
   water alpha/MER noted, not auto-PBR). `bread:water` fixture + `water_320x180`
   golden. Water mesh 1280 verts/640 tris, ~0.37 ms/section (host x86_64). 495 tests;
   46 goldens; APKs a6e106da/dce722f2; AVD 4/4.
+- **5f-1a shadows infra** DONE increment (this change): `ShadowMap` (Depth32Float 1024², comparison sampler, depth-only pipeline, own bind group), texel-snapped orthographic light matrix from sun dir + camera, depth-only caster pass (opaque+cutout) in the real renderer, degenerate-sun fallback. NO receiver/shader/camera-layout change; goldens unchanged. 500 tests; APKs fb1dcca0/ca95fe33; AVD 4/4. 5f-1b (receivers) still open.
 - **5f-1 shadows** BLOCKED (scoping): `docs/audit/shadows-blocker.md`. Requires shared camera-layout/uniform + depth-only pass (core contract change); split into 5f-1a (resources+matrix+depth pass) then 5f-1b (receivers). No shadow code shipped; goldens preserved. Bedrock shadow parity UNKNOWN; ARM64 NOT VERIFIED.
 - **5 post-water audit** (this change): Phase 5 matrix (`docs/audit/phase5-completion.md`),
   geometry coverage guard (all 14 GeometrySpec families incl. fence gate), shadows

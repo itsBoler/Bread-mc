@@ -351,6 +351,179 @@ impl MeshStore {
     }
 }
 
+/// Directional shadow map infrastructure (Phase 5f-1a). Owns a depth texture,
+/// comparison sampler, depth-only pipeline, and the light-space matrix. Does
+/// NOT modify receiver shaders or the shared camera layout.
+pub struct ShadowMap {
+    _texture: wgpu::Texture,
+    view: wgpu::TextureView,
+    sampler: wgpu::Sampler,
+    pipeline: wgpu::RenderPipeline,
+    uniform_buffer: wgpu::Buffer,
+    bind_group: wgpu::BindGroup,
+    light_view_proj: Mat4,
+    enabled: bool,
+}
+
+const SHADOW_SIZE: u32 = 1024;
+const SHADOW_COVERAGE: f32 = 48.0; // half-extent in world units
+
+impl ShadowMap {
+    pub fn new(core: &RendererCore) -> Result<Self, RenderError> {
+        let texture = core.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("bread-shadow-depth"),
+            size: wgpu::Extent3d {
+                width: SHADOW_SIZE,
+                height: SHADOW_SIZE,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Depth32Float,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let sampler = core.device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("bread-shadow-sampler"),
+            compare: Some(wgpu::CompareFunction::LessEqual),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        let uniform_buffer = core.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("bread-shadow-uniform"),
+            size: 64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let bind_group_layout =
+            core.device
+                .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                    label: Some("bread-shadow-bind-group-layout"),
+                    entries: &[wgpu::BindGroupLayoutEntry {
+                        binding: 0,
+                        visibility: wgpu::ShaderStages::VERTEX,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Uniform,
+                            has_dynamic_offset: false,
+                            min_binding_size: wgpu::BufferSize::new(64),
+                        },
+                        count: None,
+                    }],
+                });
+        let bind_group = core.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("bread-shadow-bind-group"),
+            layout: &bind_group_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: uniform_buffer.as_entire_binding(),
+            }],
+        });
+        let shader = core
+            .device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("bread-shadow-shader"),
+                source: wgpu::ShaderSource::Wgsl(crate::shader::SHADOW_WGSL.into()),
+            });
+        let layout = core
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("bread-shadow-layout"),
+                bind_group_layouts: &[Some(&bind_group_layout)],
+                immediate_size: 0,
+            });
+        let pipeline = core
+            .device
+            .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("bread-shadow-pipeline"),
+                layout: Some(&layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_shadow"),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(crate::vertex::vertex_buffer_layout())],
+                },
+                fragment: None,
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleList,
+                    cull_mode: None,
+                    ..Default::default()
+                },
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: wgpu::TextureFormat::Depth32Float,
+                    depth_write_enabled: Some(true),
+                    depth_compare: Some(wgpu::CompareFunction::Less),
+                    stencil: wgpu::StencilState::default(),
+                    bias: wgpu::DepthBiasState::default(),
+                }),
+                multisample: wgpu::MultisampleState::default(),
+                multiview_mask: None,
+                cache: None,
+            });
+        Ok(Self {
+            _texture: texture,
+            view,
+            sampler,
+            pipeline,
+            uniform_buffer,
+            bind_group,
+            light_view_proj: Mat4::IDENTITY,
+            enabled: true,
+        })
+    }
+
+    pub fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+    pub fn set_enabled(&mut self, enabled: bool) {
+        self.enabled = enabled;
+    }
+    pub fn light_view_proj(&self) -> Mat4 {
+        self.light_view_proj
+    }
+    pub fn view(&self) -> &wgpu::TextureView {
+        &self.view
+    }
+    pub fn sampler(&self) -> &wgpu::Sampler {
+        &self.sampler
+    }
+    pub fn pipeline(&self) -> &wgpu::RenderPipeline {
+        &self.pipeline
+    }
+    pub fn bind_group(&self) -> &wgpu::BindGroup {
+        &self.bind_group
+    }
+    pub fn uniform_buffer(&self) -> &wgpu::Buffer {
+        &self.uniform_buffer
+    }
+
+    /// Recompute the texel-snapped orthographic light matrix from the sun
+    /// direction (towards the light) and camera position. Degenerate or
+    /// non-finite sun directions disable shadows safely.
+    pub fn update_matrix(&mut self, sun_dir: glam::Vec3, camera_pos: glam::Vec3) {
+        if !sun_dir.is_finite() || sun_dir.length_squared() < 1e-6 {
+            self.enabled = false;
+            return;
+        }
+        let dir = sun_dir.normalize();
+        let texel = (2.0 * SHADOW_COVERAGE) / SHADOW_SIZE as f32;
+        let center = (camera_pos / texel).round() * texel;
+        let eye = center + dir * 200.0;
+        let view = Mat4::look_at_rh(eye, center, glam::Vec3::Y);
+        let proj = Mat4::orthographic_rh(
+            -SHADOW_COVERAGE,
+            SHADOW_COVERAGE,
+            -SHADOW_COVERAGE,
+            SHADOW_COVERAGE,
+            0.1,
+            400.0,
+        );
+        self.light_view_proj = proj * view;
+    }
+}
+
 /// Per-frame render-pass statistics (diagnostics counters).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FrameRenderStats {
@@ -387,6 +560,7 @@ pub struct RenderWorld {
     ui_icon_buffers: Option<UiIconBuffers>,
     item_buffers: Option<MeshBuffers>,
     animator: Option<AtlasAnimator>,
+    shadow: ShadowMap,
 }
 
 struct UiBuffers {
@@ -603,6 +777,7 @@ impl RenderWorld {
             ui_icon_buffers: None,
             item_buffers: None,
             animator: None,
+            shadow: ShadowMap::new(core)?,
         })
     }
 
@@ -786,6 +961,13 @@ impl RenderWorld {
                 label: Some("bread-golden-encoder"),
             });
         let frustum = Frustum::from_view_projection(view_projection);
+        let visible = self.store.visible_sections(&frustum);
+        if let Some(lvp) = compute_light_matrix(
+            self.lighting.sun.direction,
+            camera_eye_from_vp(view_projection),
+        ) {
+            draw_shadow_pass(core, &mut encoder, &self.shadow, lvp, &visible, &mut stats);
+        }
         draw_store(
             &mut encoder,
             &view,
@@ -890,6 +1072,78 @@ fn sort_translucent<'a>(
             .then(a.key.cmp(&b.key))
     });
     v
+}
+
+/// Compute the deterministic, texel-snapped orthographic light matrix. Returns
+/// `None` for degenerate/non-finite sun directions (shadows disabled).
+fn compute_light_matrix(sun_dir: glam::Vec3, camera_pos: glam::Vec3) -> Option<Mat4> {
+    if !sun_dir.is_finite() || sun_dir.length_squared() < 1e-6 {
+        return None;
+    }
+    let dir = sun_dir.normalize();
+    let texel = (2.0 * SHADOW_COVERAGE) / SHADOW_SIZE as f32;
+    let center = (camera_pos / texel).round() * texel;
+    let eye = center + dir * 200.0;
+    let view = Mat4::look_at_rh(eye, center, glam::Vec3::Y);
+    let proj = Mat4::orthographic_rh(
+        -SHADOW_COVERAGE,
+        SHADOW_COVERAGE,
+        -SHADOW_COVERAGE,
+        SHADOW_COVERAGE,
+        0.1,
+        400.0,
+    );
+    Some(proj * view)
+}
+
+/// Depth-only shadow pass: render opaque+cutout casters into the shadow map.
+fn draw_shadow_pass(
+    core: &RendererCore,
+    encoder: &mut wgpu::CommandEncoder,
+    shadow: &ShadowMap,
+    light_vp: Mat4,
+    visible: &[&StoredSection],
+    stats: &mut FrameRenderStats,
+) {
+    if !shadow.is_enabled() {
+        return;
+    }
+    core.queue.write_buffer(
+        shadow.uniform_buffer(),
+        0,
+        bytemuck::cast_slice(&light_vp.to_cols_array()),
+    );
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("bread-shadow-pass"),
+        color_attachments: &[],
+        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+            view: shadow.view(),
+            depth_ops: Some(wgpu::Operations {
+                load: wgpu::LoadOp::Clear(1.0),
+                store: wgpu::StoreOp::Store,
+            }),
+            stencil_ops: None,
+        }),
+        occlusion_query_set: None,
+        timestamp_writes: None,
+        multiview_mask: None,
+    });
+    pass.set_pipeline(shadow.pipeline());
+    pass.set_bind_group(0, shadow.bind_group(), &[]);
+    for section in visible {
+        if let Some(b) = section.opaque.as_ref() {
+            pass.set_vertex_buffer(0, b.vertex_buffer.slice(..));
+            pass.set_index_buffer(b.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+            pass.draw_indexed(0..b.index_count, 0, 0..1);
+            stats.draw_calls += 1;
+        }
+        if let Some(b) = section.cutout.as_ref() {
+            pass.set_vertex_buffer(0, b.vertex_buffer.slice(..));
+            pass.set_index_buffer(b.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+            pass.draw_indexed(0..b.index_count, 0, 0..1);
+            stats.draw_calls += 1;
+        }
+    }
 }
 
 /// Record one render pass drawing every visible section (opaque first, then
@@ -1163,6 +1417,13 @@ impl SurfaceRenderer {
             });
         let frustum = Frustum::from_view_projection(view_projection);
         let mut stats = FrameRenderStats::default();
+        let visible = world.store.visible_sections(&frustum);
+        if let Some(lvp) = compute_light_matrix(
+            world.lighting.sun.direction,
+            camera_eye_from_vp(view_projection),
+        ) {
+            draw_shadow_pass(core, &mut encoder, &world.shadow, lvp, &visible, &mut stats);
+        }
         draw_store(
             &mut encoder,
             &view,
@@ -1472,5 +1733,54 @@ mod camera_eye_tests {
             .map(|s| s.key)
             .collect();
         assert_eq!(order, order2);
+    }
+}
+
+#[cfg(test)]
+mod shadow_tests {
+    use super::*;
+    use glam::Vec3;
+
+    #[test]
+    fn light_matrix_is_deterministic() {
+        let a = compute_light_matrix(Vec3::new(0.3, 0.8, 0.2), Vec3::new(1.0, 2.0, 3.0)).unwrap();
+        let b = compute_light_matrix(Vec3::new(0.3, 0.8, 0.2), Vec3::new(1.0, 2.0, 3.0)).unwrap();
+        assert_eq!(a.to_cols_array(), b.to_cols_array());
+    }
+
+    #[test]
+    fn degenerate_sun_disables() {
+        assert!(compute_light_matrix(Vec3::ZERO, Vec3::ZERO).is_none());
+        assert!(compute_light_matrix(Vec3::new(f32::NAN, 0.0, 0.0), Vec3::ZERO).is_none());
+        assert!(compute_light_matrix(Vec3::new(0.0, 1e-9, 0.0), Vec3::ZERO).is_none());
+    }
+
+    #[test]
+    fn texel_snapping_stabilizes_small_moves() {
+        // Two camera positions within one shadow texel -> identical matrix.
+        let texel = (2.0 * SHADOW_COVERAGE) / SHADOW_SIZE as f32;
+        let sun = Vec3::new(0.3, 0.8, 0.2);
+        // Start near the centre of a texel so a small move stays in it.
+        let p0 = Vec3::new(texel * 53.5, 3.0, texel * 53.5);
+        let p1 = p0 + Vec3::new(texel * 0.4, 0.0, 0.0);
+        let m0 = compute_light_matrix(sun, p0).unwrap();
+        let m1 = compute_light_matrix(sun, p1).unwrap();
+        assert_eq!(m0.to_cols_array(), m1.to_cols_array());
+        // Crossing a texel boundary changes the matrix.
+        let p2 = p0 + Vec3::new(texel * 2.0, 0.0, 0.0);
+        let m2 = compute_light_matrix(sun, p2).unwrap();
+        assert_ne!(m0.to_cols_array(), m2.to_cols_array());
+    }
+
+    #[test]
+    fn coverage_clips_outside_points() {
+        let center = Vec3::new(2.0, 3.0, 4.0);
+        let m = compute_light_matrix(Vec3::new(0.3, 0.8, 0.2), center).unwrap();
+        // A point well outside coverage maps beyond the [-1,1] light-space XY.
+        let outside = m.transform_point3(center + Vec3::new(200.0, 0.0, 0.0));
+        assert!(
+            outside.x.abs() > 1.0 || outside.y.abs() > 1.0,
+            "{outside:?}"
+        );
     }
 }

@@ -357,6 +357,22 @@ fn fs_cutout_pbr(in: VertexOutput) -> @location(0) vec4<f32> {
 }
 "#;
 
+/// Depth-only shadow vertex shader. Self-contained light-space transform.
+pub const SHADOW_WGSL: &str = r#"
+@group(0) @binding(0) var<uniform> light_vp: mat4x4<f32>;
+
+struct VsOut {
+    @builtin(position) position: vec4<f32>,
+};
+
+@vertex
+fn vs_shadow(@location(0) position: vec3<f32>) -> VsOut {
+    var out: VsOut;
+    out.position = light_vp * vec4<f32>(position, 1.0);
+    return out;
+}
+"#;
+
 #[cfg(test)]
 mod tests {
     use super::*;
