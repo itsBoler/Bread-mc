@@ -1896,6 +1896,7 @@ fn entities_match_golden() {
             uv: tile,
             tint: [200, 120, 80, 255],
             light: [255, 0, 0, 0],
+            rotation: [0.0, 0.0, 0.0],
         },
         bread_render::EntityInstance {
             position: [6.5, 1.2, 3.5],
@@ -1903,6 +1904,7 @@ fn entities_match_golden() {
             uv: tile,
             tint: [120, 200, 120, 255],
             light: [255, 0, 0, 0],
+            rotation: [0.0, 0.0, 0.0],
         },
     ];
     let sections = [SectionPos::new(0, 0, 0)];

@@ -627,4 +627,18 @@ emulator -list-avds → bread_test
 
 ## 12. Measured emulator facts worth reusing
 
-From `android-testing/README.md` (measured 2026-11-14): cold boot ≈ 60–70 s; guest RAM ≈ 2475 MB; emulator RSS ≈ 2.6 GB; `run-all.sh` ≈ 2 min end-to-end; 5-test suite ≈ 15–17 s. AVD is recreated on each `setup.sh` (in-guest data wiped). Do not raise AVD RAM above 2560 MB.
+From `android-testing/README.md` (measured 2026-11-14): cold boot ≈ 60–70 s; guest RAM ≈ 2475 MB; emulator RSS ≈ 2.6 GB; `run-all.sh` ≈ 2 min end-to-end; 5-test suite ≈ 15–17 s. AVD is recreated on each `setup.sh` (in-guest data wiped).
+
+## 10rr. Phase 6h-6 — entity rendering foundation (2026-11-15)
+
+**STATUS: DONE increment** (`60ded5ea`).
+
+- `bread_render::entity` module: `EntityInstance` (position, half-extents, uv, tint, light, rotation) + `build_entity_mesh()`.
+- `bread_render::RenderWorld::set_entities()` + entity draw pass (opaque, depth-tested, after items).
+- `bread_runtime::entity_render`: `EntityLike` trait, `EntityModelRegistry`, `build_instances()` (interpolation between previous/current positions).
+- `Game::entity_mesh()`: builds item entities from `World::items()`.
+- Android frame loop: `RenderWorld::set_entities()` each frame.
+- Tests: entity mesh six faces, empty mesh, rotation changes vertices, zero rotation is identity; interpolation, order-independence, model registry.
+- `entity_320x180.png` golden.
+- 515 tests/54 goldens; APKs faef36c4/f657c285; AVD 4/4.
+- Entity ground shadows NOT implemented (separate pass, Phase 6+). Bedrock entity model parity UNKNOWN. **ARM64 hardware: NOT VERIFIED.** Do not raise AVD RAM above 2560 MB.

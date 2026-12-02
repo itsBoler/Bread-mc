@@ -557,6 +557,8 @@ impl AndroidRenderer {
         self.render_world.set_camera(&self.core, view_projection);
         let item_mesh = self.game.item_mesh();
         self.render_world.set_items(&self.core, item_mesh);
+        let entity_mesh = self.game.entity_mesh();
+        self.render_world.set_entities(&self.core, entity_mesh);
         self.render_world
             .set_ui(&self.core, self.game.hud_overlay());
 

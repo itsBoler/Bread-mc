@@ -8,6 +8,7 @@
 //! Wiring: APK assets → `AtlasImage` + `BlockTable` (bread-android) →
 //! `Game` → `SectionMesher` → meshes → `RenderWorld` (bread-render).
 
+use crate::entity_render::build_instances;
 use bread_core::grid::{BlockPos, ChunkPos, SectionPos};
 use bread_render::{
     AnimationCatalog, BlockArt, FaceUv, ItemInstance, PerspectiveCamera, SectionMesher,
@@ -143,6 +144,10 @@ pub struct Game {
     /// Derived sky-light cache (separate channel; rebuilt from blocks).
     sky: SkyLightStore,
     glow_state: Option<StateId>,
+    /// Render-only previous entity positions for interpolation.
+    entity_prev: std::collections::HashMap<u64, [f64; 3]>,
+    /// Per-kind entity model registry.
+    entity_models: crate::entity_render::EntityModelRegistry,
     /// BREAD-defined interaction reach (blocks).
     reach: f64,
     fov_y_radians: f32,
@@ -397,6 +402,8 @@ impl Game {
             light: LightStore::new(),
             sky: SkyLightStore::new(),
             glow_state: None,
+            entity_prev: std::collections::HashMap::new(),
+            entity_models: crate::entity_render::EntityModelRegistry::new(),
             reach: DEFAULT_REACH,
             fov_y_radians: 55.0_f32.to_radians(),
             clear_color: [0.055, 0.075, 0.14, 1.0],
@@ -592,6 +599,27 @@ impl Game {
             items.push(hand);
         }
         build_item_mesh(&items)
+    }
+
+    /// Build the entity cube mesh for rendering, interpolating from previous
+    /// positions for smooth motion.
+    pub fn entity_mesh(&mut self) -> bread_render::Mesh {
+        let entities: Vec<bread_world::item_entity::ItemEntity> =
+            self.world.items().iter().copied().collect();
+        let instances = build_instances(
+            &entities,
+            &self.entity_prev,
+            1.0,
+            FaceUv::FULL,
+            |pos| {
+                let bp = BlockPos::new(pos[0] as i32, pos[1] as i32, pos[2] as i32);
+                self.light.get(bp)
+            },
+            &self.entity_models,
+        );
+        // Update previous positions for next-frame interpolation.
+        self.entity_prev = entities.iter().map(|e| (e.id, e.position)).collect();
+        bread_render::build_entity_mesh(&instances)
     }
 
     /// World-space position for the first-person held item, in front of the

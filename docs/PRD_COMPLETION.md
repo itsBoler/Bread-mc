@@ -2,7 +2,7 @@
 
 **Created:** 2026-11-14
 **Source of truth:** `docs/PRD.md` (664 lines) and `docs/MASTER_ENGINEERING_DIRECTIVE`
-**Latest accepted baseline:** `efae58ab` (Phase 6g-2 entity wall collision)
+**Latest accepted baseline:** `60ded5ea` (Phase 6 — entity rendering foundation)
 **Status legend:** DONE = implemented + validated · PARTIAL = subset implemented ·
 MISSING = absent · BLOCKED = external dependency · UNVERIFIED = implemented but lacks
 required reference/hardware validation.
@@ -40,7 +40,7 @@ measurements, limitations, and requirements satisfied.
 | 4 | World/chunk management | PARTIAL | sparse world/chunks, revision, deterministic streaming/cold parking, persistence, deterministic budgeted terrain generation + rendered terrain golden + per-frame budgeted gameplay-loop generation (BREAD-defined) | hardware memory validation |
 | 5 | Player movement/physics | PARTIAL | fixed-tick AABB controller, gravity/jump, collision table from state geometry, touch look/move/jump, first-person camera | Bedrock constants/parity, auto-step/sprint/swim/fly, hardware validation |
 | 6 | Block interaction/inventory | PARTIAL | raycast break/place, directional orientation, stacks/counts, held-break/drops, tools/durability, item entities/pickup/rendering, crafting model/panel, slot/player persistence, HUD/icons | vanilla item models, panel visual confirmation |
-| 7 | Entity simulation | PARTIAL | deterministic store, persistence and fixed-tick kinematic integration | Bedrock behaviors/AI/collision/rendering/spawn rules |
+| 7 | Entity simulation | PARTIAL | deterministic store, persistence and fixed-tick kinematic integration; entity rendering foundation (bounded box meshes, per-kind models, interpolation) | Bedrock behaviors/AI/collision/rendering/spawn rules |
 | 8 | Lighting/environmental rendering | PARTIAL | PBR, AO, sky, fog, goldens | water/translucency blocked; shadows/advanced lighting unspecified |
 | 9 | Accurate Bedrock redstone | PARTIAL | components, locking, burnout, replay/order, timer persistence, sticky push/retraction chains, corpora | Bedrock order parity, entities, live-client validation |
 | 10 | Android performance | UNVERIFIED | SwiftShader AVD + host benchmarks only | ARM64 hardware blocked |
@@ -141,7 +141,7 @@ measurements, limitations, and requirements satisfied.
 | Scheduled block updates | PARTIAL | UpdateQueue total order | integrate with world/registry |
 | Neighbor update handling | PARTIAL | engine schedules six neighbours deterministically | component-specific reactions |
 | Event queues | DONE (infrastructure) | deterministic EventQueue + block/section queues | consumers/gameplay events |
-| Entity updates | PARTIAL | deterministic store + fixed-tick integration + BREADW01 v2 persistence; item entities with v3 persistence | behavior/AI/collision/rendering |
+| Entity updates | PARTIAL | deterministic store + fixed-tick integration + BREADW01 v2 persistence; item entities with v3 persistence; entity rendering foundation (bounded box meshes, interpolation, model registry) | behavior/AI/collision/rendering |
 | Simulation state management | PARTIAL | world/scheduler/entities/events; BREADSIM1 persists tick, block updates and redstone timers; continuation tests | behavior consumers, streamer/world-save UX |
 | Deterministic testing | DONE | scheduler/queue tests | expand behavioral corpus |
 | Redstone components | PARTIAL | wire/repeater/torch/comparator/observer/piston/lamp states transition in the headless world; locking + burnout | slime/honey, behavior-handler breadth |
@@ -596,4 +596,5 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `e9381e64` | Phase 6h-3 | rendered terrain golden (4 generated chunks); 432 tests/35 goldens; APKs c3595cb7/7b3747b5; AVD 4/4 | PRD §6 |
 | `a96c3f76` | Phase 6h-4 | budgeted per-frame terrain generation in Game/Android loop; 432 tests/35 goldens; APKs 92bade61/a198f43a; AVD 4/4 | PRD §6 |
 | `efae58ab` | Phase 6g-2 | entity horizontal wall collision; 433 tests/35 goldens; APKs 729c0ea8/457b0b04; AVD 4/4 | PRD §6 |
-| (6h-5) | Phase 6h-5 | terrain persistence-contract test + chunk-gen baseline (host ~2.04 ms/chunk); 434 tests/35 goldens; APKs 729c0ea8/457b0b04 | PRD §6/§10 |
+| `(6h-5)` | Phase 6h-5 | terrain persistence-contract test + chunk-gen baseline (host ~2.04 ms/chunk); 434 tests/35 goldens; APKs 729c0ea8/457b0b04 | PRD §6/§10 |
+| `60ded5ea` | Phase 6h-6 | entity rendering foundation: `bread_render::entity` box mesh + `RenderWorld::set_entities`; `bread_runtime::entity_render` model registry + `build_instances` interpolation; `Game::entity_mesh()` + Android `set_entities`; 515 tests/54 goldens; APKs faef36c4/f657c285; AVD 4/4 | PRD §7.3 |
