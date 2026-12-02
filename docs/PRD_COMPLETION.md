@@ -291,6 +291,20 @@ no stale light). Exact Bedrock lighting is **UNKNOWN**; no parity claimed.
   **physical ARM64 NOT VERIFIED**; per-edit cost is within a 60 fps budget for
   occasional edits. 446 tests; 36 goldens; APKs bb5ebbcd/af8b3652; AVD 4/4.
 
+### Phase 5b–5e — Advanced rendering increments (BREAD-defined, inferred)
+
+- **5b-1** `fa4106f7`: block light applied to PBR material path (`pbr_block_light` golden).
+- **5b-2** `9497ab88`/`e35b9516` chain: smooth per-corner lighting (`face_light`/`face_sky`, `smooth_light` golden).
+- **5b-3** `31809920` chain: pane family fixture (`pane` golden).
+- **5c-1** `fa4106f7` chain: separate skylight channel (`SkyLightStore`, `recompute_skylight_region`, `skylight` golden).
+- **5c-2** `4462ff04`: skylight hardening (per-column sky-top cache) + environment intensity (`WorldLighting.skylight_intensity`, `env_sky_*` goldens).
+- **5d-1** `599beec3`: door/trapdoor fixtures (`doors_trapdoors` golden).
+- **5d-2** `345ad0ff`: coverage audit + composter fixtures (`composters` golden); golden reconciliation (none removed).
+- **5d-3** `800f3b7c`: cake/box fixtures (`cake_box` golden) + translucency design (`docs/audit/translucency-baseline.md`).
+- **5e-1** `a451cd6f`: generic translucent pass (`MATERIAL_TRANSLUCENT`, per-section back-to-front sort, `translucent` golden).
+- **5e-1 follow-up** `4d38503c`: camera-eye correctness (`camera_eye_from_vp` = VP⁻¹·(0,0,−1,0), verified vs real transforms) + water resource/geometry audit (`docs/audit/water-resources.md`, not implemented). 491 tests; 45 goldens; APKs dd3575f1/45e8835c; AVD 4/4.
+- **Limitations (all above):** per-section translucent sort only (within/cross-chunk per-quad overlap not guaranteed); partial-geometry flat-lit; single light channel (no skylight/day-night cycle); water not implemented. Bedrock parity **UNKNOWN**; physical ARM64 **NOT VERIFIED**.
+
 ### Phase 6 — World & simulation foundations
 
 **6a — Block states/properties, collision, interaction metadata**
@@ -550,6 +564,13 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `9497ab88` | Phase 7l | first-person held-item viewmodel (block/tool cube), item tint; 417 tests/34 goldens; APKs 99c49177/256ce16d; AVD 4/4 | PRD §5/§7 |
 | `a67e8637` | Phase 7m | dropped-item merging (same-state, stack-limited, deterministic); 419 tests/34 goldens; APKs 4181d16a/47bf803d; AVD 4/4 | PRD §7 |
 | `2ae921f7` | Phase 7n | shaped 3×3 crafting recipes (exact pattern), fixture recipe; 420 tests/34 goldens; APKs d89a9c17/52277133; AVD 4/4 | PRD §7 |
+| `fa4106f7` | Phase 5b-1 | block light on PBR path; pbr_block_light golden | PRD §5 |
+| `4462ff04` | Phase 5c-2 | skylight hardening + env intensity; env_sky goldens | PRD §5 |
+| `599beec3` | Phase 5d-1 | door/trapdoor fixtures; doors_trapdoors golden | PRD §5 |
+| `345ad0ff` | Phase 5d-2 | coverage audit + composter fixtures; composters golden | PRD §5 |
+| `800f3b7c` | Phase 5d-3 | cake/box fixtures; cake_box golden; translucency design | PRD §5 |
+| `a451cd6f` | Phase 5e-1 | generic translucent pass; translucent golden | PRD §5 |
+| `4d38503c` | Phase 5e-1 follow-up | camera-eye fix + water audit; 491 tests/45 goldens; APKs dd3575f1/45e8835c; AVD 4/4 | PRD §5 |
 | `8dd783a9` | Phase 6g | entity gravity + floor collision, engine tick; 422 tests/34 goldens; APKs 1afa5b35/6834cf2e; AVD 4/4 | PRD §6 |
 | `4a48ef5c` | Phase 6h-1 | deterministic terrain generator core (value-noise, order-independent); 428 tests | PRD §6 |
 | `f36e1b49` | Phase 6h-2 | budgeted Engine terrain generation + persistence; 431 tests; APKs c3595cb7/7b3747b5; AVD 4/4 | PRD §6 |
