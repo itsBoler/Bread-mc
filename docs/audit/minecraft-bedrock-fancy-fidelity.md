@@ -164,3 +164,6 @@ Added sources S8–S11 (`reference-index.md`): minecraft.wiki Graphics settings 
 **Future task (proposed):** *Entity ground shadows* — render a flat circular/quad blob under entities via a decal/quad in the world pass; acceptance: entity-following blob, no directional offset, deterministic, off by default, golden `entity_shadow_*`; Bedrock parity UNKNOWN until reference. Depends on entity rendering (Phase 6).
 
 **Status:** Bedrock Fancy parity still **UNKNOWN** (docs only, no runtime captures). Physical ARM64 NOT VERIFIED. Image capture BLOCKED.
+
+## 14. Entity ground shadow readiness (audit)
+See `docs/audit/entity-ground-shadow-readiness.md`. Entities are **not rendered** (no mesh/dimensions/interpolation); entity ground shadows are **BLOCKED** on Phase 6 entity rendering. Candidate: flat world-space quad (approach A), alpha-blended, depth-tested, before entity mesh, off by default. Phase 5f directional shadows remain off/isolated and not required. Bedrock Fancy entity-shadow parity UNKNOWN (docs only). Physical ARM64 NOT VERIFIED.
