@@ -1,0 +1,18 @@
+{
+  "id": "comparator_compare_side_equal",
+  "evidence_class": "VERIFIED_OFFICIAL",
+  "source": "https://learn.microsoft.com/en-us/minecraft/creator/documents/redstoneguide (2024-03-28): in compare mode a comparator outputs the back signal when the side signal is not stronger than the back signal",
+  "steps": 1,
+  "blocks": [
+    {"pos": [0, 1, 0], "state": "minecraft:redstone_block"},
+    {"pos": [1, 1, 0], "state": "minecraft:unpowered_comparator[minecraft:cardinal_direction=east,output_lit_bit=false,output_subtract_bit=false]"},
+    {"pos": [1, 1, 1], "state": "minecraft:redstone_block"},
+    {"pos": [2, 1, 0], "state": "minecraft:redstone_wire[redstone_east=none,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]"},
+    {"pos": [3, 1, 0], "state": "minecraft:redstone_lamp"}
+  ],
+  "expected": [
+    {"pos": [1, 1, 0], "state": "minecraft:powered_comparator[minecraft:cardinal_direction=east,output_lit_bit=true,output_subtract_bit=false]"},
+    {"pos": [2, 1, 0], "state": "minecraft:redstone_wire[redstone_east=side,redstone_north=none,redstone_signal=15,redstone_south=none,redstone_west=side]"},
+    {"pos": [3, 1, 0], "state": "minecraft:lit_redstone_lamp"}
+  ]
+}
