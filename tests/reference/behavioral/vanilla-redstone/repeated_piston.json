@@ -1,0 +1,20 @@
+{
+  "id": "repeated_piston",
+  "evidence_class": "COMMUNITY_DOCUMENTED",
+  "source": "Minecraft Wiki Piston (accessed 2026-11-15): a piston extends when powered and retracts when unpowered; a normal piston leaves the pushed block on retraction; repeated power cycles produce repeated extension/retraction",
+  "steps": 15,
+  "blocks": [
+    {"pos": [-2, 1, 0], "state": "minecraft:redstone_block"},
+    {"pos": [-1, 1, 0], "state": "minecraft:piston[facing_direction=4]"},
+    {"pos": [0, 1, 0], "state": "minecraft:stone"}
+  ],
+  "events": [
+    {"tick": 6, "blocks": [{"pos": [-2, 1, 0], "state": "minecraft:air"}]},
+    {"tick": 10, "blocks": [{"pos": [-2, 1, 0], "state": "minecraft:redstone_block"}]}
+  ],
+  "expected": [
+    {"pos": [-1, 1, 0], "state": "minecraft:piston[facing_direction=4]"},
+    {"pos": [0, 1, 0], "state": "minecraft:piston_arm_collision[facing_direction=4]"},
+    {"pos": [1, 1, 0], "state": "minecraft:stone"}
+  ]
+}
