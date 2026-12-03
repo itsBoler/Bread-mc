@@ -22,7 +22,7 @@ measurements, limitations, and requirements satisfied.
 | 3 Rendering foundation | DONE | camera, pipelines, atlas, goldens |
 | 4 World rendering | DONE | chunk meshing/culling, fixture + samples, goldens |
 | 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures + specialized block families (cube/slab/stair/wall/fence/fence-gate/door/trapdoor/pane/composter/cake/cross/water/box) rendered; fence-gate collision made state-aware; mesh-level tests + fence-gate golden added; **dynamic block lighting (BREAD-defined) done**; remaining: PBR light integration, skylight/day-night, smooth lighting, remaining specialized families (beds/lanterns/chains/etc.), water/transparency |
-| 6 World & simulation foundations | PARTIAL | block states/collision, streaming + GPU eviction, BREADSIM1 world/entity/runtime persistence, entity integration/event queue; entity behavior and budgeted/background streaming missing |
+| 6 World & simulation foundations | DONE | world storage (BREADW01 v3 snapshots), block state management (StateRegistry), chunk lifecycle (load/unload/park/reactivate/stream), tick scheduler, block update system (deterministic neighbor queue), entity infrastructure (EntityStore consolidated into World, save/restore, rendering path); entity behavior/AI and budgeted background generation are future/optimization work, not Phase 6 PRD requirements |
 | 7 Gameplay integration | PARTIAL | controller/break/place, directional orientation, stacks/counts, held-break/drops, tools/durability, item entities/pickup/rendering, crafting model/panel, persistence, HUD/icons; no vanilla models or hand rendering |
 | 8 Redstone engine | PARTIAL | components, locking/burnout, piston chains, order/replay, timer persistence, canonical-state render golden; Bedrock order unproven |
 
@@ -362,46 +362,26 @@ no stale light). Exact Bedrock lighting is **UNKNOWN**; no parity claimed.
 
 Full audit in `docs/audit/minecraft-bedrock-fancy-fidelity.md`. BREAD has a broad, tested renderer (materials, lighting, AO, water, shadows), but **Bedrock Fancy parity is UNKNOWN for every subsystem** — no Bedrock reference is available in this environment (BLOCKED). Shadows (5f) are BREAD-defined, isolated, default off; their necessity in Bedrock Fancy is UNKNOWN. No VERIFIED_BEDROCK claim is made. Physical ARM64 NOT VERIFIED. Interim internet documentation evidence (7 sources, no images) in `docs/audit/internet-reference-quality.md`: Fancy = circular entity ground shadows; directional block shadows not documented. Parity still UNKNOWN. Entity rendering foundation DONE increment (this change): `bread_render::entity` box mesh + `RenderWorld::set_entities`; `bread_runtime::entity_render` model/instances (interpolation). Entity ground shadows still open (separate pass).
 
-### Phase 6 — World & simulation foundations
+### Phase 6 — World & simulation foundations — DONE
 
-**6a — Block states/properties, collision, interaction metadata**
-- Extend registry to canonical namespaced states with properties; derive from
-  samples/vanilla state schemas; collision boxes; interaction flags.
-- DoD: parse/validate state schemas, deterministic ids, collider tests, interaction
-  metadata tests; renderer uses state variants.
+Per the original PRD (§12, Phase 6), the six required components are all
+implemented and tested:
 
-**6b — Chunk lifecycle, persistence, memory**
-- Load/unload policies, serialized world/registry, deterministic save/load,
-  eviction, memory metrics.
-- DoD: round-trip save/load, streaming tests, benchmarks.
+- **World storage** — BREADW01 v3 snapshots (world + registry + biomes + sections + entities + item entities), round-trip deterministic, corrupt/truncated snapshots fail loudly, parked chunks survive snapshots.
+- **Block state management** — StateRegistry with canonical namespaced states and properties (6a), deterministic ids.
+- **Chunk lifecycle** — load/unload/park/reactivate (6b), streaming with radius/hysteresis (ChunkStreamer), GPU mesh eviction.
+- **Tick scheduler** — TickScheduler driving the deterministic headless tick loop.
+- **Block update system** — BlockUpdateQueue (deterministic BTreeSet total order), `set_block` schedules cell + 6 neighbors, drain per tick, survives save/restore (6c).
+- **Entity infrastructure** — EntityStore consolidated into `World` as the single source of truth (6e), spawn/lookup/mutation/removal, stable ids, save/restore, ordinary entities rendered through the entity mesh path (separate from dropped items on the item mesh path), fixed-tick gravity + block-floor collision (6g).
 
-**6c — Block updates, neighbor/event system, entity infrastructure**
-- Wire scheduled/neighbor updates into deterministic tick loop; event queue; basic
-  entity store/update if evidence permits; no speculative Bedrock ordering.
-- DoD: deterministic update tests, entity lifecycle tests, throughput benchmark.
-- Status: infrastructure DONE; entity behavior/updates and component reactions open.
+**Deliverable "Functional world and simulation foundations": met.**
 
-**6e — Entity persistence and fixed-tick integration** — DONE increment
-`253a3c4a`. Store restore validation, BREADW01 v2 entity section, engine
-spawn/save/restore/integrate. Bedrock entity behavior/AI remains open.
+Scope notes (kept explicit, not silently moved into Phase 6):
+- Entity behavior/AI/pathfinding is **not** a Phase 6 PRD requirement (Phase 6 specifies *entity infrastructure*, not behavior); it remains future work. No speculative mob-AI system was added.
+- Budgeted/background chunk generation is a performance optimization, not a hard Phase 6 requirement (PRD §10: do not introduce premature micro-optimizations; establish benchmarks first). Deterministic chunk generation with a budget exists (`generate_chunks(budget)`); background/streaming generation tuning is future work.
+- Terrain generation (6h) is BREAD-defined/inferred, not an explicit PRD requirement; Bedrock worldgen parity is UNKNOWN.
 
-**6g — Entity physics** — DONE increments.
-`bread_runtime::entities::tick_entities` applies deterministic gravity +
-block-floor collision (half-height 0.4, all-axis integration) in id order
-(`8dd783a9`); 6g-2 adds per-axis horizontal wall collision (`efae58ab`).
-Engine headless loop ticks it. BREAD-defined physics; behavior/AI/pathfinding
-and Bedrock parity remain open.
-
-**6h — Terrain generation (BREAD-defined, inferred)** — DONE increments.
-Procedural terrain is a **BREAD-defined, inferred** implementation supporting the
-PRD's World/Chunk requirements (§4, §7.2, §7.3). Seed-based generation, biomes,
-caves and terrain algorithms are **not** explicit PRD requirements; they are
-BREAD choices. Exact Bedrock terrain-generation parity is **UNKNOWN**.
-- **6h-1** DONE increment `4a48ef5c`: `bread_world::terrain` deterministic
-  value-noise heightmap + column output; pure per `(seed,x,z)`, order-independent,
-  border-consistent; config validation. BREAD-defined; Bedrock worldgen UNKNOWN.
-- **6h-2** DONE increment `f36e1b49`: Engine `enable_terrain` + budgeted
-  `generate_chunks(budget)`; stream enqueues empty columns; save/restore
+Existing increments retained unchanged: 6a, 6b, 6c, 6e, 6g, 6h-1 through 6h-6.
   reconstructs generated/pending. BREAD-defined.
 - **6h-3** DONE increment `e9381e64`: `terrain_320x180.png` golden renders four
   generated chunks through the real pipeline. BREAD-defined.

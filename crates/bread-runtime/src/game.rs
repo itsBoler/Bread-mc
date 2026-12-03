@@ -1226,6 +1226,9 @@ fn slot_color(state: StateId) -> [f32; 3] {
 #[cfg(test)]
 mod tests {
     use super::{Game, GameAssets, crafting_panel_rects, hand_offset};
+    use bread_core::grid::BlockPos;
+    use crate::interaction::ItemKind;
+    use crate::player::PlayerInput;
 
     #[test]
     fn hand_offset_is_front_lower_right() {
@@ -1390,5 +1393,85 @@ mod tests {
             before, after,
             "entity mesh extraction must not mutate state"
         );
+    }
+
+    #[test]
+    fn gameplay_loop_is_reproducible() {
+        let mut game = test_game();
+        let stone = game.registry.find("bread:stone").unwrap();
+        let stairs = game.registry.find("bread:stairs_north").unwrap();
+
+        // 1. World load: player spawns at PLAYER_SPAWN.
+        let spawn = game.player().position;
+        assert!((spawn[0] - 18.5).abs() < 1e-6);
+        assert!((spawn[1] - 5.0).abs() < 1e-6);
+        assert!((spawn[2] - 24.5).abs() < 1e-6);
+
+        // 2. Movement + camera: look, then walk forward.
+        game.apply_touch_look([0.2, 0.0]);
+        game.tick_player(PlayerInput {
+            forward: 1.0,
+            ..PlayerInput::default()
+        });
+        let after_move = game.player().position;
+        assert_ne!(after_move, spawn, "player must move when walking forward");
+
+        // 3. Block interaction: place a stone block at the player's feet cell.
+        let feet = BlockPos::new(
+            after_move[0] as i32,
+            after_move[1].floor() as i32,
+            after_move[2] as i32,
+        );
+        game.world.set_block(feet, stone).unwrap();
+        assert_eq!(game.world.get_block(feet), stone, "placed block persists in world");
+
+        // 4. Inventory/item change: select the stairs slot.
+        game.select_slot(1);
+        assert_eq!(
+            game.inventory.selected_kind(),
+            Some(ItemKind::Block(stairs)),
+            "slot 1 selects stairs_north"
+        );
+
+        // 5. Entity lifecycle: spawn an ordinary entity.
+        game.world.spawn_entity("minecraft:pig", [1.0, 2.0, 3.0]);
+        assert_eq!(game.world.entity_count(), 1, "one ordinary entity spawned");
+
+        // 6. Block updates: frame update runs without error (mesh/build path).
+        let _updates = game.frame_update();
+
+        // 7. Save: capture player pose + hotbar (BREADP01).
+        let saved = game.player_state_bytes().unwrap();
+
+        // 8. Mutate state after saving: move player and change hotbar slot.
+        game.tick_player(PlayerInput {
+            forward: 1.0,
+            ..PlayerInput::default()
+        });
+        let moved = game.player().position;
+        assert_ne!(moved, after_move, "player moves again");
+        game.select_slot(2);
+        assert_ne!(
+            game.inventory.selected_kind(),
+            Some(ItemKind::Block(stairs)),
+            "hotbar changed after save"
+        );
+
+        // 9. Reload: restore the saved player state.
+        game.restore_player_state(&saved).unwrap();
+
+        // 10. Verify: player pose and hotbar restored; world (placed block) and
+        //     entity lifecycle state are NOT rolled back by player-state restore.
+        let restored = game.player().position;
+        assert!((restored[0] - after_move[0]).abs() < 1e-6, "x restored");
+        assert!((restored[1] - after_move[1]).abs() < 1e-6, "y restored");
+        assert!((restored[2] - after_move[2]).abs() < 1e-6, "z restored");
+        assert_eq!(
+            game.inventory.selected_kind(),
+            Some(ItemKind::Block(stairs)),
+            "hotbar restored to stairs"
+        );
+        assert_eq!(game.world.get_block(feet), stone, "placed block survives reload");
+        assert_eq!(game.world.entity_count(), 1, "spawned entity survives reload");
     }
 }
