@@ -1,7 +1,7 @@
 # ADR-0013 — Animated block textures (Phase 5, slice 7)
 
 **Date:** 2026-11-14 → follow-up completed 2026-12-03
-**Status:** ACCEPTED (engine + tests + goldens; Android path compiles; isolated S7 scene fixture added; ARM64 hardware NOT VERIFIED)
+**Status:** ACCEPTED (engine + tests + goldens; Android path compiles; x86_64 APK built, installed, launched, rendered on AVD; isolated S7 scene fixture added; ARM64 hardware NOT VERIFIED)
 **Scope:** Static block texture animation driven by `flipbook_textures.json`. No water/lava animation, no translucency, no atmospheric/sky changes. Fluid animation (water/lava) is validated host-side as texture animation only; no invented fluid movement/refraction/simulation.
 
 ---
@@ -132,16 +132,24 @@ stay static if used).
 - No mesh rebuild, no draw-call/vertex format change (24-byte vertex).
 - All 22 prior goldens unchanged; golden suite **25/25**.
 - Workspace tests pass; samples-gated tests pass; Clippy/formatting clean.
-- Android builds: arm64/x86_64 **compile only**; **40-file** BREAD-only asset audit;
-  clean-room reproducible. The APK ships the isolated **S7 validation scene**
-  (`assets/fixtures/s7/`) selected by a `<data_dir>/bread.scene` marker file
-  containing `s7`, so normal gameplay and prior goldens are untouched.
-- **APK validation: NOT VERIFIED** — no Android SDK/NDK available; APK never
-  built or installed.
-- **AVD validation: NOT VERIFIED** — no Android emulator run; no frame
-  captured on a device.
+- Android builds: arm64/x86_64 **compile**; x86_64 APK **built, installed,
+  launched, and rendered** on the x86_64 AVD (SwiftShader software rendering).
+  **40-file** BREAD-only asset audit; clean-room reproducible. The APK ships the
+  isolated **S7 validation scene** (`assets/fixtures/s7/`) selected by a
+  `<data_dir>/bread.scene` marker file containing `s7`, so normal gameplay and
+  prior goldens are untouched.
+- **APK validation: VERIFIED (x86_64 only)** — BREAD APK (`com.bread.engine`)
+  built with `scripts/build-android.sh x86_64`, installed via adb, launched via
+  `am start`, renderer initialized (atlas packed, PBR texture sets decoded),
+  frames presented (frame counter advancing, draw calls > 0), player state
+  restored. **ARM64 APK not built/installed.**
+- **AVD validation: VERIFIED (x86_64 only)** — BREAD APK ran on the
+  `bread_test` AVD (Pixel 5, API 34, SwiftShader), renderer bootstrapped,
+  frame counter advanced (45→147+ frames), 11 draw calls, 11,436 verts,
+  6,054 tris, player at spawn, no FATAL/crash/panic in logcat.
 - **Physical ARM64 validation: NOT VERIFIED** — separate standing requirement;
-  AVD/SwiftShader only.
+  x86_64 AVD/SwiftShader is not hardware performance and cannot substitute for
+  physical ARM64.
 
 ---
 

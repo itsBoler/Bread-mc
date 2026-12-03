@@ -66,9 +66,18 @@ This means **`blend_frames=true` must not be represented anywhere as full compat
 
 ## Validation status
 
-- **APK validation:** NOT VERIFIED — no Android SDK/NDK/emulator available in this environment; the APK was never built or installed.
-- **AVD validation:** NOT VERIFIED — no Android emulator was run; no frame was captured on a device.
-- **Physical ARM64 validation:** NOT VERIFIED — separate standing requirement; AVD/SwiftShader only.
+- **APK validation:** VERIFIED (x86_64 only) — BREAD APK (`com.bread.engine`)
+  built with `scripts/build-android.sh x86_64`, installed via adb, launched via
+  `am start`, renderer initialized (atlas packed, PBR texture sets decoded),
+  frames presented (frame counter advancing, draw calls > 0), player state
+  restored. **ARM64 APK not built/installed.**
+- **AVD validation:** VERIFIED (x86_64 only) — BREAD APK ran on the
+  `bread_test` AVD (Pixel 5, API 34, SwiftShader), renderer bootstrapped,
+  frame counter advanced (45→147+ frames), 11 draw calls, 11,436 verts,
+  6,054 tris, player at spawn, no FATAL/crash/panic in logcat.
+- **Physical ARM64 validation:** NOT VERIFIED — separate standing requirement;
+  x86_64 AVD/SwiftShader is not hardware performance and cannot substitute for
+  physical ARM64.
 - Host (x86_64) validation: VERIFIED — parser/catalog/GPU unit tests, samples-gated GPU tests on real vanilla water/lava strips, golden pairs, workspace tests, Clippy/fmt all pass.
 
 ## Required tests / work (tracked in ADR-0013)

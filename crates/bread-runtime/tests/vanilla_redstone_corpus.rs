@@ -180,10 +180,7 @@ fn vanilla_redstone_save_load_runtime() {
     )
     .expect("case parses");
 
-    fn build(
-        steps: u64,
-        case: &Value,
-    ) -> (World, VanillaWireSystem) {
+    fn build(steps: u64, case: &Value) -> (World, VanillaWireSystem) {
         let mut registry = StateRegistry::new();
         registry.register("minecraft:air").unwrap();
         registry.register("minecraft:stone").unwrap();
@@ -220,7 +217,9 @@ fn vanilla_redstone_save_load_runtime() {
         let id = registry2.find(name).unwrap();
         world_c.set_block(pos(&block["pos"]), id).unwrap();
     }
-    system_c.restore_runtime(&saved).expect("restore redstone runtime");
+    system_c
+        .restore_runtime(&saved)
+        .expect("restore redstone runtime");
     for _ in 0..2 {
         system_c.step(&mut world_c);
     }

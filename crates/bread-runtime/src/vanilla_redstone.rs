@@ -1172,7 +1172,10 @@ impl VanillaWireSystem {
             self.cached_scan = Some(self.scan(world));
             self.last_revision = Some(world.revision());
         }
-        self.cached_scan.as_ref().expect("scan just populated").clone()
+        self.cached_scan
+            .as_ref()
+            .expect("scan just populated")
+            .clone()
     }
 
     fn scan(&self, world: &World) -> Scan {

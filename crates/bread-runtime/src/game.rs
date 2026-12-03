@@ -1226,9 +1226,9 @@ fn slot_color(state: StateId) -> [f32; 3] {
 #[cfg(test)]
 mod tests {
     use super::{Game, GameAssets, crafting_panel_rects, hand_offset};
-    use bread_core::grid::BlockPos;
     use crate::interaction::ItemKind;
     use crate::player::PlayerInput;
+    use bread_core::grid::BlockPos;
 
     #[test]
     fn hand_offset_is_front_lower_right() {
@@ -1423,7 +1423,11 @@ mod tests {
             after_move[2] as i32,
         );
         game.world.set_block(feet, stone).unwrap();
-        assert_eq!(game.world.get_block(feet), stone, "placed block persists in world");
+        assert_eq!(
+            game.world.get_block(feet),
+            stone,
+            "placed block persists in world"
+        );
 
         // 4. Inventory/item change: select the stairs slot.
         game.select_slot(1);
@@ -1471,7 +1475,15 @@ mod tests {
             Some(ItemKind::Block(stairs)),
             "hotbar restored to stairs"
         );
-        assert_eq!(game.world.get_block(feet), stone, "placed block survives reload");
-        assert_eq!(game.world.entity_count(), 1, "spawned entity survives reload");
+        assert_eq!(
+            game.world.get_block(feet),
+            stone,
+            "placed block survives reload"
+        );
+        assert_eq!(
+            game.world.entity_count(),
+            1,
+            "spawned entity survives reload"
+        );
     }
 }

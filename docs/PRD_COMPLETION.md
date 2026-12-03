@@ -18,7 +18,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|
 | 0 Audit | DONE | `docs/audit/*` |
 | 1 Core engine | DONE | workspace, lifecycle, scheduler, tests |
-| 2 Android runtime | DONE (x86_64 AVD) | native APK, Vulkan, harness; ARM64 hardware NOT VERIFIED |
+| 2 Android runtime | DONE (x86_64 AVD) | native APK, Vulkan, harness; actual BREAD APK built, installed, launched, rendered on x86_64 AVD (SwiftShader); ARM64 hardware NOT VERIFIED |
 | 3 Rendering foundation | DONE | camera, pipelines, atlas, goldens |
 | 4 World rendering | DONE | chunk meshing/culling, fixture + samples, goldens |
 | 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures + specialized block families (cube/slab/stair/wall/fence/fence-gate/door/trapdoor/pane/composter/cake/cross/water/box) rendered; fence-gate collision made state-aware; mesh-level tests + fence-gate golden added; **dynamic block lighting (BREAD-defined) done**; remaining: PBR light integration, skylight/day-night, smooth lighting, remaining specialized families (beds/lanterns/chains/etc.), water/transparency |
