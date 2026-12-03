@@ -1,0 +1,15 @@
+{
+  "id": "cross_chunk_propagation",
+  "evidence_class": "COMMUNITY_DOCUMENTED",
+  "source": "Minecraft Wiki Redstone (accessed 2026-11-15): redstone signal propagates across chunk boundaries without degradation",
+  "steps": 2,
+  "blocks": [
+    {"pos": [15, 1, 0], "state": "minecraft:redstone_block"},
+    {"pos": [16, 1, 0], "state": "minecraft:redstone_wire[redstone_east=none,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]"},
+    {"pos": [17, 1, 0], "state": "minecraft:redstone_lamp"}
+  ],
+  "expected": [
+    {"pos": [16, 1, 0], "state": "minecraft:redstone_wire[redstone_east=side,redstone_north=none,redstone_signal=15,redstone_south=none,redstone_west=side]"},
+    {"pos": [17, 1, 0], "state": "minecraft:lit_redstone_lamp"}
+  ]
+}

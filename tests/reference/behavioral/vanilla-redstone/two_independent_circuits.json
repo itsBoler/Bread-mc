@@ -1,0 +1,20 @@
+{
+  "id": "two_independent_circuits",
+  "evidence_class": "COMMUNITY_DOCUMENTED",
+  "source": "Minecraft Wiki Redstone (accessed 2026-11-15): separate redstone circuits operate independently; power in one circuit does not affect another",
+  "steps": 2,
+  "blocks": [
+    {"pos": [0, 1, 0], "state": "minecraft:redstone_block"},
+    {"pos": [1, 1, 0], "state": "minecraft:redstone_wire[redstone_east=none,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]"},
+    {"pos": [2, 1, 0], "state": "minecraft:redstone_lamp"},
+    {"pos": [10, 1, 0], "state": "minecraft:redstone_block"},
+    {"pos": [11, 1, 0], "state": "minecraft:redstone_wire[redstone_east=none,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]"},
+    {"pos": [12, 1, 0], "state": "minecraft:redstone_lamp"}
+  ],
+  "expected": [
+    {"pos": [1, 1, 0], "state": "minecraft:redstone_wire[redstone_east=side,redstone_north=none,redstone_signal=15,redstone_south=none,redstone_west=side]"},
+    {"pos": [2, 1, 0], "state": "minecraft:lit_redstone_lamp"},
+    {"pos": [11, 1, 0], "state": "minecraft:redstone_wire[redstone_east=side,redstone_north=none,redstone_signal=15,redstone_south=none,redstone_west=side]"},
+    {"pos": [12, 1, 0], "state": "minecraft:lit_redstone_lamp"}
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "multi_repeater_chain",
+  "evidence_class": "COMMUNITY_DOCUMENTED",
+  "source": "Minecraft Wiki Redstone Repeater (accessed 2026-11-15): repeaters introduce delay proportional to setting; signal propagates through chained repeaters",
+  "steps": 8,
+  "blocks": [
+    {"pos": [0, 1, 0], "state": "minecraft:redstone_block"},
+    {"pos": [1, 1, 0], "state": "minecraft:unpowered_repeater[minecraft:cardinal_direction=east,repeater_delay=0]"},
+    {"pos": [2, 1, 0], "state": "minecraft:redstone_wire[redstone_east=none,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]"},
+    {"pos": [3, 1, 0], "state": "minecraft:unpowered_repeater[minecraft:cardinal_direction=east,repeater_delay=2]"},
+    {"pos": [4, 1, 0], "state": "minecraft:redstone_wire[redstone_east=none,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]"},
+    {"pos": [5, 1, 0], "state": "minecraft:redstone_lamp"}
+  ],
+  "expected": [
+    {"pos": [1, 1, 0], "state": "minecraft:powered_repeater[minecraft:cardinal_direction=east,repeater_delay=0]"},
+    {"pos": [2, 1, 0], "state": "minecraft:redstone_wire[redstone_east=side,redstone_north=none,redstone_signal=15,redstone_south=none,redstone_west=side]"},
+    {"pos": [3, 1, 0], "state": "minecraft:powered_repeater[minecraft:cardinal_direction=east,repeater_delay=2]"},
+    {"pos": [4, 1, 0], "state": "minecraft:redstone_wire[redstone_east=side,redstone_north=none,redstone_signal=15,redstone_south=none,redstone_west=side]"},
+    {"pos": [5, 1, 0], "state": "minecraft:lit_redstone_lamp"}
+  ]
+}
