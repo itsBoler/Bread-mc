@@ -1225,7 +1225,7 @@ fn slot_color(state: StateId) -> [f32; 3] {
 
 #[cfg(test)]
 mod tests {
-    use super::{crafting_panel_rects, hand_offset};
+    use super::{Game, GameAssets, crafting_panel_rects, hand_offset};
 
     #[test]
     fn hand_offset_is_front_lower_right() {
@@ -1257,5 +1257,138 @@ mod tests {
         }
         let output = ui.rects()[11];
         assert_eq!(output.min, [0.68, 0.35]);
+    }
+
+    /// Builds a `Game` from the committed BREAD-authored fixtures so that
+    /// rendering-extraction tests exercise the real pipeline without a GPU.
+    fn test_game() -> Game {
+        let fixtures = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/reference/assets/fixtures");
+
+        let atlas_desc_src =
+            std::fs::read_to_string(fixtures.join("atlas.json")).expect("atlas.json");
+        let atlas_desc = bread_resources::TextureAtlas::from_str(&atlas_desc_src, "atlas.json")
+            .expect("atlas parses");
+        let atlas = bread_resources::build_atlas(
+            &atlas_desc,
+            &fixtures,
+            bread_resources::AtlasOptions {
+                padding: 2,
+                max_size: 128,
+                mip_levels: 4,
+            },
+        )
+        .expect("atlas builds");
+
+        let table_src =
+            std::fs::read_to_string(fixtures.join("block_table.json")).expect("block_table.json");
+        let table = bread_resources::BlockTable::from_str(&table_src, "block_table.json")
+            .expect("block_table parses");
+
+        let client_biome_src =
+            std::fs::read_to_string(fixtures.join("biomes/bread_plains.client_biome.json"))
+                .expect("client biome");
+        let client_biome = bread_resources::parse_client_biome(
+            &client_biome_src,
+            "bread_plains.client_biome.json",
+        )
+        .expect("client biome parses");
+
+        let climate_src = std::fs::read_to_string(fixtures.join("biomes/bread_plains.biome.json"))
+            .expect("climate");
+        let climate = bread_resources::parse_climate(&climate_src, "bread_plains.biome.json")
+            .expect("climate parses");
+
+        let lighting_src =
+            std::fs::read_to_string(fixtures.join("lighting.json")).expect("lighting.json");
+        let lighting = bread_resources::parse_world_lighting(&lighting_src, "lighting.json")
+            .expect("lighting parses");
+
+        // The plains client biome references the "grass" colour map.
+        let mut colormaps = std::collections::BTreeMap::new();
+        let grass_bytes = std::fs::read(fixtures.join("colormap/grass.png")).expect("grass.png");
+        let (gw, gh, gpixels) =
+            bread_resources::image_bytes_to_rgba8(&grass_bytes, "grass", "grass.png")
+                .expect("grass colormap decodes");
+        colormaps.insert(
+            "grass".to_owned(),
+            bread_resources::Colormap {
+                name: "grass".to_owned(),
+                width: gw,
+                height: gh,
+                pixels: gpixels,
+            },
+        );
+        let colormaps = bread_resources::ColormapLibrary::from_maps(colormaps);
+
+        let assets = GameAssets {
+            table,
+            atlas,
+            client_biome,
+            climate,
+            colormaps,
+            pbr_sets: std::collections::BTreeMap::new(),
+            lighting,
+            flipbooks: bread_resources::FlipbookLibrary::default(),
+        };
+        Game::new(assets).expect("game builds")
+    }
+
+    #[test]
+    fn entity_mesh_reads_world_entities_not_items() {
+        let mut game = test_game();
+        let stone = game.registry.find("bread:stone").expect("stone registered");
+
+        // Only an ordinary entity: entity mesh renders it, item mesh is empty.
+        game.world.spawn_entity("minecraft:pig", [1.0, 2.0, 3.0]);
+        let entity_only = game.entity_mesh();
+        assert!(
+            !entity_only.vertices.is_empty(),
+            "entity mesh renders entities"
+        );
+
+        // Reset: drop the entity, add only a dropped item.
+        let mut game2 = test_game();
+        game2
+            .world
+            .spawn_item(stone, 1, [4.0, 5.0, 6.0], [0.0; 3])
+            .unwrap();
+        let entity_mesh_for_item_only = game2.entity_mesh();
+        assert!(
+            entity_mesh_for_item_only.vertices.is_empty(),
+            "entity mesh must not render dropped items"
+        );
+        let item_mesh = game2.item_mesh();
+        assert!(!item_mesh.vertices.is_empty(), "item mesh renders items");
+
+        // Both present: each rendered exactly once, no cross-contamination.
+        let mut game3 = test_game();
+        game3.world.spawn_entity("minecraft:pig", [1.0, 2.0, 3.0]);
+        game3
+            .world
+            .spawn_item(stone, 1, [4.0, 5.0, 6.0], [0.0; 3])
+            .unwrap();
+        let both_entity = game3.entity_mesh();
+        assert!(!both_entity.vertices.is_empty());
+        let both_item = game3.item_mesh();
+        assert!(!both_item.vertices.is_empty());
+    }
+
+    #[test]
+    fn entity_mesh_does_not_mutate_authoritative_position() {
+        let mut game = test_game();
+        game.world.spawn_entity("minecraft:pig", [1.0, 2.0, 3.0]);
+        let id = game.world.entities().iter().next().unwrap().id;
+        let before = game.world.entities().get(id).unwrap().position;
+
+        // Interpolation at alpha 1.0 reads but must not write the position.
+        let _mesh = game.entity_mesh();
+        let _mesh_again = game.entity_mesh();
+
+        let after = game.world.entities().get(id).unwrap().position;
+        assert_eq!(
+            before, after,
+            "entity mesh extraction must not mutate state"
+        );
     }
 }

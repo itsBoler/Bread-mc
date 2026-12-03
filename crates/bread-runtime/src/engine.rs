@@ -844,6 +844,30 @@ mod tests {
     }
 
     #[test]
+    fn removed_entities_do_not_reappear_after_reload() {
+        let mut a = Engine::initialize(EngineConfig::default()).unwrap();
+        let pig = a.spawn_entity("minecraft:pig", [1.0, 64.0, -2.0]);
+        let saved_with_entity = a.save_world();
+        assert_eq!(a.entity_count(), 1);
+
+        assert!(a.remove_entity(pig).is_some());
+        assert_eq!(a.entity_count(), 0);
+        let saved_without_entity = a.save_world();
+
+        // Restoring the snapshot taken while the entity existed brings it back.
+        let mut b = Engine::initialize(EngineConfig::default()).unwrap();
+        b.restore_world(&saved_with_entity).unwrap();
+        assert_eq!(b.entity_count(), 1);
+        assert!(b.entities().get(pig).is_some());
+
+        // Restoring the snapshot taken after removal does not resurrect it.
+        let mut c = Engine::initialize(EngineConfig::default()).unwrap();
+        c.restore_world(&saved_without_entity).unwrap();
+        assert_eq!(c.entity_count(), 0);
+        assert!(c.entities().get(pig).is_none());
+    }
+
+    #[test]
     fn chunk_streaming_is_deterministic_and_preserves_parked_blocks() {
         let config = StreamConfig::new(0, 0);
         let mut a = Engine::initialize(EngineConfig::default()).unwrap();

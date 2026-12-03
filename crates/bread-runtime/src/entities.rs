@@ -67,7 +67,7 @@ pub fn tick_entities(world: &mut World, is_solid: impl Fn(StateId) -> bool, dt: 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bread_world::StateId;
+    use bread_world::{EntityStore, StateId};
 
     const AIR: StateId = StateId(0);
     const STONE: StateId = StateId(1);
@@ -129,5 +129,44 @@ mod tests {
             a.entities().iter().next().unwrap().position,
             b.entities().iter().next().unwrap().position
         );
+    }
+
+    #[test]
+    fn entity_store_restore_rejects_empty_kind() {
+        let result = EntityStore::restore(std::iter::once(bread_world::Entity {
+            id: EntityId(0),
+            kind: String::new(),
+            position: [0.0; 3],
+            velocity: [0.0; 3],
+        }));
+        assert!(
+            result.is_err(),
+            "restore must reject an entity with an empty kind"
+        );
+    }
+
+    #[test]
+    fn entity_store_restore_rejects_duplicate_ids() {
+        let e1 = bread_world::Entity {
+            id: EntityId(5),
+            kind: "minecraft:pig".into(),
+            position: [0.0; 3],
+            velocity: [0.0; 3],
+        };
+        assert!(EntityStore::restore(std::iter::once(e1)).is_ok());
+        // Two entities sharing an id within one restore call are rejected.
+        let a = bread_world::Entity {
+            id: EntityId(5),
+            kind: "minecraft:pig".into(),
+            position: [0.0; 3],
+            velocity: [0.0; 3],
+        };
+        let b = bread_world::Entity {
+            id: EntityId(5),
+            kind: "minecraft:cow".into(),
+            position: [1.0; 3],
+            velocity: [0.0; 3],
+        };
+        assert!(EntityStore::restore([a, b].into_iter()).is_err());
     }
 }

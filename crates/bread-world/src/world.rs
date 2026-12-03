@@ -439,4 +439,49 @@ mod tests {
         assert!(w.has_chunk_data(ChunkPos::new(0, 0)));
         assert!(!w.has_chunk_data(ChunkPos::new(10, 0)));
     }
+
+    #[test]
+    fn entity_spawn_returns_stable_sequential_ids() {
+        let mut w = World::new(AIR);
+        let pig = w.spawn_entity("minecraft:pig", [1.0, 2.0, 3.0]);
+        let cow = w.spawn_entity("minecraft:cow", [4.0, 5.0, 6.0]);
+        assert_eq!(pig.0, 0);
+        assert_eq!(cow.0, 1);
+        assert_eq!(w.entity_count(), 2);
+    }
+
+    #[test]
+    fn entity_lookup_mutation_and_removal() {
+        let mut w = World::new(AIR);
+        let id = w.spawn_entity("minecraft:pig", [1.0, 2.0, 3.0]);
+        // Lookup.
+        let e = w.entities().get(id).unwrap();
+        assert_eq!(e.kind, "minecraft:pig");
+        assert_eq!(e.position, [1.0, 2.0, 3.0]);
+        // Mutation through the mutable accessor.
+        w.entities_mut().get_mut(id).unwrap().position = [7.0, 8.0, 9.0];
+        assert_eq!(w.entities().get(id).unwrap().position, [7.0, 8.0, 9.0]);
+        // Removal.
+        let removed = w.remove_entity(id).unwrap();
+        assert_eq!(removed.kind, "minecraft:pig");
+        assert!(w.entities().get(id).is_none());
+        assert_eq!(w.entity_count(), 0);
+    }
+
+    #[test]
+    fn remove_unknown_entity_returns_none() {
+        let mut w = World::new(AIR);
+        assert!(w.remove_entity(EntityId(42)).is_none());
+        assert_eq!(w.entity_count(), 0);
+    }
+
+    #[test]
+    fn entity_iteration_is_id_ordered() {
+        let mut w = World::new(AIR);
+        w.spawn_entity("minecraft:pig", [1.0, 0.0, 0.0]);
+        w.spawn_entity("minecraft:cow", [2.0, 0.0, 0.0]);
+        w.spawn_entity("minecraft:zombie", [3.0, 0.0, 0.0]);
+        let ids: Vec<_> = w.entities().iter().map(|e| e.id).collect();
+        assert_eq!(ids, vec![EntityId(0), EntityId(1), EntityId(2)]);
+    }
 }
