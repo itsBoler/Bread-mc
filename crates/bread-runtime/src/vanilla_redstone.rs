@@ -604,14 +604,22 @@ impl VanillaWireSystem {
         self.torches.retain(|pos, _| seen_torches.contains(pos));
 
         // Comparators are combinational analog components; iterate to a fixed
-        // point so chains settle deterministically within this tick.
+        // point so chains settle deterministically within this tick. Each
+        // comparator may change at most once per step to prevent uncontrolled
+        // oscillation in feedback circuits (comparator clocks). Chains still
+        // propagate within the step because each iteration re-scans the world
+        // after any block change (World::revision increments on set_block).
         let mut seen_comparators = BTreeSet::new();
+        let mut changed_comparators = BTreeSet::new();
         for _ in 0..16 {
             let scan = self.scan_if_dirty(world);
             let power = scan.graph.solve();
             let mut any = false;
             for entry in &scan.comparators {
                 seen_comparators.insert(entry.pos);
+                if changed_comparators.contains(&entry.pos) {
+                    continue;
+                }
                 let back = power.level(offset(entry.pos, entry.front.opposite()));
                 let sides = side_faces(entry.front)
                     .into_iter()
@@ -634,6 +642,7 @@ impl VanillaWireSystem {
                     self.comparators.insert(entry.pos, output);
                     if world.set_block(entry.pos, desired).is_ok() {
                         changed.push(entry.pos);
+                        changed_comparators.insert(entry.pos);
                     }
                     any = true;
                 }

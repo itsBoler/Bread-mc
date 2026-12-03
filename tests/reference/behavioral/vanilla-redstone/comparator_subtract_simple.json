@@ -1,11 +1,10 @@
 {
-  "id": "comparator_subtract_powered",
+  "id": "comparator_subtract_simple",
   "evidence_class": "VERIFIED_OFFICIAL",
   "source": "https://learn.microsoft.com/en-us/minecraft/creator/documents/redstoneguide (2024-03-28): in subtract mode a comparator outputs back signal minus side signal",
   "steps": 1,
   "blocks": [
-    {"pos": [-1, 1, 0], "state": "minecraft:redstone_block"},
-    {"pos": [0, 1, 0], "state": "minecraft:redstone_wire[redstone_east=side,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]"},
+    {"pos": [0, 1, 0], "state": "minecraft:redstone_block"},
     {"pos": [1, 1, 0], "state": "minecraft:unpowered_comparator[minecraft:cardinal_direction=east,output_lit_bit=false,output_subtract_bit=true]"},
     {"pos": [2, 1, 0], "state": "minecraft:redstone_wire[redstone_east=none,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]"},
     {"pos": [3, 1, 0], "state": "minecraft:redstone_lamp"}
