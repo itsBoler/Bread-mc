@@ -11,11 +11,13 @@ use bread_core::grid::{BlockPos, ChunkPos};
 use crate::biome::BiomeId;
 use crate::block::StateId;
 use crate::chunk::Chunk;
+use crate::entity::{Entity, EntityId, EntityStore};
 use crate::error::WorldError;
 use crate::item_entity::{ItemEntity, ItemEntityStore};
 use crate::section::SectionDelta;
 
-/// The authoritative world. Owns all block state; nothing else holds it.
+/// The authoritative world. Owns all block state and ordinary entities;
+/// nothing else holds them.
 #[derive(Clone, Debug)]
 pub struct World {
     default_state: StateId,
@@ -24,6 +26,8 @@ pub struct World {
     /// payloads so streaming actually frees their sparse section maps.
     cold_chunks: HashMap<ChunkPos, Vec<u8>>,
     items: ItemEntityStore,
+    /// Ordinary (non-item) entities: stable id, kind, position, velocity.
+    entities: EntityStore,
     revision: u64,
     /// Biome per chunk column (biome colours live in the resource layer).
     biomes: HashMap<ChunkPos, BiomeId>,
@@ -38,6 +42,7 @@ impl World {
             chunks: HashMap::new(),
             cold_chunks: HashMap::new(),
             items: ItemEntityStore::new(),
+            entities: EntityStore::new(),
             revision: 0,
             biomes: HashMap::new(),
         }
@@ -261,12 +266,41 @@ impl World {
         self.items.len()
     }
 
+    /// Ordinary (non-item) entities owned by this world.
+    pub fn entities(&self) -> &EntityStore {
+        &self.entities
+    }
+
+    /// Ordinary (non-item) entities owned by this world (mutable).
+    pub fn entities_mut(&mut self) -> &mut EntityStore {
+        &mut self.entities
+    }
+
+    /// Spawn an ordinary entity and return its stable id.
+    pub fn spawn_entity(&mut self, kind: impl Into<String>, position: [f64; 3]) -> EntityId {
+        self.entities.spawn(kind, position)
+    }
+
+    /// Remove an ordinary entity by id.
+    pub fn remove_entity(&mut self, id: EntityId) -> Option<Entity> {
+        self.entities.remove(id)
+    }
+
+    /// Number of ordinary entities in the world.
+    pub fn entity_count(&self) -> usize {
+        self.entities.len()
+    }
+
     pub(crate) fn insert_persisted_items(
         &mut self,
         items: impl IntoIterator<Item = ItemEntity>,
     ) -> Result<(), WorldError> {
         self.items = ItemEntityStore::restore(items)?;
         Ok(())
+    }
+
+    pub fn set_entities(&mut self, entities: EntityStore) {
+        self.entities = entities;
     }
 
     pub(crate) fn biome_map(&self) -> &HashMap<ChunkPos, BiomeId> {

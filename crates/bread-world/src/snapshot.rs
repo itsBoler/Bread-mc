@@ -40,7 +40,7 @@ pub struct WorldSnapshot {
 
 /// Serialize a world deterministically (empty entity store).
 pub fn encode_world(world: &World, states: &StateRegistry, biomes: &BiomeRegistry) -> Vec<u8> {
-    encode_world_with_entities(world, states, biomes, &EntityStore::new())
+    encode_world_with_entities(world, states, biomes, world.entities())
 }
 
 /// Serialize a world + entity store deterministically.
@@ -302,12 +302,14 @@ pub fn decode_world(bytes: &[u8]) -> Result<WorldSnapshot, WorldError> {
     if r.at != bytes.len() {
         return Err(WorldError::InvalidSnapshot("trailing bytes".into()));
     }
+    let restored_entities = EntityStore::restore(entities)?;
     world.insert_persisted_items(items)?;
+    world.set_entities(restored_entities.clone());
     Ok(WorldSnapshot {
         states,
         biomes,
         world,
-        entities: EntityStore::restore(entities)?,
+        entities: restored_entities,
     })
 }
 

@@ -603,9 +603,14 @@ impl Game {
 
     /// Build the entity cube mesh for rendering, interpolating from previous
     /// positions for smooth motion.
+    ///
+    /// Ordinary entities come from `world.entities()`. Dropped items are
+    /// rendered separately via [`Game::item_mesh`] and are deliberately not
+    /// included here, otherwise every dropped item would be drawn twice
+    /// (once through [`RenderWorld::set_items`] and once through
+    /// [`RenderWorld::set_entities`]).
     pub fn entity_mesh(&mut self) -> bread_render::Mesh {
-        let entities: Vec<bread_world::item_entity::ItemEntity> =
-            self.world.items().iter().copied().collect();
+        let entities: Vec<bread_world::Entity> = self.world.entities().iter().cloned().collect();
         let instances = build_instances(
             &entities,
             &self.entity_prev,
@@ -618,7 +623,7 @@ impl Game {
             &self.entity_models,
         );
         // Update previous positions for next-frame interpolation.
-        self.entity_prev = entities.iter().map(|e| (e.id, e.position)).collect();
+        self.entity_prev = entities.iter().map(|e| (e.id.0, e.position)).collect();
         bread_render::build_entity_mesh(&instances)
     }
 

@@ -44,7 +44,6 @@ pub struct Engine {
     default_state: StateId,
     world: World,
     biomes: BiomeRegistry,
-    entities: EntityStore,
     scheduler: TickScheduler,
     block_updates: BlockUpdateQueue,
     block_updates_processed: u64,
@@ -113,7 +112,6 @@ impl Engine {
             default_state,
             world,
             biomes: BiomeRegistry::new(),
-            entities: EntityStore::new(),
             scheduler,
             block_updates: BlockUpdateQueue::new(),
             block_updates_processed: 0,
@@ -154,8 +152,12 @@ impl Engine {
     /// Serialize the authoritative world, entities and in-flight simulation
     /// state (scheduler tick, pending block updates, redstone timers).
     pub fn save_world(&self) -> Vec<u8> {
-        let world =
-            encode_world_with_entities(&self.world, &self.registry, &self.biomes, &self.entities);
+        let world = encode_world_with_entities(
+            &self.world,
+            &self.registry,
+            &self.biomes,
+            self.world.entities(),
+        );
         let redstone = self
             .vanilla_wire
             .as_ref()
@@ -182,7 +184,7 @@ impl Engine {
         self.registry = snap.states;
         self.biomes = snap.biomes;
         self.world = snap.world;
-        self.entities = snap.entities;
+        self.world.set_entities(snap.entities);
         self.default_state = self.world.default_state_id();
         self.streamer = None;
         // Terrain generator config is not persisted; callers re-enable it. Any
@@ -233,23 +235,23 @@ impl Engine {
 
     /// Spawn a deterministic entity (ids allocated in order).
     pub fn spawn_entity(&mut self, kind: impl Into<String>, position: [f64; 3]) -> EntityId {
-        self.entities.spawn(kind, position)
+        self.world.spawn_entity(kind, position)
     }
 
     pub fn remove_entity(&mut self, id: EntityId) -> Option<bread_world::Entity> {
-        self.entities.remove(id)
+        self.world.remove_entity(id)
     }
 
     pub fn entity_count(&self) -> usize {
-        self.entities.len()
+        self.world.entity_count()
     }
 
     pub fn entities(&self) -> &EntityStore {
-        &self.entities
+        self.world.entities()
     }
 
     pub fn entities_mut(&mut self) -> &mut EntityStore {
-        &mut self.entities
+        self.world.entities_mut()
     }
 
     /// Place a block directly (used by tests/tooling; gameplay enters later).
@@ -416,12 +418,7 @@ impl Engine {
             let due = self.block_updates.drain_due(self.scheduler.tick());
             self.block_updates_processed += due.len() as u64;
             let air = self.world.default_state_id();
-            crate::entities::tick_entities(
-                &mut self.entities,
-                &self.world,
-                |state| state != air,
-                dt,
-            );
+            crate::entities::tick_entities(&mut self.world, |state| state != air, dt);
             // Headless item infrastructure: age/physics/despawn only. Any
             // non-air state is treated as a floor; full collision and pickup
             // live in the gameplay layer (Game).
@@ -441,7 +438,7 @@ impl Engine {
             world_revision: self.world.revision(),
             states_registered: self.registry.len(),
             block_updates_processed: self.block_updates_processed,
-            entity_count: self.entities.len(),
+            entity_count: self.world.entity_count(),
             redstone_changes: self.redstone_changes,
         };
         tracing::info!(

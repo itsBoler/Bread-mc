@@ -5,7 +5,7 @@
 //! or AI; full behavior/AI remains open.
 
 use bread_core::grid::BlockPos;
-use bread_world::{EntityStore, StateId, World};
+use bread_world::{EntityId, StateId, World};
 
 /// Downward acceleration (blocks/s²). BREAD-defined.
 pub const ENTITY_GRAVITY: f64 = 18.0;
@@ -16,18 +16,13 @@ pub const ENTITY_HALF_HEIGHT: f64 = 0.4;
 ///
 /// `is_solid` decides floor collision (Game passes the canonical collision
 /// table; headless passes a non-air approximation). Deterministic in id order.
-pub fn tick_entities(
-    entities: &mut EntityStore,
-    world: &World,
-    is_solid: impl Fn(StateId) -> bool,
-    dt: f64,
-) {
+pub fn tick_entities(world: &mut World, is_solid: impl Fn(StateId) -> bool, dt: f64) {
     if !dt.is_finite() || dt < 0.0 {
         return;
     }
-    let ids: Vec<bread_world::EntityId> = entities.iter().map(|e| e.id).collect();
+    let ids: Vec<EntityId> = world.entities().iter().map(|e| e.id).collect();
     for id in ids {
-        let Some(entity) = entities.get(id) else {
+        let Some(entity) = world.entities().get(id) else {
             continue;
         };
         let mut position = entity.position;
@@ -62,7 +57,7 @@ pub fn tick_entities(
             position[2] = entity.position[2];
             velocity[2] = 0.0;
         }
-        if let Some(stored) = entities.get_mut(id) {
+        if let Some(stored) = world.entities_mut().get_mut(id) {
             stored.position = position;
             stored.velocity = velocity;
         }
@@ -93,13 +88,12 @@ mod tests {
 
     #[test]
     fn entity_falls_and_rests_on_the_floor() {
-        let world = floor_world();
-        let mut entities = EntityStore::new();
-        let id = entities.spawn("minecraft:pig", [0.5, 5.0, 0.5]);
+        let mut world = floor_world();
+        let id = world.spawn_entity("minecraft:pig", [0.5, 5.0, 0.5]);
         for _ in 0..200 {
-            tick_entities(&mut entities, &world, solid, 0.05);
+            tick_entities(&mut world, solid, 0.05);
         }
-        let e = entities.get(id).unwrap();
+        let e = world.entities().get(id).unwrap();
         assert!((e.position[1] - (1.0 + ENTITY_HALF_HEIGHT)).abs() < 1e-6);
         assert_eq!(e.velocity, [0.0; 3]);
     }
@@ -111,31 +105,29 @@ mod tests {
         for y in 1..=3 {
             world.set_block(BlockPos::new(2, y, 0), STONE).unwrap();
         }
-        let mut entities = EntityStore::new();
-        let id = entities.spawn("minecraft:pig", [1.5, 1.4, 0.5]);
-        entities.get_mut(id).unwrap().velocity = [2.0, 0.0, 0.0];
+        let id = world.spawn_entity("minecraft:pig", [1.5, 1.4, 0.5]);
+        world.entities_mut().get_mut(id).unwrap().velocity = [2.0, 0.0, 0.0];
         for _ in 0..100 {
-            tick_entities(&mut entities, &world, solid, 0.05);
+            tick_entities(&mut world, solid, 0.05);
         }
-        let e = entities.get(id).unwrap();
+        let e = world.entities().get(id).unwrap();
         assert!(e.position[0] < 2.0, "entity entered the wall: {e:?}");
         assert_eq!(e.velocity[0], 0.0);
     }
 
     #[test]
     fn entity_physics_is_deterministic_across_stores() {
-        let world = floor_world();
-        let mut a = EntityStore::new();
-        let mut b = EntityStore::new();
-        a.spawn("minecraft:pig", [0.5, 4.0, 0.5]);
-        b.spawn("minecraft:pig", [0.5, 4.0, 0.5]);
+        let mut a = floor_world();
+        let mut b = floor_world();
+        a.spawn_entity("minecraft:pig", [0.5, 4.0, 0.5]);
+        b.spawn_entity("minecraft:pig", [0.5, 4.0, 0.5]);
         for _ in 0..50 {
-            tick_entities(&mut a, &world, solid, 0.05);
-            tick_entities(&mut b, &world, solid, 0.05);
+            tick_entities(&mut a, solid, 0.05);
+            tick_entities(&mut b, solid, 0.05);
         }
         assert_eq!(
-            a.iter().next().unwrap().position,
-            b.iter().next().unwrap().position
+            a.entities().iter().next().unwrap().position,
+            b.entities().iter().next().unwrap().position
         );
     }
 }
