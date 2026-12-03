@@ -229,9 +229,12 @@ Player controller/touch/collision (7a) — DONE increment
 
 Redstone engine (8) — PARTIAL (8a–8l)
   ├─ components/locking/burnout/step-up + runtime persistence — headless
-  ├─ Bedrock order parity/slime-honey/live reference — open
-  ├─ Bedrock behavioral corpus — 4 graph + 5 component + 13 world cases
-  └─ simulation-performance optimization — not started
+  ├─ Bedrock order parity — UNKNOWN (no published Bedrock intra-tick order; documented as reference-dependent blocker, not invented)
+  ├─ slime-honey — PARTIAL (sticky push/retract with 12-block limit implemented; corpus coverage: slime_piston_push, sticky_piston_retract, sticky_slime_retract, slime_multi_chain_push, honey_chain_push)
+  ├─ live-client validation — BLOCKED (no Bedrock client/device available)
+  ├─ Bedrock behavioral corpus — 4 graph + 18 world cases (wire, repeater, torch, comparator, observer, piston, slime, honey)
+  ├─ simulation-performance baseline — measured (64-wire circuit ~119 ms/step debug; idle-circuit cost from full-world scan documented)
+  └─ simulation-performance optimization — not started (no architecture change without measurement justification)
 
 Water/translucency (5-remaining)
   └─ BLOCKED: performance strategy on physical ARM64; no SwiftShader substitute
