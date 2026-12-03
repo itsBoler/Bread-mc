@@ -475,6 +475,11 @@ pub struct VanillaWireSystem {
     observers: BTreeMap<BlockPos, ObserverRuntime>,
     pistons: BTreeMap<BlockPos, PistonRuntime>,
     tick: u64,
+    /// Cached result of the last full-world scan, reused when nothing has
+    /// changed (World::revision unchanged). Avoids re-scanning every cell of
+    /// every loaded chunk on every tick when the circuit is idle.
+    cached_scan: Option<Scan>,
+    last_revision: Option<u64>,
 }
 
 #[derive(Clone, Debug)]
@@ -500,6 +505,8 @@ impl VanillaWireSystem {
             observers: BTreeMap::new(),
             pistons: BTreeMap::new(),
             tick: 0,
+            cached_scan: None,
+            last_revision: None,
         }
     }
 
@@ -513,7 +520,7 @@ impl VanillaWireSystem {
 
     /// Pure wire/lamp recomputation from current component states (no
     /// component timing). Useful for static edits and the 8d milestone.
-    pub fn sync(&self, world: &mut World) -> Vec<BlockPos> {
+    pub fn sync(&mut self, world: &mut World) -> Vec<BlockPos> {
         self.apply_static(world)
     }
 
@@ -522,7 +529,7 @@ impl VanillaWireSystem {
     /// states.
     pub fn step(&mut self, world: &mut World) -> Vec<BlockPos> {
         self.tick += 1;
-        let scan = self.scan(world);
+        let scan = self.scan_if_dirty(world);
         let power = scan.graph.solve();
         let mut changed = Vec::new();
         let mut seen_repeaters = BTreeSet::new();
@@ -600,7 +607,7 @@ impl VanillaWireSystem {
         // point so chains settle deterministically within this tick.
         let mut seen_comparators = BTreeSet::new();
         for _ in 0..16 {
-            let scan = self.scan(world);
+            let scan = self.scan_if_dirty(world);
             let power = scan.graph.solve();
             let mut any = false;
             for entry in &scan.comparators {
@@ -643,7 +650,7 @@ impl VanillaWireSystem {
         // Observers detect post-update front states and emit their pulse from
         // the back; a pulse change is propagated through wires/lamps in the
         // same game tick.
-        let scan = self.scan(world);
+        let scan = self.scan_if_dirty(world);
         let mut seen_observers = BTreeSet::new();
         let mut observer_changed = false;
         for entry in &scan.observers {
@@ -677,7 +684,7 @@ impl VanillaWireSystem {
             changed.extend(self.apply_static(world));
         }
 
-        let scan = self.scan(world);
+        let scan = self.scan_if_dirty(world);
         let power = scan.graph.solve();
         let mut seen_pistons = BTreeSet::new();
         let mut piston_changed = false;
@@ -1129,8 +1136,8 @@ impl VanillaWireSystem {
         changed.into_iter().collect()
     }
 
-    fn apply_static(&self, world: &mut World) -> Vec<BlockPos> {
-        let scan = self.scan(world);
+    fn apply_static(&mut self, world: &mut World) -> Vec<BlockPos> {
+        let scan = self.scan_if_dirty(world);
         if scan.graph.is_empty() {
             return Vec::new();
         }
@@ -1154,6 +1161,18 @@ impl VanillaWireSystem {
             }
         }
         changed
+    }
+
+    /// Scan the world, reusing the cached result when nothing has changed
+    /// since the last scan (`World::revision` unchanged). Returns a clone of
+    /// the cached scan. This avoids re-scanning every cell of every loaded
+    /// chunk on every tick when the redstone circuit is idle.
+    fn scan_if_dirty(&mut self, world: &World) -> Scan {
+        if self.last_revision != Some(world.revision()) {
+            self.cached_scan = Some(self.scan(world));
+            self.last_revision = Some(world.revision());
+        }
+        self.cached_scan.as_ref().expect("scan just populated").clone()
     }
 
     fn scan(&self, world: &World) -> Scan {
@@ -1575,7 +1594,7 @@ mod tests {
 
     #[test]
     fn vanilla_wire_line_stores_decayed_signal_and_connections() {
-        let (_, sys) = setup();
+        let (_, mut sys) = setup();
         let mut world = line_world(sys.states());
         let changed = sys.sync(&mut world);
         assert_eq!(changed.len(), 4);
@@ -1586,13 +1605,13 @@ mod tests {
         assert_eq!(wire_state_at(&world, &sys, 2).1, EAST | WEST);
         assert_eq!(wire_state_at(&world, &sys, 3).1, EAST | WEST);
         assert_eq!(world.get_block(pos(4, 1, 0)), sys.states().lamp_on());
-        let mutable = sys.clone();
+        let mut mutable = sys.clone();
         assert!(mutable.sync(&mut world).is_empty());
     }
 
     #[test]
     fn removing_the_source_de_energizes_wire_and_lamp() {
-        let (_, sys) = setup();
+        let (_, mut sys) = setup();
         let mut world = line_world(sys.states());
         sys.sync(&mut world);
         world.set_block(pos(0, 1, 0), sys.states().air()).unwrap();
@@ -1606,7 +1625,7 @@ mod tests {
 
     #[test]
     fn corner_wire_connections_are_directional() {
-        let (_, sys) = setup();
+        let (_, mut sys) = setup();
         let mut world = World::new(sys.states().air());
         world
             .set_block(pos(0, 1, 0), sys.states().redstone_block())
@@ -1632,7 +1651,7 @@ mod tests {
 
     #[test]
     fn wire_steps_up_a_solid_block_and_powers_the_upper_line() {
-        let (reg, sys) = setup();
+        let (reg, mut sys) = setup();
         let stone = reg.find("minecraft:stone").unwrap();
         let mut world = World::new(sys.states().air());
         world
@@ -1665,7 +1684,7 @@ mod tests {
 
     #[test]
     fn wire_steps_down_over_air() {
-        let (_, sys) = setup();
+        let (_, mut sys) = setup();
         let mut world = World::new(sys.states().air());
         world
             .set_block(pos(0, 2, 0), sys.states().redstone_block())
@@ -1690,7 +1709,7 @@ mod tests {
 
     #[test]
     fn isolated_wire_is_zero_with_no_connections() {
-        let (_, sys) = setup();
+        let (_, mut sys) = setup();
         let mut world = World::new(sys.states().air());
         world
             .set_block(pos(5, 5, 5), sys.states().wire_state(7, 15))
@@ -1704,7 +1723,7 @@ mod tests {
 
     #[test]
     fn unlighted_torch_and_unpowered_lamp_do_not_emit_power() {
-        let (_, sys) = setup();
+        let (_, mut sys) = setup();
         let mut world = World::new(sys.states().air());
         world
             .set_block(pos(0, 1, 0), sys.states().torch_state(Face::Down, false))
@@ -1722,7 +1741,7 @@ mod tests {
 
     #[test]
     fn sync_is_deterministic_for_identical_worlds() {
-        let (_, sys) = setup();
+        let (_, mut sys) = setup();
         let mut a = line_world(sys.states());
         let mut b = line_world(sys.states());
         assert_eq!(sys.sync(&mut a), sys.sync(&mut b));
@@ -2236,7 +2255,7 @@ mod tests {
 
     #[test]
     fn wire_weakly_powers_a_component_through_a_solid_block() {
-        let (reg, sys) = setup();
+        let (reg, mut sys) = setup();
         let stone = reg.find("minecraft:stone").unwrap();
         let mut world = World::new(sys.states().air());
         world

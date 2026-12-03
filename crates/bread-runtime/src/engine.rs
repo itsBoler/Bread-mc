@@ -394,7 +394,7 @@ impl Engine {
     /// Recompute vanilla wire signal/connection states and lamps. Returns the
     /// changed block positions.
     pub fn sync_vanilla_wire(&mut self) -> Vec<BlockPos> {
-        let Some(system) = self.vanilla_wire.as_ref() else {
+        let Some(system) = self.vanilla_wire.as_mut() else {
             return Vec::new();
         };
         system.sync(&mut self.world)
