@@ -1403,6 +1403,89 @@ fn doors_trapdoors_matches_golden() {
     compare_or_update_golden("doors_trapdoors_320x180.png", &pixels);
 }
 
+/// Fence-gate fixture states rendered through the real pipeline: a closed
+/// north gate, a closed east gate (different orientation), and an open north
+/// gate (bar swung aside, passage clear).
+#[test]
+fn fence_gate_matches_golden() {
+    let core = headless_core();
+    let atlas_image = load_fixture_atlas();
+
+    // Exact-named table entries so each geometry variant resolves directly.
+    let table_src = r#"{ "format_version": "1.0.0", "blocks": {
+        "bread:stone": { "geometry": "cube", "occlusion": "full", "material": "opaque", "textures": "face_side" },
+        "bread:fg_n_closed": { "geometry": "fence_gate_north", "occlusion": "none", "material": "opaque", "textures": "face_side" },
+        "bread:fg_e_closed": { "geometry": "fence_gate_east", "occlusion": "none", "material": "opaque", "textures": "face_side" },
+        "bread:fg_n_open": { "geometry": "fence_gate_north_open", "occlusion": "none", "material": "opaque", "textures": "face_side" }
+    } }"#;
+    let table = BlockTable::from_str(table_src, "fence_gate_table.json").unwrap();
+
+    let mut registry = StateRegistry::new();
+    for name in [
+        "bread:stone",
+        "bread:fg_n_closed",
+        "bread:fg_e_closed",
+        "bread:fg_n_open",
+    ] {
+        registry.register(name).unwrap();
+    }
+    let mut warnings = Vec::new();
+    let art = BlockArt::resolve(&registry, &table, &atlas_image, &mut warnings);
+    assert!(warnings.is_empty(), "{warnings:?}");
+
+    let stone = registry.find("bread:stone").unwrap();
+    let fg_n_closed = registry.find("bread:fg_n_closed").unwrap();
+    let fg_e_closed = registry.find("bread:fg_e_closed").unwrap();
+    let fg_n_open = registry.find("bread:fg_n_open").unwrap();
+    let air = StateId(0);
+    let mut world = World::new(air);
+    for x in 0..10 {
+        for z in 0..6 {
+            world.set_block(BlockPos::new(x, 0, z), stone).unwrap();
+        }
+    }
+    world
+        .set_block(BlockPos::new(2, 1, 2), fg_n_closed)
+        .unwrap();
+    world
+        .set_block(BlockPos::new(4, 1, 2), fg_e_closed)
+        .unwrap();
+    world.set_block(BlockPos::new(6, 1, 2), fg_n_open).unwrap();
+
+    let sections = [SectionPos::new(0, 0, 0)];
+    let mut mesher = SectionMesher::new();
+    mesher.mark_all_dirty(sections);
+    let updates = mesher.mesh_dirty(&world, &art, None, None, None);
+    let mut render_world = RenderWorld::new(
+        &core,
+        &atlas_image,
+        wgpu::Color {
+            r: 0.055,
+            g: 0.075,
+            b: 0.14,
+            a: 1.0,
+        },
+    )
+    .unwrap();
+    render_world.replace_meshes(&core, updates.into_iter().map(|(s, m, _)| (s, m)).collect());
+    let camera = PerspectiveCamera::look_at(
+        Vec3::new(4.5, 5.0, 9.0),
+        Vec3::new(4.0, 1.0, 2.0),
+        50.0_f32.to_radians(),
+        WIDTH as f32 / HEIGHT as f32,
+        0.1,
+        200.0,
+    )
+    .unwrap();
+    let vp = camera.view_projection();
+    render_world.set_camera(&core, vp);
+    let pixels = render_world
+        .render_to_texture(&core, vp, WIDTH, HEIGHT)
+        .unwrap();
+    assert_scene_content(&pixels, "fence gate");
+    compare_or_update_golden("fence_gate_320x180.png", &pixels);
+}
+
 /// Composter fill-level fixtures rendered through the real pipeline.
 #[test]
 fn composters_matches_golden() {

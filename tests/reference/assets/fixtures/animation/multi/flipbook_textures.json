@@ -1,0 +1,48 @@
+[
+    {
+        "flipbook_texture": "textures/blocks/face_anim",
+        "atlas_tile": "anim_a",
+        "frames": [3, 2, 1, 0],
+        "ticks_per_frame": 2
+    },
+    {
+        "flipbook_texture": "textures/blocks/face_anim_b",
+        "atlas_tile": "anim_b",
+        "ticks_per_frame": 3
+    },
+    {
+        "flipbook_texture": "textures/blocks/rep_anim",
+        "atlas_tile": "anim_rep",
+        "replicate": 2
+    },
+    {
+        "flipbook_texture": "textures/blocks/blend_anim",
+        "atlas_tile": "anim_blend",
+        "ticks_per_frame": 4,
+        "blend_frames": true
+    },
+    {
+        "flipbook_texture": "textures/blocks/face_anim",
+        "atlas_tile": "anim_alias",
+        "ticks_per_frame": 2
+    },
+    {
+        "flipbook_texture": "textures/blocks/face_top",
+        "atlas_tile": "static"
+    },
+    {
+        "flipbook_texture": "textures/blocks/face_bottom",
+        "atlas_tile": "anim_oor",
+        "frames": [0, 9]
+    },
+    {
+        "flipbook_texture": "textures/blocks/not_packed",
+        "atlas_tile": "not_packed",
+        "ticks_per_frame": 2
+    },
+    {
+        "flipbook_texture": "textures/blocks/face_anim",
+        "atlas_tile": "anim_a",
+        "atlas_index": 1
+    }
+]

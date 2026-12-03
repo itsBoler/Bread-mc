@@ -13,10 +13,11 @@ fn samples_flipbook_metadata_parses() {
     let src = std::fs::read_to_string(&path).unwrap();
     let lib = FlipbookLibrary::from_str(&src, &path.to_string_lossy()).unwrap();
     assert_eq!(
-        lib.len() + lib.variant_count(),
+        lib.len(),
         83,
-        "83 official block flipbook entries (variants counted separately)"
+        "all official block flipbook entries retained"
     );
+    assert_eq!(lib.variant_count(), 19, "64 tiles + 19 extra variants");
     assert!(lib.variant_count() > 0, "multi-variant tiles exist");
 
     let fire = lib.get("fire_0").expect("fire_0 flipbook");
@@ -26,8 +27,18 @@ fn samples_flipbook_metadata_parses() {
     let magma = lib.get("magma").expect("magma flipbook");
     assert_eq!(magma.ticks_per_frame, 10);
 
+    let bubble = lib.get("bubble_column_outer").expect("bubble animation");
+    assert_eq!(bubble.variant_index(), 0);
+    assert_eq!(bubble.frames.as_ref().map(Vec::len), Some(32));
+
+    let flow = lib.get("flowing_water_grey").expect("water flow");
+    assert_eq!(flow.replicate_factor(), 2, "flow strip pixel-size factor");
+    let lava_flow = lib.get("flowing_lava").expect("lava flow");
+    assert_eq!(lava_flow.replicate_factor(), 2);
+    assert_eq!(lava_flow.ticks_per_frame, 10);
+
     eprintln!(
-        "parsed flipbooks: unique={} variants={}",
+        "parsed flipbooks: entries={} extra_variants={}",
         lib.len(),
         lib.variant_count()
     );

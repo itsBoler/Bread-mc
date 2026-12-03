@@ -1,0 +1,29 @@
+{
+    "resource_pack_name": "bread-animation-multi-fixtures",
+    "texture_name": "atlas.animation.multi",
+    "padding": 2,
+    "num_mip_levels": 4,
+    "texture_data": {
+        "anim_a": {
+            "textures": "face_anim"
+        },
+        "anim_b": {
+            "textures": "face_anim_b"
+        },
+        "anim_rep": {
+            "textures": "rep_anim"
+        },
+        "anim_blend": {
+            "textures": "blend_anim"
+        },
+        "anim_alias": {
+            "textures": "face_anim"
+        },
+        "static": {
+            "textures": "face_top"
+        },
+        "anim_oor": {
+            "textures": "face_bottom"
+        }
+    }
+}

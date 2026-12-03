@@ -23,7 +23,9 @@ use raw_window_handle::{
     WindowHandle,
 };
 
-use bread_render::{FrameDiagnostics, RenderWorld, RendererCore, SurfaceRenderer};
+use bread_render::{
+    AnimationStats, FrameDiagnostics, RenderWorld, RendererCore, SurfaceRenderer, VisualTickClock,
+};
 use bread_resources::{
     AtlasOptions, BlockTable, ClientBiome, Climate, ColormapLibrary, FlipbookLibrary,
     LoadedTextureSet, TextureAtlas, TextureSet, build_atlas_with, image_bytes_to_rgba8,
@@ -103,20 +105,63 @@ fn read_asset(assets: &AssetManager, path: &str) -> Result<Vec<u8>, AndroidError
     Ok(bytes)
 }
 
+/// Asset path for `rel` under `assets/`, preferring a scene-specific
+/// subdirectory (`fixtures/<scene>/<rel>`) and falling back to the shared
+/// base fixtures (`fixtures/<rel>`). This is how an isolated validation scene
+/// (e.g. `s7`) ships its own animated tiles while reusing the base fixture
+/// textures.
+fn scene_rel(scene: &str, rel: &str) -> String {
+    if scene.is_empty() {
+        format!("fixtures/{rel}")
+    } else {
+        format!("fixtures/{scene}/{rel}")
+    }
+}
+
+/// Read one asset, trying the scene-prefixed path first then the base
+/// fixtures. Used for atlas tiles that a scene overrides (e.g. `s7_anim`)
+/// while every other tile still resolves from the shared fixtures.
+fn read_scene_asset(
+    assets: &AssetManager,
+    scene: &str,
+    rel: &str,
+) -> Result<Vec<u8>, AndroidError> {
+    let primary = scene_rel(scene, rel);
+    if let Ok(bytes) = read_asset(assets, &primary) {
+        return Ok(bytes);
+    }
+    if !scene.is_empty() {
+        let fallback = scene_rel("", rel);
+        if let Ok(bytes) = read_asset(assets, &fallback) {
+            return Ok(bytes);
+        }
+        return Err(AndroidError::Asset(fallback));
+    }
+    Err(AndroidError::Asset(primary))
+}
+
 /// Load the embedded fixture assets from APK assets: block table, atlas
 /// description, tile images, biome definition and colour maps. The APK ships
 /// only BREAD's synthetic fixtures; the loading path is exactly what a real
 /// resource pack would use.
-fn load_fixture_assets(assets: &AssetManager) -> Result<GameAssets, AndroidError> {
-    let table_src = read_asset(assets, "fixtures/block_table.json")?;
-    let table_src = String::from_utf8(table_src)
-        .map_err(|e| AndroidError::Asset(format!("fixtures/block_table.json is not UTF-8: {e}")))?;
-    let table = BlockTable::from_str(&table_src, "fixtures/block_table.json")?;
+///
+/// `scene` selects an isolated validation scene (e.g. `"s7"`). Empty means
+/// the default fixture scene; both ship only BREAD-authored fixtures.
+fn load_fixture_assets(assets: &AssetManager, scene: &str) -> Result<GameAssets, AndroidError> {
+    let table_src = read_scene_asset(assets, scene, "block_table.json")?;
+    let table_src = String::from_utf8(table_src).map_err(|e| {
+        AndroidError::Asset(format!(
+            "{}: not UTF-8",
+            scene_rel(scene, "block_table.json")
+        ))
+    })?;
+    let table = BlockTable::from_str(&table_src, &scene_rel(scene, "block_table.json"))?;
 
-    let desc_src = read_asset(assets, "fixtures/atlas.json")?;
-    let desc_src = String::from_utf8(desc_src)
-        .map_err(|e| AndroidError::Asset(format!("fixtures/atlas.json is not UTF-8: {e}")))?;
-    let desc = TextureAtlas::from_str(&desc_src, "fixtures/atlas.json")?;
+    let desc_src = read_scene_asset(assets, scene, "atlas.json")?;
+    let desc_src = String::from_utf8(desc_src).map_err(|e| {
+        AndroidError::Asset(format!("{}: not UTF-8", scene_rel(scene, "atlas.json")))
+    })?;
+    let desc = TextureAtlas::from_str(&desc_src, &scene_rel(scene, "atlas.json"))?;
 
     let atlas = build_atlas_with(
         &desc,
@@ -126,18 +171,18 @@ fn load_fixture_assets(assets: &AssetManager) -> Result<GameAssets, AndroidError
             mip_levels: 4,
         },
         &|frame| {
-            let path = |p: &str| format!("fixtures/{p}");
             let rel = if std::path::Path::new(&frame.path).extension().is_some() {
-                path(&frame.path)
+                frame.path.clone()
             } else {
-                path(&format!("{}.png", frame.path))
+                format!("{}.png", frame.path)
             };
-            let bytes =
-                read_asset(assets, &rel).map_err(|e| bread_resources::AtlasError::TileLoad {
+            let bytes = read_scene_asset(assets, scene, &rel).map_err(|e| {
+                bread_resources::AtlasError::TileLoad {
                     key: frame.path.clone(),
                     path: rel.clone().into(),
                     message: e.to_string(),
-                })?;
+                }
+            })?;
             image_bytes_to_rgba8(&bytes, &frame.path, &rel)
         },
     )?;
@@ -177,7 +222,7 @@ fn load_fixture_assets(assets: &AssetManager) -> Result<GameAssets, AndroidError
         .map_err(|e| AndroidError::Asset(format!("fixtures/lighting.json is not UTF-8: {e}")))?;
     let lighting = parse_world_lighting(&lighting_src, "fixtures/lighting.json")?;
 
-    let flipbooks = load_flipbooks(assets)?;
+    let flipbooks = load_flipbooks(assets, scene)?;
 
     Ok(GameAssets {
         table,
@@ -191,14 +236,15 @@ fn load_fixture_assets(assets: &AssetManager) -> Result<GameAssets, AndroidError
     })
 }
 
-fn load_flipbooks(assets: &AssetManager) -> Result<FlipbookLibrary, AndroidError> {
-    let path = "fixtures/flipbook_textures.json";
-    let Ok(src) = read_asset(assets, path) else {
+fn load_flipbooks(assets: &AssetManager, scene: &str) -> Result<FlipbookLibrary, AndroidError> {
+    let path = scene_rel(scene, "flipbook_textures.json");
+    let Ok(src) = read_asset(assets, &path) else {
+        // A scene with no flipbook file runs without animation.
         return Ok(FlipbookLibrary::default());
     };
     let src = String::from_utf8(src)
         .map_err(|e| AndroidError::Asset(format!("{path} is not UTF-8: {e}")))?;
-    FlipbookLibrary::from_str(&src, path).map_err(AndroidError::from)
+    FlipbookLibrary::from_str(&src, &path).map_err(AndroidError::from)
 }
 
 /// Load `fixtures/pbr/*.texture_set.json` and every layer it references
@@ -274,8 +320,10 @@ pub struct AndroidRenderer {
     game: Game,
     render_world: RenderWorld,
     diagnostics: FrameDiagnostics,
+    /// Visual animation clock: fixed 20 Hz, independent of frame rate, with a
+    /// bounded stall clamp and pause/reset semantics.
+    animation_clock: VisualTickClock,
     animation_tick: u64,
-    animation_accum: std::time::Duration,
     last_animation_frame: Instant,
     touch: TouchInput,
     sim_accum: std::time::Duration,
@@ -296,8 +344,20 @@ impl AndroidRenderer {
         let width = window.width().max(0) as u32;
         let height = window.height().max(0) as u32;
 
+        // An optional marker file (`<data_dir>/bread.scene`) selects a scene
+        // outside normal gameplay (e.g. the isolated S7 validation scene).
+        // Absent or unreadable → the default fixture scene.
+        let scene = player_data_dir
+            .as_ref()
+            .and_then(|dir| std::fs::read_to_string(dir.join("bread.scene")).ok())
+            .map(|s| s.trim().to_owned())
+            .unwrap_or_default();
+        if !scene.is_empty() {
+            tracing::info!(scene, "scene marker selected");
+        }
+
         // Load fixture assets and build the authoritative world.
-        let game_assets = load_fixture_assets(assets)?;
+        let game_assets = load_fixture_assets(assets, &scene)?;
         let atlas_image = game_assets.atlas.clone();
         let mut game = Game::new(game_assets)?;
         let player_data_path = player_data_dir.map(|dir| dir.join("bread_player.dat"));
@@ -370,8 +430,8 @@ impl AndroidRenderer {
             game,
             render_world,
             diagnostics: FrameDiagnostics::new(),
+            animation_clock: VisualTickClock::new(20),
             animation_tick: 0,
-            animation_accum: std::time::Duration::ZERO,
             last_animation_frame: Instant::now(),
             touch: TouchInput::new(touch_size.0.max(1), touch_size.1.max(1)),
             sim_accum: std::time::Duration::ZERO,
@@ -409,6 +469,22 @@ impl AndroidRenderer {
         }
     }
 
+    /// Drop any pending visual-animation time when the activity is paused so
+    /// the pause gap is not replayed as a catch-up burst on resume.
+    pub fn on_animation_pause(&mut self) {
+        self.animation_clock.discard_pending();
+        tracing::debug!("animation clock pending time discarded on pause");
+    }
+
+    /// Drop any pending visual-animation time when the activity resumes and
+    /// re-anchor the wall-clock sample so the resume gap does not advance the
+    /// animation.
+    pub fn on_animation_resume(&mut self) {
+        self.animation_clock.discard_pending();
+        self.last_animation_frame = Instant::now();
+        tracing::debug!("animation clock pending time discarded on resume");
+    }
+
     /// Feed one Android motion event into the platform-neutral touch layout.
     pub fn on_motion(&mut self, event: &MotionEvent<'_>) {
         match event.action() {
@@ -443,20 +519,34 @@ impl AndroidRenderer {
         let start = Instant::now();
 
         // Visual texture animation clock: fixed 20 Hz, independent of the
-        // simulation and of frame rate.
+        // simulation and of frame rate. A long stall (app suspended, debugger
+        // break) is clamped instead of replayed as a catch-up burst; the
+        // elapsed wall-clock gap is discarded on pause/resume.
         let now = Instant::now();
-        self.animation_accum += now.duration_since(self.last_animation_frame);
+        let ticks = self
+            .animation_clock
+            .advance(now.duration_since(self.last_animation_frame));
         self.last_animation_frame = now;
-        let tick = std::time::Duration::from_millis(50);
-        if self.animation_accum >= tick {
-            let ticks = (self.animation_accum.as_millis() / 50) as u64;
-            self.animation_accum -= tick * ticks as u32;
+        if ticks > 0 {
             self.animation_tick += ticks;
-            if let Err(e) = self
+            match self
                 .render_world
-                .advance_animation(&self.core, self.animation_tick)
+                .advance_animation_with_stats(&self.core, self.animation_tick)
             {
-                tracing::warn!("texture animation update failed: {e}");
+                Ok(stats) => {
+                    if stats.changed_tiles > 0 {
+                        tracing::info!(
+                            target: "BREAD-animation",
+                            animation_tick = self.animation_tick,
+                            active_tiles = stats.active_tiles,
+                            changed_tiles = stats.changed_tiles,
+                            uploaded_bytes = stats.uploaded_bytes,
+                            cpu_ms = format_args!("{:.2}", stats.cpu.as_secs_f64() * 1000.0),
+                            "texture animation frame advanced"
+                        );
+                    }
+                }
+                Err(e) => tracing::warn!("texture animation update failed: {e}"),
             }
         }
 

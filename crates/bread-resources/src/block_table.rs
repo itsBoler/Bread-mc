@@ -625,6 +625,54 @@ impl BlockDef {
                     max: [15.0, 8.0, 15.0],
                 }])
             })()),
+            GeometrySpec::FenceGate { cardinal, open, .. } => Some({
+                // Collision for a fence gate mirrors its rendered posts, but an
+                // open gate leaves the passage clear (no bar) so players and
+                // entities can walk through. `in_wall` is parsed and stored on
+                // the GeometrySpec but does not change collision: the renderer
+                // does not differentiate it either, and Bedrock's exact
+                // in_wall collision semantics are UNKNOWN.
+                let (post1, post2) = match cardinal {
+                    CardinalDirection::North | CardinalDirection::South => (
+                        StateBox {
+                            min: [2.0, 0.0, 6.0],
+                            max: [6.0, 16.0, 10.0],
+                        },
+                        StateBox {
+                            min: [10.0, 0.0, 6.0],
+                            max: [14.0, 16.0, 10.0],
+                        },
+                    ),
+                    CardinalDirection::East | CardinalDirection::West => (
+                        StateBox {
+                            min: [6.0, 0.0, 2.0],
+                            max: [10.0, 16.0, 6.0],
+                        },
+                        StateBox {
+                            min: [6.0, 0.0, 10.0],
+                            max: [10.0, 16.0, 14.0],
+                        },
+                    ),
+                };
+                if open {
+                    // Open gate: posts only, the bar swings aside. The 3/16-wide
+                    // gap between the posts is passable.
+                    Ok(vec![post1, post2])
+                } else {
+                    // Closed gate: posts plus the bar filling the gap.
+                    let bar = match cardinal {
+                        CardinalDirection::North | CardinalDirection::South => StateBox {
+                            min: [2.0, 6.0, 7.0],
+                            max: [14.0, 10.0, 9.0],
+                        },
+                        CardinalDirection::East | CardinalDirection::West => StateBox {
+                            min: [7.0, 6.0, 2.0],
+                            max: [9.0, 10.0, 14.0],
+                        },
+                    };
+                    Ok(vec![post1, post2, bar])
+                }
+            }),
             _ => None,
         }
     }
@@ -1422,6 +1470,81 @@ mod tests {
                 cake.collision_boxes_for(&props(&[("bite_counter", &bites.to_string())]));
             assert_eq!(collision[0].min, boxes[0].min);
             assert_eq!(collision[0].max, boxes[0].max);
+        }
+    }
+
+    #[test]
+    fn fence_gate_collision_is_state_aware() {
+        let table = BlockTable::from_str(
+            r#"{ "format_version": "1.0.0", "blocks": {
+                "a:gate_closed": { "geometry": "fence_gate_north", "occlusion": "none", "material": "opaque", "textures": "t" },
+                "a:gate_open":   { "geometry": "fence_gate_north_open", "occlusion": "none", "material": "opaque", "textures": "t" }
+            } }"#,
+            "gate.json",
+        )
+        .unwrap();
+        let closed_gate = table.get("a:gate_closed").unwrap();
+        let open_gate = table.get("a:gate_open").unwrap();
+
+        // Closed gate: posts plus bar (3 boxes).
+        let closed = closed_gate
+            .special_boxes(&props(&[
+                ("minecraft:cardinal_direction", "north"),
+                ("open_bit", "false"),
+            ]))
+            .unwrap()
+            .unwrap();
+        assert_eq!(closed.len(), 3, "closed gate has posts + bar");
+        let closed_height = closed
+            .iter()
+            .map(|b| b.max[1] - b.min[1])
+            .max_by(|a, b| a.partial_cmp(b).unwrap())
+            .unwrap();
+        assert!(
+            (closed_height - 16.0).abs() < 1e-6,
+            "posts span full height"
+        );
+
+        // Open gate: posts only (2 boxes), bar removed -> passage clear.
+        let open = open_gate
+            .special_boxes(&props(&[
+                ("minecraft:cardinal_direction", "north"),
+                ("open_bit", "true"),
+            ]))
+            .unwrap()
+            .unwrap();
+        assert_eq!(open.len(), 2, "open gate has posts only");
+        let gap = open[1].min[0] - open[0].max[0];
+        assert!((gap - 4.0).abs() < 1e-6, "open gate leaves a 4/16 passage");
+
+        // All four cardinal orientations produce a non-empty closed gate.
+        for facing in ["north", "south", "east", "west"] {
+            let boxes = closed_gate
+                .special_boxes(&props(&[
+                    ("minecraft:cardinal_direction", facing),
+                    ("open_bit", "false"),
+                ]))
+                .unwrap()
+                .unwrap();
+            assert_eq!(boxes.len(), 3, "closed {facing} gate has posts + bar");
+            let has_bar = boxes.iter().any(|b| {
+                // The bar is the box whose height is 4/16 (6..10).
+                (b.max[1] - b.min[1] - 4.0).abs() < 1e-6
+            });
+            assert!(has_bar, "closed {facing} gate includes a bar");
+        }
+
+        // Open gates are passable: collision_boxes_for matches special_boxes.
+        for facing in ["north", "south", "east", "west"] {
+            let collision = open_gate.collision_boxes_for(&props(&[
+                ("minecraft:cardinal_direction", facing),
+                ("open_bit", "true"),
+            ]));
+            assert_eq!(
+                collision.len(),
+                2,
+                "open {facing} gate collision is posts only"
+            );
         }
     }
 

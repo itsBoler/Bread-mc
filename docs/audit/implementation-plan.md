@@ -264,16 +264,27 @@ PBR/MER resource path; lighting/fog/sky/water remain not started.
 - No vertex-format, pipeline, draw-call, or per-frame change.
 - 225 workspace tests; sky/fog optimization remains hardware-blocked.
 
-## 8h. Phase 5 slice 7 — animated block textures (DONE 2026-11-14)
+## 8h. Phase 5 slice 7 — animated block textures (DONE 2026-11-14; follow-up 2026-12-03)
 
-**STATUS: DONE 2026-11-14** (ADR-0013).
-- Parsed official flipbook metadata (83 entries; frames/ticks orders).
+**STATUS: DONE** (ADR-0013).
+- Parsed official flipbook metadata (83 entries; frames/ticks orders; `variant_count()` = 19 extra variants).
 - Base atlas tile resolves to `#0`; animator updates the frame-0 slot at all mip
-  levels only on frame changes (1,360 bytes per 16×16 tile change).
-- No vertex/shader/pipeline/mesh/draw changes; explicit tick clock.
-- Goldens at tick 0/4; prior 22 goldens unchanged; 235 tests; 25 goldens.
-- Blend/replicate/multi-variant and fluid animation deferred.
-- Next: block-state properties (Phase 6a), then specialized blocks (S8).
+  levels only on frame changes (1,360 bytes per 16×16 tile change; 5,440 per 32×32).
+- `replicate` validated (power-of-two) and pixelated with regenerated mips; variant 0
+  resolved; `atlas_index`/`atlas_tile_variant` must match; out-of-range frames and
+  invalid geometry diagnosed via `AnimationCatalog::skipped()`.
+- `blend_frames` parsed but hard-switch used (community default conflict unresolved).
+- `AtlasAnimator::replacing()` forces full re-upload on resource reload (no stale
+  pixels/mappings); mismatched atlas size/mip count rejected before upload.
+- No vertex/shader/pipeline/mesh/draw changes; explicit tick clock. Dedicated visual
+  20 Hz clock (`VisualTickClock`) with 250 ms stall clamp and pause/resume discard;
+  Android lifecycle wired (pause/resume discard pending time).
+- Goldens at tick 0/4; prior 22 goldens unchanged; 515 workspace tests; samples-gated
+  GPU tests on real vanilla water/lava strips; isolated S7 validation scene fixture
+  (`assets/fixtures/s7/`, `bread.scene` marker) animates a BREAD-authored 8-frame
+  `face_top` strip (`ticks_per_frame=8`, `blend_frames=true`).
+- Clippy/formatting clean; Android arm64/x86_64 compile; BREAD-only asset audit clean.
+- Blend/multi-variant/fluid/PBR-layer animation deferred; ARM64 hardware NOT VERIFIED.
 
 ## 8i. Phase 6 foundation — states, collision, block updates (PARTIAL, 2026-11-14)
 

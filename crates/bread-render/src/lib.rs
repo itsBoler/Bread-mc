@@ -29,7 +29,10 @@ pub mod ui;
 pub mod vertex;
 
 mod error;
-pub use animation::{AnimationCatalog, AtlasAnimator};
+pub use animation::{
+    AnimationCatalog, AnimationSkipReason, AnimationStats, AtlasAnimator, SkippedAnimation,
+    VisualTickClock,
+};
 pub use camera::{PLACEHOLDER_FOV_Y_RADIANS, PerspectiveCamera};
 pub use chunk::{
     BlockArt, BlockVisual, MaterialKind, MeshBuildStats, SectionMesher, SectionMeshes,

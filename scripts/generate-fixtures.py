@@ -9,6 +9,7 @@ Run with any Python 3 + Pillow:
     android-testing-venv/bin/python scripts/generate-fixtures.py
 """
 
+import json
 from pathlib import Path
 
 from PIL import Image
@@ -211,6 +212,120 @@ def face_anim():
     return img
 
 
+def solid_strip(colors, size=16, band=False):
+    """Vertical animation strip; each frame a solid colour (optionally banded)."""
+    img = Image.new("RGBA", (size, size * len(colors)), (0, 0, 0, 0))
+    for frame, color in enumerate(colors):
+        for y in range(size):
+            for x in range(size):
+                if band and (x + y + frame * 3) % 8 < 4:
+                    img.putpixel((x, frame * size + y), color)
+                elif not band:
+                    img.putpixel((x, frame * size + y), color)
+                else:
+                    img.putpixel((x, frame * size + y), (24, 24, 24, 255))
+    return img
+
+
+def fine_checker_strip(colors, size=32):
+    """1px checker frames: makes replicate's pixel-size change observable."""
+    img = Image.new("RGBA", (size, size * len(colors)), (0, 0, 0, 0))
+    for frame, (even, odd) in enumerate(colors):
+        for y in range(size):
+            for x in range(size):
+                img.putpixel(
+                    (x, frame * size + y),
+                    even if (x + y) % 2 == 0 else odd,
+                )
+    return img
+
+
+def s7_animated_strip(frames=32, size=32):
+    """BREAD-authored vanilla-shaped 32x1024 fluid-style animation strip."""
+    palette = [
+        (220, 40, 30), (240, 120, 30), (245, 210, 40), (80, 210, 70),
+        (40, 200, 190), (40, 120, 240), (110, 60, 220), (220, 60, 180),
+    ]
+    img = Image.new("RGBA", (size, size * frames), (0, 0, 0, 255))
+    for frame in range(frames):
+        base = palette[frame % len(palette)]
+        bar = (frame * 2) % size
+        for y in range(size):
+            for x in range(size):
+                color = base
+                if bar <= x < bar + 6:
+                    color = (245, 245, 235)
+                elif (x // 4 + y // 4) % 2 == 0:
+                    color = (max(0, base[0] - 45), max(0, base[1] - 45), max(0, base[2] - 45))
+                img.putpixel((x, frame * size + y), (*color, 255))
+    return img
+
+
+def face_anim_b():
+    """BREAD-authored 3-frame strip with different timing from face_anim."""
+    return solid_strip(
+        [(190, 40, 210, 255), (40, 190, 210, 255), (210, 190, 40, 255)],
+        band=True,
+    )
+
+
+def blend_anim():
+    """Four distinct frames used to observe cross-fade blending."""
+    return solid_strip(
+        [
+            (230, 40, 40, 255),
+            (230, 160, 40, 255),
+            (40, 200, 90, 255),
+            (60, 110, 240, 255),
+        ],
+        band=True,
+    )
+
+
+def rep_anim():
+    """Two 32x32 checker frames used to observe replicate pixelation."""
+    return fine_checker_strip(
+        [((230, 230, 230, 255), (20, 20, 20, 255)),
+         ((20, 220, 210, 255), (10, 20, 80, 255))],
+        size=32,
+    )
+
+
+def write_s7_fixtures():
+    """Derive the isolated S7 scene assets from the normal fixture atlas.
+
+    Only the S7 scene selects this atlas; normal gameplay keeps the static
+    face_top tile, so existing goldens are untouched. `face_top` becomes a
+    32-frame 32x1024 synthetic fluid-style strip (BREAD-authored, not Mojang
+    data) and the flipbook blends adjacent frames.
+    """
+    base = json.loads((OUT / "atlas.json").read_text())
+    s7 = {
+        "resource_pack_name": "bread-s7-fixtures",
+        "texture_name": "atlas.s7",
+        "padding": base["padding"],
+        "num_mip_levels": base["num_mip_levels"],
+        "texture_data": dict(base["texture_data"]),
+    }
+    s7["texture_data"]["face_top"] = {"textures": "s7_anim"}
+    s7_dir = OUT / "s7"
+    s7_dir.mkdir(parents=True, exist_ok=True)
+    (s7_dir / "atlas.json").write_text(json.dumps(s7, indent=4) + "\n")
+    flipbook = [
+        {
+            "flipbook_texture": "textures/blocks/s7_anim",
+            "atlas_tile": "face_top",
+            "ticks_per_frame": 8,
+            "blend_frames": True,
+        }
+    ]
+    (s7_dir / "flipbook_textures.json").write_text(
+        json.dumps(flipbook, indent=4) + "\n"
+    )
+    print(f"wrote {s7_dir / 'atlas.json'}")
+    print(f"wrote {s7_dir / 'flipbook_textures.json'}")
+
+
 def colormap_grass():
     """BREAD-authored 16x16 colour map (dry -> lush green ramp).
 
@@ -237,6 +352,10 @@ def main():
     save(face_grass_tint(), "face_grass_tint.png")
     save(face_leaves_tint(), "face_leaves_tint.png")
     save(face_anim(), "face_anim.png")
+    save(face_anim_b(), "face_anim_b.png")
+    save(blend_anim(), "blend_anim.png")
+    save(rep_anim(), "rep_anim.png")
+    save(s7_animated_strip(frames=8, size=16), "s7_anim.png")
     save(face_top(), "pbr/face_top.png")
     save(face_top_mers(), "pbr/face_top_mers.png")
     save(face_top_normal(), "pbr/face_top_normal.png")
@@ -257,6 +376,7 @@ def main():
     save(pbr_normal_mers(), "pbr/pbr_normal_mers.png")
     save(pbr_normal_map(), "pbr/pbr_normal_normal.png")
     save(colormap_grass(), "colormap/grass.png")
+    write_s7_fixtures()
 
 
 if __name__ == "__main__":

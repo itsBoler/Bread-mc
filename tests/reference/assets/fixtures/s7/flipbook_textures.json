@@ -1,0 +1,8 @@
+[
+    {
+        "flipbook_texture": "textures/blocks/s7_anim",
+        "atlas_tile": "face_top",
+        "ticks_per_frame": 8,
+        "blend_frames": true
+    }
+]

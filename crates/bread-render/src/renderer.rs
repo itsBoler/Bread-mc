@@ -18,7 +18,7 @@ use bread_core::grid::{ChunkPos, SectionPos};
 use bread_resources::AtlasImage;
 use glam::Mat4;
 
-use crate::animation::{AnimationCatalog, AtlasAnimator};
+use crate::animation::{AnimationCatalog, AnimationStats, AtlasAnimator};
 use crate::chunk::SectionMeshes;
 use crate::error::RenderError;
 use crate::frustum::{Aabb, Frustum};
@@ -848,15 +848,37 @@ impl RenderWorld {
         self.animator = Some(AtlasAnimator::new(catalog));
     }
 
+    /// Replace the animation catalog on a live atlas (resource reload).
+    ///
+    /// Unlike [`Self::set_animations`], the first update after replacement
+    /// re-uploads every clip, so pixels/tile mappings from the previous
+    /// catalog cannot survive the reload even when the visual state matches.
+    pub fn replace_animations(&mut self, catalog: AnimationCatalog) {
+        self.animator = Some(AtlasAnimator::replacing(catalog));
+    }
+
     /// Advance texture animation to `tick`, uploading only changed frames.
     pub fn advance_animation(
         &mut self,
         core: &RendererCore,
         tick: u64,
     ) -> Result<u64, RenderError> {
+        Ok(self
+            .advance_animation_with_stats(core, tick)?
+            .uploaded_bytes)
+    }
+
+    /// Advance texture animation and report upload/cost diagnostics.
+    pub fn advance_animation_with_stats(
+        &mut self,
+        core: &RendererCore,
+        tick: u64,
+    ) -> Result<AnimationStats, RenderError> {
         match self.animator.as_mut() {
-            Some(animator) => animator.advance_to_tick(core, &mut self.atlas_texture, tick),
-            None => Ok(0),
+            Some(animator) => {
+                animator.advance_to_tick_with_stats(core, &mut self.atlas_texture, tick)
+            }
+            None => Ok(AnimationStats::default()),
         }
     }
 

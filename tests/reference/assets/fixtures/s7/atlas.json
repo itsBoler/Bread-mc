@@ -1,0 +1,53 @@
+{
+    "resource_pack_name": "bread-s7-fixtures",
+    "texture_name": "atlas.s7",
+    "padding": 2,
+    "num_mip_levels": 4,
+    "texture_data": {
+        "face_top": {
+            "textures": "s7_anim"
+        },
+        "face_side": {
+            "textures": "face_side"
+        },
+        "face_bottom": {
+            "textures": "face_bottom"
+        },
+        "face_grass_tint": {
+            "textures": "face_grass_tint"
+        },
+        "face_leaves_tint": {
+            "textures": "face_leaves_tint"
+        },
+        "missing": {
+            "textures": "missing_texture"
+        },
+        "pbr_metal": {
+            "textures": "pbr_metal"
+        },
+        "pbr_rough": {
+            "textures": "pbr_rough"
+        },
+        "pbr_emissive": {
+            "textures": "pbr_emissive"
+        },
+        "pbr_normal": {
+            "textures": "pbr_normal"
+        },
+        "pbr_foliage": {
+            "textures": "pbr_foliage"
+        },
+        "redstone_wire": {
+            "textures": "redstone_wire"
+        },
+        "redstone_torch": {
+            "textures": "redstone_torch"
+        },
+        "redstone_lamp_off": {
+            "textures": "redstone_lamp_off"
+        },
+        "redstone_lamp_on": {
+            "textures": "redstone_lamp_on"
+        }
+    }
+}

@@ -21,7 +21,7 @@ measurements, limitations, and requirements satisfied.
 | 2 Android runtime | DONE (x86_64 AVD) | native APK, Vulkan, harness; ARM64 hardware NOT VERIFIED |
 | 3 Rendering foundation | DONE | camera, pipelines, atlas, goldens |
 | 4 World rendering | DONE | chunk meshing/culling, fixture + samples, goldens |
-| 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures + five specialized families done; **dynamic block lighting (BREAD-defined) done**; remaining: PBR light integration, skylight/day-night, smooth lighting, remaining specialized families, water/transparency |
+| 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures + specialized block families (cube/slab/stair/wall/fence/fence-gate/door/trapdoor/pane/composter/cake/cross/water/box) rendered; fence-gate collision made state-aware; mesh-level tests + fence-gate golden added; **dynamic block lighting (BREAD-defined) done**; remaining: PBR light integration, skylight/day-night, smooth lighting, remaining specialized families (beds/lanterns/chains/etc.), water/transparency |
 | 6 World & simulation foundations | PARTIAL | block states/collision, streaming + GPU eviction, BREADSIM1 world/entity/runtime persistence, entity integration/event queue; entity behavior and budgeted/background streaming missing |
 | 7 Gameplay integration | PARTIAL | controller/break/place, directional orientation, stacks/counts, held-break/drops, tools/durability, item entities/pickup/rendering, crafting model/panel, persistence, HUD/icons; no vanilla models or hand rendering |
 | 8 Redstone engine | PARTIAL | components, locking/burnout, piston chains, order/replay, timer persistence, canonical-state render golden; Bedrock order unproven |
@@ -34,8 +34,8 @@ measurements, limitations, and requirements satisfied.
 
 | # | Requirement | Status | Evidence | Remaining / phase |
 |---|---|---|---|---|
-| 1 | Bedrock-like 3D rendering | PARTIAL | textured chunks, PBR, lighting/sky/fog, AO, goldens | water/transparency blocked; animated/specialized blocks (S7/S8) |
-| 2 | Accurate block geometry/materials | PARTIAL | cubes/slabs/stairs/walls/fences/plants; PBR texture sets | doors/trapdoors/panes/beds/etc. (S8); block-state properties |
+| 1 | Bedrock-like 3D rendering | PARTIAL | textured chunks, PBR, lighting/sky/fog, AO, goldens | water/transparency blocked; specialized blocks (S8) rendered, fence-gate collision fixed, mesh-level proof added |
+| 2 | Accurate block geometry/materials | PARTIAL | cubes/slabs/stairs/walls/fences/plants + doors/trapdoors/panes/composters/cake rendered; fence-gate collision state-aware; PBR texture sets | remaining S8 families (beds/lanterns/chains/candles/anvils/hoppers/etc.); block-state properties; fence-gate `in_wall` semantics UNKNOWN |
 | 3 | Resource pack loading | PARTIAL | JSONC, atlas, blocks.json textures, texture sets, biomes, lighting/fog/atmos parsers | generic block models/geometry, animation metadata, dependency resolution/caching |
 | 4 | World/chunk management | PARTIAL | sparse world/chunks, revision, deterministic streaming/cold parking, persistence, deterministic budgeted terrain generation + rendered terrain golden + per-frame budgeted gameplay-loop generation (BREAD-defined) | hardware memory validation |
 | 5 | Player movement/physics | PARTIAL | fixed-tick AABB controller, gravity/jump, collision table from state geometry, touch look/move/jump, first-person camera | Bedrock constants/parity, auto-step/sprint/swim/fly, hardware validation |
@@ -84,8 +84,8 @@ measurements, limitations, and requirements satisfied.
 | Depth management | DONE | Depth24Plus, depth-equal sky | none |
 | Shader pipelines | DONE | 5 entries, no unnecessary variants | none |
 | Dynamic environmental effects | PARTIAL | sky/fog, static | water/weather blocked; time-of-day not implemented |
-| Animated textures | DONE (single-variant hard-switch) | parser + mip-aware frame-slot animator + goldens; 83 official entries validated | blend/replicate/variants deferred; fluid animation out of scope |
-| Block-specific geometry | PARTIAL | slabs/stairs/walls/fences/plants + doors/trapdoors/panes/composters/cake | beds/lanterns/chains/candles/anvils/hoppers/brew stands/coral/etc. |
+| Animated textures | DONE (single-variant hard-switch, variant 0) | parser + validator + mip-aware frame-slot animator + goldens; 83 official entries validated; `replicate` rendered; `blend_frames` parsed (hard-switch); variants > 0 skipped + diagnosed; `replace_animations()` reload safety; `VisualTickClock` (20 Hz, stall clamp, pause/resume); isolated S7 validation scene fixture | blend/multi-variant rendering deferred; fluid animation texture-only, no simulation; ARM64 hardware NOT VERIFIED |
+| Block-specific geometry | PARTIAL | slabs/stairs/walls/fences/plants + doors/trapdoors/panes/composters/cake rendered; fence-gate collision state-aware; mesh-level tests + fence-gate golden | beds/lanterns/chains/candles/anvils/hoppers/brew stands/coral/etc. |
 | Custom block models | PARTIAL | shape vocabulary, not generic .geo voxel models | resource-driven models |
 | Camera projection | DONE | perspective camera tests | player camera control Phase 7 |
 | Fog | DONE | uniform fog, goldens | exact Bedrock curves unknown |
@@ -105,10 +105,10 @@ measurements, limitations, and requirements satisfied.
 | Texture loading/validation | DONE | PNG/TGA, missing tile policy | none |
 | Atlas generation | DONE | strips, mips, aliases, tests | animation frames |
 | Block model loading | PARTIAL | BREAD block table + shape archetypes | generic Bedrock geometry/`blocks.json` model mapping |
-| Geometry definitions | PARTIAL | 218 voxel shapes inspected; archetypes implemented | doors/trapdoors/panes etc. |
+| Geometry definitions | PARTIAL | 218 voxel shapes inspected; all GeometrySpec archetypes implemented (incl. fence gate); block-state properties drive specialized geometry | doors/trapdoors/panes etc. refined; generic Bedrock geometry/`blocks.json` model mapping |
 | Material mapping | PARTIAL | block table materials + texture sets | material instance semantics (AO/render method) |
 | Resource dependency resolution | PARTIAL | texture-set references validated | pack stacking/merge rules not implemented |
-| Animation metadata | DONE | `flipbook` parser, 83 official entries; frame order/ticks | blend/replicate/variant rendering deferred |
+| Animation metadata | DONE | `flipbook` parser + validator, 83 official entries; frame order/ticks/replicate/variant parsed & validated; variant 0 animated; variants > 0 + out-of-range frames skipped & diagnosed | blend/multi-variant rendering deferred; ARM64 hardware NOT VERIFIED |
 | Resource caching | MISSING | re-decodes per load | cache layer |
 | Error reporting | DONE | typed errors, warnings, loud failures | none |
 
@@ -198,8 +198,11 @@ measurements, limitations, and requirements satisfied.
 Animated textures (S7)
   └─ needs atlas frame metadata + animation scheduler; no dependency on hardware blocker
 
-Specialized block rendering (S8)
-  └─ needs block-state/property model (Phase 6) for doors/trapdoors/panes orientation
+Specialized block rendering (S8) — increment complete, not fully DONE
+  ├─ block-state/property model (Phase 6a DONE) drives orientation for doors/trapdoors/panes
+  ├─ remaining families (beds/lanterns/chains/etc.) — future work
+  ├─ Bedrock parity evidence — unavailable (UNKNOWN)
+  └─ fence-gate `in_wall` collision semantics — UNKNOWN
 
 Block-state/property + collision/interaction metadata (6a)
   ├─ collision/physics (Phase 7a)
@@ -240,23 +243,58 @@ Water/translucency (5-remaining)
 
 ### Phase 5 (remaining unblocked)
 
-**S7 — Animated block textures (flipbook)**
+**S7 — Animated block textures (flipbook) — DONE (follow-up 2026-12-03)**
 - Requirement: PRD §5.2/§6/§12 Phase 5 animated textures.
-- Plan: parse official `flipbook_textures.json`; fix base-tile→frame-0 atlas lookup;
-  deterministic tick-driven frame selection; no vertex/pipeline change preferred;
-  BREAD-authored animated fixture; goldens at two ticks; static control; existing
-  goldens unchanged; no water/lava animation.
-- DoD: parser + animator + atlas tests; deterministic frame goldens; no per-frame
-  mesh rebuild; Android harness; asset audit; docs.
-- Validation: unit/parser/samples tests, golden pairs at fixed ticks, AVD.
+- Implementation (preserved from `55f470b3`, not rewritten): flipbook parser,
+  `AnimationCatalog`/`AtlasAnimator`, frame-0 slot updates at all mips via
+  `queue.write_texture`; no vertex/shader/pipeline/mesh changes.
+- Follow-up implemented: `replicate` (validated, pixelated, regenerated mips);
+  variant-0 resolution; `atlas_index`/`atlas_tile_variant` equality check;
+  explicit-frame-order preservation; frame-index validation against actual strip
+  slots; `AnimationCatalog::skipped()` diagnostics (static/missing/unpacked
+  variant/out-of-range/replicate-too-large/invalid-geometry/duplicate);
+  `AtlasAnimator::replacing()` reload safety (full re-upload, no stale pixels);
+  atlas size / mip-count mismatch rejected before upload; dedicated visual
+  20 Hz `VisualTickClock` with 250 ms stall clamp and pause/resume discard;
+  Android lifecycle wired (pause/resume discard pending time) + per-tick upload
+  stats logging (`BREAD-animation`).
+- Isolated S7 validation scene: `assets/fixtures/s7/` (BREAD-authored
+  `s7_anim` 8-frame 16×16 strip), selected by `<data_dir>/bread.scene` = `s7`
+  so normal gameplay and prior goldens are untouched; face_top animates
+  (`ticks_per_frame=8`, `blend_frames=true`).
+- Samples-gated host validation: real vanilla `water_still_grey`,
+  `water_flow_grey`, `lava_still`, `lava_flow` strips; frame counts match actual
+  geometry (32/32/32/16); only changed frames upload (~1 s of animation never
+  approaches a full-atlas rewrite); texture animation only — no fluid
+  movement/refraction/simulation.
+- Validation: parser/catalog/GPU unit tests (incl. determinism, unchanged-frame
+  no-upload, replacement, determinism, out-of-range rejection); golden pairs at
+  fixed ticks unchanged; `animated_tick0`/`animated_tick4` pixel-identical;
+  workspace tests + samples-gated tests + Clippy/fmt clean; BREAD-only APK asset
+  audit clean; Android arm64/x86_64 compile.
+- Deferred: `blend_frames` rendering, multi-variant rendering (>0), fluid
+  simulation, PBR-layer animation. ARM64 hardware NOT VERIFIED.
 
-**S8 — Specialized block rendering**
+**S8 — Specialized block rendering (increment complete, not fully DONE)**
 - Requirement: PRD §5.2/§5.3/§12 Phase 5.
-- Plan: add doors/trapdoors/panes (and other evidence-supported archetypes) using
-  voxel shapes from samples; orientation/state handling via Phase 6a block props.
-- DoD: geometry + culling + goldens for each archetype; no full-cube fallback for
-  implemented families.
-- Dependency: 6a state properties for orientation.
+- Implementation (preserved, not rewritten): `GeometrySpec` archetypes
+  (cube/box/slab/stair/wall/fence/fence-gate/door/trapdoor/pane/composter/cake/cross/water)
+  rendered through `cell_geometry()` → `emit_boxes()` with no pipeline change.
+- Increment completed 2026-12-03: fence-gate collision made state-aware
+  (`BlockDef::special_boxes()`: closed = posts + bar, open = posts only, all 4
+  cardinals; `in_wall` semantics UNKNOWN); 21 mesh-level unit tests covering
+  slabs, stairs, walls, fences, fence gates, doors, trapdoors, panes,
+  composters, cakes, crosses, water, boxes, plus face-culling, UV-correctness
+  and determinism tests; dedicated `fence_gate_320x180.png` golden; all 54
+  pre-existing goldens unchanged.
+- DoD (met for this increment): geometry + culling + goldens for implemented
+  archetypes; no full-cube fallback for fence gate (collision now state-aware);
+  mesh-level proof; collision/render separation verified.
+- NOT DONE / NOT VERIFIED: Bedrock parity (no reference); stair/door/trapdoor/
+  pane/composter/cake geometry coords INFERRED; remaining families
+  (beds/lanterns/chains/candles/anvils/hoppers/etc.); fence-gate `in_wall`
+  UNKNOWN; APK/AVD/physical ARM64 validation NOT VERIFIED.
+- Dependency: 6a state properties for orientation (already wired).
 
 ### Phase 5a — Dynamic block lighting (BREAD-defined, inferred)
 
@@ -598,3 +636,5 @@ BLOCKED with external evidence; no blocked item may be represented as complete.
 | `efae58ab` | Phase 6g-2 | entity horizontal wall collision; 433 tests/35 goldens; APKs 729c0ea8/457b0b04; AVD 4/4 | PRD §6 |
 | `(6h-5)` | Phase 6h-5 | terrain persistence-contract test + chunk-gen baseline (host ~2.04 ms/chunk); 434 tests/35 goldens; APKs 729c0ea8/457b0b04 | PRD §6/§10 |
 | `60ded5ea` | Phase 6h-6 | entity rendering foundation: `bread_render::entity` box mesh + `RenderWorld::set_entities`; `bread_runtime::entity_render` model registry + `build_instances` interpolation; `Game::entity_mesh()` + Android `set_entities`; 515 tests/54 goldens; APKs faef36c4/f657c285; AVD 4/4 | PRD §7.3 |
+| (S7 follow-up) | Phase 5 S7 follow-up | animated-texture conformance/validation: `replicate`, variant-0 resolution, `blend_frames` parsed (hard-switch), frame validation + skip diagnostics, catalog replacement safety, fixed-tick visual clock with pause/resume, isolated S7 validation scene fixture, samples-gated GPU tests on real vanilla water/lava strips; docs (ADR-0013, flipbook field audit, phase5-completion, PRD matrix) | PRD §5.2/§6/Phase 5 |
+| (S8 increment) | Phase 5 S8 | specialized block rendering: fence-gate collision made state-aware (`special_boxes`: closed = posts + bar, open = posts only, 4 cardinals; `in_wall` UNKNOWN); 21 mesh-level unit tests (slabs, stairs, walls, fences, fence gates, doors, trapdoors, panes, composters, cakes, crosses, water, boxes) + face-culling, UV-correctness, determinism, collision/render separation; dedicated `fence_gate_320x180.png` golden; all 54 pre-existing goldens unchanged; docs (s8-coverage matrix, PRD matrix); APK/AVD/physical ARM64 NOT VERIFIED | PRD §5.2/§5.3/§6/Phase 5 |

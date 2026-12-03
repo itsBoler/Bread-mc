@@ -81,11 +81,15 @@ pub extern "Rust" fn android_main(app: AndroidApp) {
                 }
             }
             PollEvent::Main(MainEvent::Resume { .. }) => {
+                if let Some(r) = renderer.as_mut() {
+                    r.on_animation_resume();
+                }
                 tracing::info!("activity resumed");
             }
             PollEvent::Main(MainEvent::Pause) => {
-                if let Some(r) = renderer.as_ref() {
+                if let Some(r) = renderer.as_mut() {
                     r.save_player_state();
+                    r.on_animation_pause();
                 }
                 tracing::info!("activity paused; player state saved");
             }

@@ -20,7 +20,7 @@
 | Depth management | VERIFIED_IMPLEMENTATION | Depth24Plus; opaque write, translucent/cutout no-write |
 | Shader pipelines | VERIFIED_IMPLEMENTATION | 6 pipelines, no needless variants |
 | Dynamic environmental effects | PARTIAL | lighting/fog/sky uniforms; day/night cycle not implemented |
-| Animated textures | PARTIAL | flipbook library + `animated_*` goldens; water has no frames |
+| Animated textures | PARTIAL | flipbook library + animator + `animated_*` goldens; `replicate` + variant-0 rendered; blend/multi-variant/fluid/PBR-layer deferred; water/lava strips validated host-side as texture animation only |
 | Block-specific geometry | VERIFIED_IMPLEMENTATION | cube/slab/stair/wall/fence/gate/cross/door/trapdoor/pane/composter/cake/box/water |
 | Custom block models | PARTIAL | resource `special_boxes` path; full model JSON not interpreted — open |
 | Camera projection | VERIFIED_IMPLEMENTATION | `PerspectiveCamera`; eye extraction fixed (5e-1 follow-up) |
