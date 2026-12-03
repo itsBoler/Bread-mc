@@ -1,0 +1,20 @@
+{
+  "id": "observer_repeated_pulses",
+  "evidence_class": "COMMUNITY_DOCUMENTED",
+  "source": "Minecraft Wiki Observer (accessed 2026-11-15): an observer emits a pulse whenever the block in front changes state; repeated changes produce repeated pulses",
+  "steps": 6,
+  "blocks": [
+    {"pos": [0, 1, 0], "state": "minecraft:observer[minecraft:facing_direction=east,powered_bit=false]"},
+    {"pos": [1, 1, 0], "state": "minecraft:redstone_wire[redstone_east=none,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]"},
+    {"pos": [-1, 1, 0], "state": "minecraft:redstone_wire[redstone_east=none,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]"},
+    {"pos": [-2, 1, 0], "state": "minecraft:redstone_lamp"}
+  ],
+  "events": [
+    {"tick": 2, "blocks": [{"pos": [2, 1, 0], "state": "minecraft:redstone_block"}]},
+    {"tick": 4, "blocks": [{"pos": [2, 1, 0], "state": "minecraft:air"}]}
+  ],
+  "expected": [
+    {"pos": [0, 1, 0], "state": "minecraft:observer[minecraft:facing_direction=east,powered_bit=false]"},
+    {"pos": [-2, 1, 0], "state": "minecraft:redstone_lamp"}
+  ]
+}
