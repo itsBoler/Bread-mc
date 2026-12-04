@@ -11,11 +11,13 @@
 pub mod atlas;
 pub mod atmosphere;
 pub mod block_table;
+pub mod cache;
 pub mod colormap;
 pub mod flipbook;
 pub mod fog;
 pub mod jsonc;
 pub mod lighting;
+pub mod model;
 pub mod pack;
 pub mod pbr_atlas;
 pub mod redstone;
@@ -33,6 +35,7 @@ pub use block_table::{
     CollisionBox, FaceTint, GeometrySpec, Occlusion, StairCorner, StairDir, StateBox, TintSlot,
     ToolClass, VerticalHalf, stair_boxes,
 };
+pub use cache::ResourceCache;
 pub use colormap::{
     BiomeColors, BiomePalette, ClientBiome, Climate, Colormap, ColormapIndexing, ColormapLibrary,
     Rgb, TintSource, parse_client_biome, parse_climate,
@@ -45,6 +48,7 @@ pub use lighting::{
     KeyframedScalar, OrbitalLight, SkySettings, WorldLightingSettings, parse_bedrock_lighting,
     parse_world_lighting, validate_world_lighting,
 };
+pub use model::{BlockModel, Cube, CubeFace, load_geo_model, load_geo_models_from_dir};
 pub use pack::{BlockTextureEntry, BlockTextureMap, PackManifest, ResourcePack, TextureMapping};
 pub use pbr_atlas::build_data_atlas;
 pub use redstone::{RedstoneCatalog, RedstoneComponentSchema, RedstoneKind};

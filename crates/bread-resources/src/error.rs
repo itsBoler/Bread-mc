@@ -32,6 +32,10 @@ pub enum ResourceError {
     /// An image referenced by a resource failed to decode.
     #[error("image decode failed for {path}: {message}")]
     Image { path: PathBuf, message: String },
+
+    /// A JSON document failed to parse.
+    #[error("invalid json in {path}: {message}")]
+    InvalidJson { path: PathBuf, message: String },
 }
 
 impl ResourceError {

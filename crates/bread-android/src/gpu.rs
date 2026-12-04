@@ -701,6 +701,11 @@ impl AndroidRenderer {
             // Step vanilla redstone component state machines (comparator,
             // observer, piston, repeater, torch) each simulation tick.
             self.game.step_vanilla_redstone();
+
+            // Advance the day/night cycle. Rotate the sun direction around the
+            // Y axis based on time_of_day (0.0 = midnight, 0.5 = noon).
+            self.game.advance_day_night_cycle(0.05);
+
             self.sim_tick += 1;
 
             // Log circuit diagnostics before and after repeater activation to

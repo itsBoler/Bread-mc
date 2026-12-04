@@ -109,6 +109,9 @@ pub struct Game {
     pub pbr_sets: std::collections::BTreeMap<String, LoadedTextureSet>,
     /// World lighting used by the shading pipelines.
     pub lighting: WorldLighting,
+    /// Time of day (0.0 = midnight, 0.5 = noon, 1.0 = midnight). Used for
+    /// the day/night cycle that rotates the sun direction.
+    pub time_of_day: f32,
     /// Block-texture animation catalog built from the atlas + flipbooks.
     pub animations: AnimationCatalog,
     /// MER data atlas sharing the albedo atlas's UV rects (CPU).
@@ -415,6 +418,7 @@ impl Game {
             light: LightStore::new(),
             sky: SkyLightStore::new(),
             glow_state: None,
+            time_of_day: 0.5,
             entity_prev: std::collections::HashMap::new(),
             entity_models: crate::entity_render::EntityModelRegistry::new(),
             reach: DEFAULT_REACH,
@@ -864,6 +868,21 @@ impl Game {
             }
         }
         changed
+    }
+
+    /// Advance the day/night cycle by `dt` fraction of a full day.
+    /// Rotates the sun direction around the Y axis; time_of_day 0.0 = midnight,
+    /// 0.25 = sunrise, 0.5 = noon, 0.75 = sunset.
+    pub fn advance_day_night_cycle(&mut self, dt: f32) {
+        use glam::Quat;
+        self.time_of_day = (self.time_of_day + dt) % 1.0;
+        // Rotate around Y: 0.5 = noon (sun at +Z direction), so midnight is
+        // -Z. A full rotation takes 1.0 time_of_day.
+        let angle = self.time_of_day * 2.0 * std::f32::consts::PI;
+        let rot = Quat::from_rotation_y(angle);
+        let base_dir = Vec3::new(0.0, 0.4, -1.0).normalize();
+        let new_dir = rot * base_dir;
+        self.lighting.sun.direction = new_dir;
     }
 
     /// Diagnostic string for the vanilla dynamic redstone circuit placed at
