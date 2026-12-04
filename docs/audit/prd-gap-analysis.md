@@ -68,7 +68,7 @@ All six PRD requirements implemented and tested:
 End-to-end gameplay loop test (spawn → move → place → inventory → block updates → entity → save → reload → verify) added and passing. Vanilla models and hand swing animation are future polish, not Phase 7 PRD requirements.
 
 ### Phase 8 — Redstone Engine: PARTIAL
-Components (wire, torch, repeater, comparator, observer, piston, sticky piston, redstone block, lamp) implemented via `VanillaWireStates`/`VanillaWireSystem` and `PowerGraph`. Update scheduling via `TickScheduler` + `BlockUpdateQueue`. Signal propagation via monotone fixed-point `PowerGraph::solve()`. Behavioral validation via corpus tests (4 graph + 43 world cases). **VanillaWireSystem wired into `Game` and Android app; `step_vanilla_redstone()` called each sim tick; comparator-driven repeater circuit validated end-to-end in actual BREAD APK on x86_64 AVD (comparator output=5 → repeater delay → output=15 → lamp lit).**
+Components (wire, torch, repeater, comparator, observer, piston, sticky piston, redstone block, lamp) implemented via `VanillaWireStates`/`VanillaWireSystem` and `PowerGraph`. Update scheduling via `TickScheduler` + `BlockUpdateQueue`. Signal propagation via monotone fixed-point `PowerGraph::solve()`. Behavioral validation via corpus tests (4 graph + 44 world cases). **VanillaWireSystem wired into `Game` and Android app; `step_vanilla_redstone()` called each sim tick; comparator-driven repeater circuit validated end-to-end in actual BREAD APK on x86_64 AVD (comparator output=4 → repeater delay → output=15 → lamp lit).**
 
 **Comparator fixed-point loop:** The iteration bound is `scan.comparators.len() + 1` (not an arbitrary constant like 16): a chain of N comparators needs at most N iterations to propagate, plus one iteration to confirm convergence (no changes). Each comparator may change at most once per step to prevent uncontrolled oscillation in feedback circuits (comparator clocks). Each iteration re-scans the world (`World::revision` increments on `set_block`), so dependent comparator chains converge within the step. A 24-comparator chain has been verified to converge correctly within a single step.
 
@@ -88,7 +88,7 @@ These cannot be resolved without external evidence and are explicitly NOT marked
 2. **Physical ARM64 performance (Phase 2/5):** No Android SDK/NDK/emulator or ARM64 device available. AVD/SwiftShader results are not substitute performance figures.
 3. **Bedrock redstone update-order parity (Phase 8):** Not published; BREAD order is documented as BREAD-defined, not Bedrock-verified.
 4. **Water/translucency performance (Phase 5):** Blocked on physical ARM64 benchmarking; no SwiftShader substitute permitted.
-5. **Android x86_64 dynamic redstone:** VERIFIED in actual BREAD APK (com.bread.engine) on x86_64 AVD with KVM. Comparator-driven repeater circuit validated end-to-end: world mutation → component detection → scheduled update → simulation → consumer state → mesh invalidation/rebuild → rendered result. Logcat evidence captured.
+5. **Android x86_64 dynamic redstone:** VERIFIED in actual BREAD APK (com.bread.engine) on x86_64 AVD with KVM. Comparator-driven repeater circuit validated end-to-end: world mutation → component detection → scheduled update → simulation → consumer state → mesh invalidation/rebuild → rendered result. Logcat evidence captured pre-delay (comp_output=4, wire1=4, rep_lit=false, wire2=0, lamp=false) and post-delay (comp_output=4, wire1=4, rep_lit=true, wire2=15, lamp=true).
 
 ---
 
