@@ -42,7 +42,7 @@ measurements, limitations, and requirements satisfied.
 | 6 | Block interaction/inventory | PARTIAL | raycast break/place, directional orientation, stacks/counts, held-break/drops, tools/durability, item entities/pickup/rendering, crafting model/panel, slot/player persistence, HUD/icons | vanilla item models, panel visual confirmation |
 | 7 | Entity simulation | PARTIAL | deterministic store, persistence and fixed-tick kinematic integration; entity rendering foundation (bounded box meshes, per-kind models, interpolation) | Bedrock behaviors/AI/collision/rendering/spawn rules |
 | 8 | Lighting/environmental rendering | PARTIAL | PBR, AO, sky, fog, goldens | water/translucency blocked; shadows/advanced lighting unspecified |
-| 9 | Accurate Bedrock redstone | PARTIAL | components, locking, burnout, replay/order, timer persistence, sticky push/retraction chains, corpora | Bedrock order parity, entities, live-client validation. Comparator oscillation fixed; subtract/compare side inputs tested; observer repeated pulses; repeated piston; save/load during pending transitions; revision cache invalidation. 45 corpus cases. |
+| 9 | Accurate Bedrock redstone | PARTIAL | components, locking, burnout, replay/order, timer persistence, sticky push/retraction chains, corpora | Bedrock order parity, entities, live-client validation. Comparator oscillation fixed; subtract/compare side inputs tested; observer repeated pulses; repeated piston; save/load during pending transitions; revision cache invalidation. 44 vanilla-redstone corpus cases + 4 graph cases. |
 | 10 | Android performance | UNVERIFIED | SwiftShader AVD + host benchmarks only | ARM64 hardware blocked |
 
 ### 2.2 Platform / language constraints (PRD §3)
@@ -147,7 +147,7 @@ measurements, limitations, and requirements satisfied.
 | Redstone components | PARTIAL | wire/repeater/torch/comparator/observer/piston/lamp states transition in the headless world; locking + burnout | slime/honey, behavior-handler breadth; comparator oscillation fixed, subtract/compare tested |
 | Signal propagation/ordering | PARTIAL | deterministic phase order + wire step-up/down links, replay + snapshot persistence | Bedrock update-order parity/vertical edge rules UNKNOWN |
 | Power calculations/interactions | PARTIAL | wire/comparator/torch/repeater, 12-block piston push, sticky/slime/honey retraction chains, destination/adjacent-piston validation | piston timing, entity transport, full immovable list; comparator oscillation fixed |
-| Bedrock-specific validation | PARTIAL | 4 graph + 5 component + 44 world corpus cases; combined replay; canonical redstone render golden; samples-gated schemas | live-client reference captures |
+| Bedrock-specific validation | PARTIAL | 4 graph + 44 world corpus cases; combined replay; canonical redstone render golden; samples-gated schemas | live-client reference captures |
 | Exact update ordering/timing | UNKNOWN | BREAD deterministic phase order + research track/hypotheses/fixtures | live Bedrock tick-by-tick observations |
 | Redstone component rendering | PARTIAL | canonical states through real mesh path with BREAD fixture textures (`vanilla_redstone_320x180.png`) | vanilla models/materials/animation and in-game asset integration |
 
@@ -188,7 +188,7 @@ measurements, limitations, and requirements satisfied.
 |---|---|---|---|
 | Visual comparison vs Bedrock | UNVERIFIED | BREAD goldens, samples renders | no licensed Bedrock screenshots/device comparison |
 | Behavioral comparison | MISSING | — | Phase 8 corpus, emulator/device |
-| Regression tests | PARTIAL | 511 tests, 54 golden fns/49 files + 24 redstone corpus cases | live-client behavioral corpus |
+| Regression tests | PARTIAL | 511 tests, 54 golden fns/49 files + 44 vanilla-redstone corpus cases + 4 graph corpus cases | live-client behavioral corpus |
 
 ---
 
@@ -232,7 +232,7 @@ Redstone engine (8) — PARTIAL (8a–8l)
   ├─ Bedrock order parity — UNKNOWN (no published Bedrock intra-tick order; documented as reference-dependent blocker, not invented)
   ├─ slime-honey — PARTIAL (sticky push/retract with 12-block limit implemented; corpus coverage: slime_piston_push, sticky_piston_retract, sticky_slime_retract, slime_multi_chain_push, honey_chain_push)
   ├─ live-client validation — BLOCKED (no Bedrock client/device available)
-  ├─ Bedrock behavioral corpus — 4 graph + 24 world cases (wire, repeater, torch, comparator, observer, piston, slime, honey)
+  ├─ Bedrock behavioral corpus — 4 graph + 44 world cases (wire, repeater, torch, comparator, observer, piston, slime, honey)
   ├─ simulation-performance baseline — measured (64-wire circuit ~119 ms/step debug; idle-circuit cost from full-world scan documented)
   └─ simulation-performance optimization — not started (no architecture change without measurement justification)
 
