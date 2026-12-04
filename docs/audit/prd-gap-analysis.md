@@ -68,11 +68,13 @@ All six PRD requirements implemented and tested:
 End-to-end gameplay loop test (spawn → move → place → inventory → block updates → entity → save → reload → verify) added and passing. Vanilla models and hand swing animation are future polish, not Phase 7 PRD requirements.
 
 ### Phase 8 — Redstone Engine: PARTIAL
-Components (wire, torch, repeater, comparator, observer, piston, sticky piston, redstone block, lamp) implemented via `VanillaWireStates`/`VanillaWireSystem` and `PowerGraph`. Update scheduling via `TickScheduler` + `BlockUpdateQueue`. Signal propagation via monotone fixed-point `PowerGraph::solve()`. Behavioral validation via corpus tests (4 graph + 39 world cases). **VanillaWireSystem wired into `Game` and Android app; `step_vanilla_redstone()` called each sim tick; comparator-driven repeater circuit validated end-to-end in actual BREAD APK on x86_64 AVD (comparator output=5 → repeater delay → output=15 → lamp lit).**
+Components (wire, torch, repeater, comparator, observer, piston, sticky piston, redstone block, lamp) implemented via `VanillaWireStates`/`VanillaWireSystem` and `PowerGraph`. Update scheduling via `TickScheduler` + `BlockUpdateQueue`. Signal propagation via monotone fixed-point `PowerGraph::solve()`. Behavioral validation via corpus tests (4 graph + 42 world cases). **VanillaWireSystem wired into `Game` and Android app; `step_vanilla_redstone()` called each sim tick; comparator-driven repeater circuit validated end-to-end in actual BREAD APK on x86_64 AVD (comparator output=5 → repeater delay → output=15 → lamp lit).**
+
+**Comparator fixed-point loop:** The 16-iteration bound is a safety limit with early convergence (breaks when no comparator changes). Each iteration re-scans the world (`World::revision` increments on `set_block`), so dependent comparator chains converge within the step. The bound prevents uncontrolled oscillation in feedback circuits without limiting legitimate propagation.
 
 **Open items (documented, not invented):**
 - **Bedrock update-order parity:** UNKNOWN. Bedrock's exact intra-tick update order is not publicly documented. BREAD uses a BREAD-defined component processing order (repeaters → torches → comparators → observers → pistons) with P/C phase semantics for repeater/torch; comparator/observer/piston are combinational within the tick. Recorded as reference-dependent blocker.
-- **Slime/honey:** PARTIAL. Sticky push/retract with recursive structure and 12-block limit implemented. Corpus coverage: 5 slime/honey cases. Exact Bedrock sticky-chain limits UNKNOWN.
+- **Slime/honey:** PARTIAL. Sticky push/retract with recursive structure and 12-block limit implemented. Corpus coverage: 4 slime/honey cases. Exact Bedrock sticky-chain limits UNKNOWN.
 - **Live-client validation:** BLOCKED. No Bedrock client or device available.
 - **Simulation performance:** Baseline measured (64-wire circuit ~119 ms/step debug, dominated by full-world `scan()` idle cost). Optimization via revision-based scan cache implemented; regression tests pass. ARM64 hardware blocked.
 
