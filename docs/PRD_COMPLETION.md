@@ -24,7 +24,7 @@ measurements, limitations, and requirements satisfied.
 | 5 Advanced rendering | PARTIAL | lighting/AO/fog/sky/animated textures + specialized block families (cube/slab/stair/wall/fence/fence-gate/door/trapdoor/pane/composter/cake/cross/water/box) rendered; fence-gate collision made state-aware; mesh-level tests + fence-gate golden added; **dynamic block lighting (BREAD-defined) done**; remaining: PBR light integration, skylight/day-night, smooth lighting, remaining specialized families (beds/lanterns/chains/etc.), water/transparency |
 | 6 World & simulation foundations | DONE | world storage (BREADW01 v3 snapshots), block state management (StateRegistry), chunk lifecycle (load/unload/park/reactivate/stream), tick scheduler, block update system (deterministic neighbor queue), entity infrastructure (EntityStore consolidated into World, save/restore, rendering path); entity behavior/AI and budgeted background generation are future/optimization work, not Phase 6 PRD requirements |
 | 7 Gameplay integration | DONE | player controller, collision, physics, block interaction, inventory, gameplay interface; end-to-end gameplay loop test (spawn → move → place → inventory → block updates → entity → save → reload → verify); vanilla models and hand swing animation are future polish, not Phase 7 PRD requirements |
-| 8 Redstone engine | PARTIAL | components, locking/burnout, piston chains, order/replay, timer persistence, canonical-state render golden; Bedrock order unproven |
+| 8 Redstone engine | PARTIAL | components, locking/burnout, piston chains, order/replay, timer persistence, canonical-state render golden; Bedrock order unproven. Comparator oscillation fixed (one change per step); comparator subtract/compare modes with nonzero side input; observer repeated pulses; repeated piston activation; observer+coexistence; comparator-controlled repeater locking; multiple independent circuits; save/load during pending observer pulse & piston extension; revision cache invalidation regression; 45 corpus cases (was 23). ARM64/AVD hardware blocked (no KVM). |
 
 ---
 
@@ -42,7 +42,7 @@ measurements, limitations, and requirements satisfied.
 | 6 | Block interaction/inventory | PARTIAL | raycast break/place, directional orientation, stacks/counts, held-break/drops, tools/durability, item entities/pickup/rendering, crafting model/panel, slot/player persistence, HUD/icons | vanilla item models, panel visual confirmation |
 | 7 | Entity simulation | PARTIAL | deterministic store, persistence and fixed-tick kinematic integration; entity rendering foundation (bounded box meshes, per-kind models, interpolation) | Bedrock behaviors/AI/collision/rendering/spawn rules |
 | 8 | Lighting/environmental rendering | PARTIAL | PBR, AO, sky, fog, goldens | water/translucency blocked; shadows/advanced lighting unspecified |
-| 9 | Accurate Bedrock redstone | PARTIAL | components, locking, burnout, replay/order, timer persistence, sticky push/retraction chains, corpora | Bedrock order parity, entities, live-client validation |
+| 9 | Accurate Bedrock redstone | PARTIAL | components, locking, burnout, replay/order, timer persistence, sticky push/retraction chains, corpora | Bedrock order parity, entities, live-client validation. Comparator oscillation fixed; subtract/compare side inputs tested; observer repeated pulses; repeated piston; save/load during pending transitions; revision cache invalidation. 45 corpus cases. |
 | 10 | Android performance | UNVERIFIED | SwiftShader AVD + host benchmarks only | ARM64 hardware blocked |
 
 ### 2.2 Platform / language constraints (PRD §3)
@@ -144,10 +144,10 @@ measurements, limitations, and requirements satisfied.
 | Entity updates | PARTIAL | deterministic store + fixed-tick integration + BREADW01 v2 persistence; item entities with v3 persistence; entity rendering foundation (bounded box meshes, interpolation, model registry) | behavior/AI/collision/rendering |
 | Simulation state management | PARTIAL | world/scheduler/entities/events; BREADSIM1 persists tick, block updates and redstone timers; continuation tests | behavior consumers, streamer/world-save UX |
 | Deterministic testing | DONE | scheduler/queue tests | expand behavioral corpus |
-| Redstone components | PARTIAL | wire/repeater/torch/comparator/observer/piston/lamp states transition in the headless world; locking + burnout | slime/honey, behavior-handler breadth |
+| Redstone components | PARTIAL | wire/repeater/torch/comparator/observer/piston/lamp states transition in the headless world; locking + burnout | slime/honey, behavior-handler breadth; comparator oscillation fixed, subtract/compare tested |
 | Signal propagation/ordering | PARTIAL | deterministic phase order + wire step-up/down links, replay + snapshot persistence | Bedrock update-order parity/vertical edge rules UNKNOWN |
-| Power calculations/interactions | PARTIAL | wire/comparator/torch/repeater, 12-block piston push, sticky/slime/honey retraction chains, destination/adjacent-piston validation | piston timing, entity transport, full immovable list |
-| Bedrock-specific validation | PARTIAL | 4 graph + 5 component + 15 world corpus cases; combined replay; canonical redstone render golden; samples-gated schemas | live-client reference captures |
+| Power calculations/interactions | PARTIAL | wire/comparator/torch/repeater, 12-block piston push, sticky/slime/honey retraction chains, destination/adjacent-piston validation | piston timing, entity transport, full immovable list; comparator oscillation fixed |
+| Bedrock-specific validation | PARTIAL | 4 graph + 5 component + 31 world corpus cases; combined replay; canonical redstone render golden; samples-gated schemas | live-client reference captures |
 | Exact update ordering/timing | UNKNOWN | BREAD deterministic phase order + research track/hypotheses/fixtures | live Bedrock tick-by-tick observations |
 | Redstone component rendering | PARTIAL | canonical states through real mesh path with BREAD fixture textures (`vanilla_redstone_320x180.png`) | vanilla models/materials/animation and in-game asset integration |
 
@@ -536,6 +536,17 @@ field exists yet (documented limitation).
   component states render through the real mesh path with BREAD fixture
   textures and a new golden. Vanilla models/materials and in-game asset
   integration remain open.
+- **8p — Comparator oscillation fix + dynamic behavior tests:** DONE increment
+  (`f5d38a85` / `2b67d64e` / `b3665e78` / `65f8aa75` / `7a408085`). Limited each
+  comparator to one state change per step within the fixed-point loop,
+  preventing uncontrolled oscillation in feedback circuits (comparator clocks)
+  while allowing chain propagation via re-scanning. Added comparator subtract
+  mode tests with nonzero side input (side==back → output=0 subtract, output=back
+  compare), comparator clock regression, observer repeated pulses, repeated piston
+  activation, observer-and-piston co-existence, comparator-controlled repeater
+  locking, multiple independent circuits, save/load during pending observer pulse
+  and piston extension, and revision cache invalidation regression tests
+  (block change, component state write, cache reuse on idle).
 - DoD: behavioral tests against documented Bedrock semantics; performance budget;
   unresolved discrepancies documented as UNKNOWN/INFERRED.
 

@@ -12,8 +12,8 @@
 | 8.1 | Bedrock-specific redstone components | `bread_simulation::redstone` (PowerGraph, Repeater, RedstoneTorch, Observer, Piston), `bread_runtime::vanilla_redstone` (VanillaWireStates/VanillaWireSystem) | VERIFIED_IMPLEMENTATION (wiring), UNKNOWN (parity) | wire/torch/repeater/comparator/observer/piston/redstone-block/lamp state schemas; world-level `step()` synchronizer | Exact Bedrock component timings/order not verified against a live client — parity UNKNOWN |
 | 8.2 | Update scheduling | `TickScheduler` (fixed timestep, catch-up cap), `BlockUpdateQueue` (deterministic `(fire_tick, sequence)` total order), `Engine::set_block` schedules cell + 6 neighbors | VERIFIED_IMPLEMENTATION | scheduler determinism tests, update-queue ordering tests, 7-neighbor scheduling test | Intra-tick ordering across component types is Bedrock UNKNOWN — documented below |
 | 8.3 | Signal propagation | `PowerGraph::solve()` monotone fixed point (wire decay 1/block, producer→conductor→consumer, strong/weak conduction, explicit wire links) | VERIFIED_IMPLEMENTATION | 4 graph corpus cases (wire_decay, insulator_blocks, strong_conductor, weak_conductor) | Wire decay/conduction model is COMMUNITY_DOCUMENTED, not live-client verified |
-| 8.4 | Behavioral validation | `tests/reference/behavioral/redstone/` (4 cases) + `tests/reference/behavioral/vanilla-redstone/` (12 cases) | PARTIAL | wire/repeater/torch/comparator/observer/piston/slime cases; snapshot round-trip persistence | Not yet exhaustive across interacting components; no slime/honey multi-chain or long wire-run tests |
-| 8.5 | Performance optimization | None (infrastructure only) | NOT IMPLEMENTED | Scheduler catch-up cap (64 ticks/adjust), bounded fixed-point iterations | No benchmarks; no large-circuit cost measurement |
+| 8.4 | Behavioral validation | `tests/reference/behavioral/vanilla-redstone/` (45 cases: 23 baseline + 22 added, incl. comparator subtract/compare side inputs, comparator clock regression, observer repeated pulses, repeated piston, comparator-controlled repeater locking, multiple independent circuits, observer+piston coexistence) | PARTIAL | wire/repeater/torch/comparator/observer/piston/slime cases; snapshot round-trip persistence; save/load during pending transitions; revision cache invalidation | Not yet exhaustive across interacting components; exact Bedrock timing/order unverified |
+| 8.5 | Performance optimization | Revision-based scan cache (`scan_if_dirty`) added in `9e7d85b2`; regression tests for cache invalidation (block change, component state write, cache reuse on idle) | PARTIAL | Scheduler catch-up cap (64 ticks/adjust), bounded fixed-point iterations; cache regression tests pass | No large-circuit benchmarks; ARM64 hardware blocked |
 
 ## Update-order correctness — documented semantics
 
@@ -55,10 +55,10 @@ BREAD's redstone tick (`VanillaWireSystem::step`) processes components in this f
 
 | Class | Meaning | Count in ledger |
 |-------|---------|-----------------|
-| VERIFIED_IMPLEMENTATION | implemented + tested on host | wiring, scheduler, update queue, power graph solver |
+| VERIFIED_IMPLEMENTATION | implemented + tested on host | wiring, scheduler, update queue, power graph solver, comparator oscillation fix, revision cache |
 | VERIFIED_BEDROCK | verified against live Bedrock client | **none** |
 | COMMUNITY_DOCUMENTED | wiki/guide-level evidence | wire decay, comparator guide, slime/honey cases |
 | INFERRED / BREAD-defined | project-defined choice | piston 4-tick delay, torch burnout, sticky recursion |
 | UNKNOWN | not published / not verifiable | exact update order, exact timings, parity |
 | BLOCKED | external reference unavailable | live-client validation |
-| NOT IMPLEMENTED | no code | comparator timing machine, performance benchmarks |
+| NOT IMPLEMENTED | no code | performance benchmarks |
