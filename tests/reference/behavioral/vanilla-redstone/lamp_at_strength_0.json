@@ -1,0 +1,14 @@
+{
+  "id": "lamp_at_strength_0",
+  "evidence_class": "VERIFIED_OFFICIAL",
+  "source": "https://learn.microsoft.com/en-us/minecraft/creator/documents/redstoneguide (2024-03-28): a redstone lamp requires minimum power 1 to activate; a wire with signal 0 does not light an adjacent lamp",
+  "steps": 1,
+  "blocks": [
+    {"pos": [1, 1, 0], "state": "minecraft:redstone_wire[redstone_east=side,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=side]"},
+    {"pos": [2, 1, 0], "state": "minecraft:redstone_lamp"}
+  ],
+  "expected": [
+    {"pos": [1, 1, 0], "state": "minecraft:redstone_wire[redstone_east=side,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]"},
+    {"pos": [2, 1, 0], "state": "minecraft:redstone_lamp"}
+  ]
+}
