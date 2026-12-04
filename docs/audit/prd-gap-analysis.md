@@ -68,13 +68,13 @@ All six PRD requirements implemented and tested:
 End-to-end gameplay loop test (spawn → move → place → inventory → block updates → entity → save → reload → verify) added and passing. Vanilla models and hand swing animation are future polish, not Phase 7 PRD requirements.
 
 ### Phase 8 — Redstone Engine: PARTIAL
-Components (wire, torch, repeater, comparator, observer, piston, sticky piston, redstone block, lamp) implemented via `VanillaWireStates`/`VanillaWireSystem` and `PowerGraph`. Update scheduling via `TickScheduler` + `BlockUpdateQueue`. Signal propagation via monotone fixed-point `PowerGraph::solve()`. Behavioral validation via corpus tests (4 graph + 18 world cases).
+Components (wire, torch, repeater, comparator, observer, piston, sticky piston, redstone block, lamp) implemented via `VanillaWireStates`/`VanillaWireSystem` and `PowerGraph`. Update scheduling via `TickScheduler` + `BlockUpdateQueue`. Signal propagation via monotone fixed-point `PowerGraph::solve()`. Behavioral validation via corpus tests (4 graph + 39 world cases). **VanillaWireSystem wired into `Game` and Android app; `step_vanilla_redstone()` called each sim tick; comparator-driven repeater circuit validated end-to-end in actual BREAD APK on x86_64 AVD (comparator output=5 → repeater delay → output=15 → lamp lit).**
 
 **Open items (documented, not invented):**
 - **Bedrock update-order parity:** UNKNOWN. Bedrock's exact intra-tick update order is not publicly documented. BREAD uses a BREAD-defined component processing order (repeaters → torches → comparators → observers → pistons) with P/C phase semantics for repeater/torch; comparator/observer/piston are combinational within the tick. Recorded as reference-dependent blocker.
 - **Slime/honey:** PARTIAL. Sticky push/retract with recursive structure and 12-block limit implemented. Corpus coverage: 5 slime/honey cases. Exact Bedrock sticky-chain limits UNKNOWN.
 - **Live-client validation:** BLOCKED. No Bedrock client or device available.
-- **Simulation performance:** Baseline measured (64-wire circuit ~119 ms/step debug, dominated by full-world `scan()` idle cost). Optimization not started; no architecture change without measurement justification.
+- **Simulation performance:** Baseline measured (64-wire circuit ~119 ms/step debug, dominated by full-world `scan()` idle cost). Optimization via revision-based scan cache implemented; regression tests pass. ARM64 hardware blocked.
 
 ---
 
@@ -86,6 +86,7 @@ These cannot be resolved without external evidence and are explicitly NOT marked
 2. **Physical ARM64 performance (Phase 2/5):** No Android SDK/NDK/emulator or ARM64 device available. AVD/SwiftShader results are not substitute performance figures.
 3. **Bedrock redstone update-order parity (Phase 8):** Not published; BREAD order is documented as BREAD-defined, not Bedrock-verified.
 4. **Water/translucency performance (Phase 5):** Blocked on physical ARM64 benchmarking; no SwiftShader substitute permitted.
+5. **Android x86_64 dynamic redstone:** VERIFIED in actual BREAD APK (com.bread.engine) on x86_64 AVD with KVM. Comparator-driven repeater circuit validated end-to-end: world mutation → component detection → scheduled update → simulation → consumer state → mesh invalidation/rebuild → rendered result. Logcat evidence captured.
 
 ---
 
