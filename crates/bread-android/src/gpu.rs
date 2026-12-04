@@ -420,18 +420,23 @@ impl AndroidRenderer {
                 .expect("redstone_block not in registry"),
         )
         .expect("place comparator back source");
-        // Side source: wire chain from redstone_block at (25,5,25) → (29,5,25) = 10 (side input)
+        // Side source: wire chain going north from redstone_block at (29,5,30)
+        // → wires at (29,5,29)..(29,5,25) = side input 10 at comparator south face
         game.set_block(
-            BlockPos::new(25, 5, 25),
+            BlockPos::new(29, 5, 30),
             game.registry
                 .find("minecraft:redstone_block")
                 .expect("redstone_block not in registry"),
         )
         .expect("place comparator side source");
-        for (x, _) in (26..=29).enumerate() {
-            let wx = 25 + x as i32;
-            game.set_block(BlockPos::new(wx, 5, 25), game.registry.find("minecraft:redstone_wire[redstone_east=none,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]").expect("wire not in registry"))
-                .expect("place side wire");
+        for zz in 25..=29 {
+            game.set_block(
+                BlockPos::new(29, 5, zz),
+                game.registry
+                    .find("minecraft:redstone_wire[redstone_east=none,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]")
+                    .expect("wire not in registry"),
+            )
+            .expect("place side wire");
         }
         // Comparator at (29,5,24) facing east, subtract mode
         game.set_block(BlockPos::new(29, 5, 24), comparator_state)
@@ -450,7 +455,7 @@ impl AndroidRenderer {
             .expect("place lamp");
 
         tracing::info!(
-            "placed vanilla dynamic circuit: redstone_block at (28,5,24) → comparator at (29,5,24) → wire at (30,5,24) → repeater at (31,5,24) → wire at (32,5,24) → lamp at (33,5,24); side wire chain at (25..29,5,25)"
+            "placed vanilla dynamic circuit: redstone_block at (28,5,24) → comparator at (29,5,24) → wire at (30,5,24) → repeater at (31,5,24) → wire at (32,5,24) → lamp at (33,5,24); side wire chain at (29,5,30)..(29,5,25), side input=10, comparator output=5"
         );
 
         let player_data_path = player_data_dir.map(|dir| dir.join("bread_player.dat"));
@@ -697,6 +702,14 @@ impl AndroidRenderer {
             // observer, piston, repeater, torch) each simulation tick.
             self.game.step_vanilla_redstone();
             self.sim_tick += 1;
+
+            // Log circuit diagnostics on the first few sim ticks to capture
+            // actual signal strengths for the comparator-driven repeater circuit.
+            if self.sim_tick <= 3 {
+                if let Some(diag) = self.game.redstone_circuit_diag() {
+                    tracing::info!("{}", diag);
+                }
+            }
         }
 
         // Player-centered streaming: load around the player and evict GPU

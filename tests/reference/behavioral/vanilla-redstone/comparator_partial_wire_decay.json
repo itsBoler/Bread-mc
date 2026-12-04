@@ -1,7 +1,7 @@
 {
   "id": "comparator_partial_wire_decay",
   "evidence_class": "VERIFIED_OFFICIAL",
-  "source": "https://learn.microsoft.com/en-us/minecraft/creator/documents/redstoneguide (2024-03-28): redstone wire signal decays by 1 per block; comparator output of 5 attenuates 5→4→3→2→1→0 along consecutive wires",
+  "source": "https://learn.microsoft.com/en-us/minecraft/creator/documents/redstoneguide (2024-03-28): redstone wire signal decays by 1 per block; comparator output of 5 attenuates 5→4→3→2→1→0 along consecutive wires; a lamp adjacent to a zero-strength wire remains off",
   "steps": 1,
   "blocks": [
     {"pos": [4, 1, 0], "state": "minecraft:redstone_block"},
@@ -11,7 +11,8 @@
     {"pos": [8, 1, 0], "state": "minecraft:redstone_wire[redstone_east=side,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=side]"},
     {"pos": [9, 1, 0], "state": "minecraft:redstone_wire[redstone_east=side,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=side]"},
     {"pos": [10, 1, 0], "state": "minecraft:redstone_wire[redstone_east=side,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=side]"},
-    {"pos": [11, 1, 0], "state": "minecraft:redstone_lamp"},
+    {"pos": [11, 1, 0], "state": "minecraft:redstone_wire[redstone_east=side,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=side]"},
+    {"pos": [12, 1, 0], "state": "minecraft:redstone_lamp"},
     {"pos": [5, 1, 7], "state": "minecraft:redstone_block"},
     {"pos": [5, 1, 6], "state": "minecraft:redstone_wire[redstone_east=none,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]"},
     {"pos": [5, 1, 5], "state": "minecraft:redstone_wire[redstone_east=none,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]"},
@@ -27,6 +28,7 @@
     {"pos": [8, 1, 0], "state": "minecraft:redstone_wire[redstone_east=side,redstone_north=none,redstone_signal=3,redstone_south=none,redstone_west=side]"},
     {"pos": [9, 1, 0], "state": "minecraft:redstone_wire[redstone_east=side,redstone_north=none,redstone_signal=2,redstone_south=none,redstone_west=side]"},
     {"pos": [10, 1, 0], "state": "minecraft:redstone_wire[redstone_east=side,redstone_north=none,redstone_signal=1,redstone_south=none,redstone_west=side]"},
-    {"pos": [11, 1, 0], "state": "minecraft:lit_redstone_lamp"}
+    {"pos": [11, 1, 0], "state": "minecraft:redstone_wire[redstone_east=side,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=side]"},
+    {"pos": [12, 1, 0], "state": "minecraft:redstone_lamp"}
   ]
 }

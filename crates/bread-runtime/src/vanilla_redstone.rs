@@ -609,9 +609,16 @@ impl VanillaWireSystem {
         // oscillation in feedback circuits (comparator clocks). Chains still
         // propagate within the step because each iteration re-scans the world
         // after any block change (World::revision increments on set_block).
+        // The iteration bound is scan.comparators.len() + 1: a chain of N
+        // comparators needs at most N iterations to propagate, plus one
+        // iteration to confirm convergence (no changes). This is tied to the
+        // actual comparator count, not an arbitrary constant.
+        // Do an initial scan to determine the comparator count for the bound.
+        let initial_scan = self.scan_if_dirty(world);
+        let max_iterations = initial_scan.comparators.len().saturating_add(1);
         let mut seen_comparators = BTreeSet::new();
         let mut changed_comparators = BTreeSet::new();
-        for _ in 0..16 {
+        for _ in 0..max_iterations {
             let scan = self.scan_if_dirty(world);
             let power = scan.graph.solve();
             let mut any = false;

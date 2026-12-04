@@ -866,6 +866,45 @@ impl Game {
         changed
     }
 
+    /// Diagnostic string for the vanilla dynamic redstone circuit placed at
+    /// Android init (comparator → wire → repeater → wire → lamp). Returns
+    /// None if no vanilla wire system is active or the circuit blocks are not
+    /// in the expected states.
+    pub fn redstone_circuit_diag(&self) -> Option<String> {
+        let vw = self.vanilla_wire.as_ref()?;
+        let states = vw.states();
+
+        let comp_pos = BlockPos::new(29, 5, 24);
+        let wire1_pos = BlockPos::new(30, 5, 24);
+        let rep_pos = BlockPos::new(31, 5, 24);
+        let wire2_pos = BlockPos::new(32, 5, 24);
+        let lamp_pos = BlockPos::new(33, 5, 24);
+        let side_pos = BlockPos::new(29, 5, 25);
+        let back_pos = BlockPos::new(28, 5, 24);
+
+        let comp_state = self.world.get_block(comp_pos);
+        let wire1_state = self.world.get_block(wire1_pos);
+        let rep_state = self.world.get_block(rep_pos);
+        let wire2_state = self.world.get_block(wire2_pos);
+        let lamp_state = self.world.get_block(lamp_pos);
+        let side_state = self.world.get_block(side_pos);
+        let back_state = self.world.get_block(back_pos);
+
+        let comp_info = states.comparator_info(comp_state);
+        let rep_info = states.repeater_info(rep_state);
+
+        Some(format!(
+            "redstone_circuit_diag: comp_lit={:?} wire1_signal={:?} rep_lit={:?} wire2_signal={:?} lamp_lit={} side_signal={:?} back_powered={}",
+            comp_info.map(|(_, _, lit)| lit),
+            states.wire_signal(wire1_state),
+            rep_info.map(|(_, _, lit)| lit),
+            states.wire_signal(wire2_state),
+            lamp_state == states.lamp_on(),
+            states.wire_signal(side_state),
+            back_state == states.redstone_block()
+        ))
+    }
+
     pub fn crafting_open(&self) -> bool {
         self.crafting_open
     }
