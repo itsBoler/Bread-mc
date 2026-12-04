@@ -366,16 +366,28 @@ impl AndroidRenderer {
         // placement, redstone simulation, and mesh updates. The circuit is:
         // torch (power) → wire (conductor) → lamp (consumer). When the torch
         // powers the wire, the lamp should light up.
-        let torch_state = game.registry.find("bread:redstone_torch").expect("redstone_torch not in registry");
-        let wire_state = game.registry.find("bread:redstone_wire").expect("redstone_wire not in registry");
-        let lamp_off_state = game.registry.find("bread:redstone_lamp_off").expect("redstone_lamp_off not in registry");
+        let torch_state = game
+            .registry
+            .find("bread:redstone_torch")
+            .expect("redstone_torch not in registry");
+        let wire_state = game
+            .registry
+            .find("bread:redstone_wire")
+            .expect("redstone_wire not in registry");
+        let lamp_off_state = game
+            .registry
+            .find("bread:redstone_lamp_off")
+            .expect("redstone_lamp_off not in registry");
 
         // Place torch (power source) at (20, 5, 24)
-        game.set_block(BlockPos::new(20, 5, 24), torch_state).expect("place redstone torch");
+        game.set_block(BlockPos::new(20, 5, 24), torch_state)
+            .expect("place redstone torch");
         // Place wire at (21, 5, 24) - conductor
-        game.set_block(BlockPos::new(21, 5, 24), wire_state).expect("place redstone wire");
+        game.set_block(BlockPos::new(21, 5, 24), wire_state)
+            .expect("place redstone wire");
         // Place lamp at (22, 5, 24) - consumer, should light up when powered
-        game.set_block(BlockPos::new(22, 5, 24), lamp_off_state).expect("place redstone lamp");
+        game.set_block(BlockPos::new(22, 5, 24), lamp_off_state)
+            .expect("place redstone lamp");
 
         tracing::info!(
             "placed redstone test circuit: torch at (20,5,24), wire at (21,5,24), lamp at (22,5,24)"

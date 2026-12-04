@@ -2409,4 +2409,273 @@ mod tests {
             assert_eq!(wa.get_block(p), wb.get_block(p));
         }
     }
+
+    /// Save/load during pending observer pulse: observer pulses on step 2,
+    /// save after pulse is active, restore, continue; must match uninterrupted
+    /// run where pulse expires on schedule.
+    #[test]
+    fn save_load_during_pending_observer_pulse() {
+        let (reg, mut sys_a) = setup();
+        let stone = reg.find("minecraft:stone").unwrap();
+        let states = sys_a.states().clone();
+
+        let mut world_a = World::new(states.air());
+        world_a
+            .set_block(pos(0, 1, 0), states.observer_state(Face::East, false))
+            .unwrap();
+        world_a
+            .set_block(pos(-1, 1, 0), states.wire_state(0, 0))
+            .unwrap();
+        world_a.set_block(pos(-2, 1, 0), states.lamp_off()).unwrap();
+
+        let mut world_b = World::new(states.air());
+        world_b
+            .set_block(pos(0, 1, 0), states.observer_state(Face::East, false))
+            .unwrap();
+        world_b
+            .set_block(pos(-1, 1, 0), states.wire_state(0, 0))
+            .unwrap();
+        world_b.set_block(pos(-2, 1, 0), states.lamp_off()).unwrap();
+        let mut sys_b = VanillaWireSystem::new(states.clone());
+
+        // Uninterrupted: 4 steps. Observer pulses at tick 2, expires at tick 4.
+        sys_a.step(&mut world_a); // tick 1: init last-seen
+        world_a.set_block(pos(1, 1, 0), stone).unwrap();
+        sys_a.step(&mut world_a); // tick 2: detect change, pulse on
+        sys_a.step(&mut world_a); // tick 3: pulse held
+        sys_a.step(&mut world_a); // tick 4: pulse expired
+
+        // Save/load: run 2 steps (pulse active at tick 2), save, restore, run 2 more.
+        sys_b.step(&mut world_b); // tick 1: init last-seen
+        world_b.set_block(pos(1, 1, 0), stone).unwrap();
+        sys_b.step(&mut world_b); // tick 2: detect change, pulse on
+        let saved = sys_b.encode_runtime();
+
+        let states2 = sys_a.states().clone();
+        let mut sys_c = VanillaWireSystem::new(states2);
+        let mut world_c = World::new(sys_c.states().air());
+        world_c
+            .set_block(
+                pos(0, 1, 0),
+                sys_c.states().observer_state(Face::East, false),
+            )
+            .unwrap();
+        world_c
+            .set_block(pos(-1, 1, 0), sys_c.states().wire_state(0, 0))
+            .unwrap();
+        world_c
+            .set_block(pos(-2, 1, 0), sys_c.states().lamp_off())
+            .unwrap();
+        // Restore the same world block state that existed at save time (stone
+        // at [1,1,0] was placed by the uninterrupted run before save).
+        world_c.set_block(pos(1, 1, 0), stone).unwrap();
+        sys_c
+            .restore_runtime(&saved)
+            .expect("restore redstone runtime");
+        sys_c.step(&mut world_c); // tick 3: pulse held
+        sys_c.step(&mut world_c); // tick 4: pulse expired
+
+        // Compare every block in bounded region.
+        for x in -3..=2 {
+            for y in 0..=2 {
+                for z in -1..=1 {
+                    let pa = world_a.get_block(pos(x, y, z));
+                    let pb = world_c.get_block(pos(x, y, z));
+                    assert_eq!(
+                        pa, pb,
+                        "save/load observer pulse mismatch at {x},{y},{z}: {pa:?} vs {pb:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Save/load during pending piston extension: piston powers at tick 1,
+    /// extends at tick 5 (4-game-tick delay). Save mid-extension, restore,
+    /// continue; must match uninterrupted run.
+    #[test]
+    fn save_load_during_pending_piston_extension() {
+        let (reg, mut sys_a) = setup();
+        let stone = reg.find("minecraft:stone").unwrap();
+        let states = sys_a.states().clone();
+
+        let mut world_a = World::new(states.air());
+        world_a
+            .set_block(pos(0, 1, 0), states.piston_state(Face::East, false))
+            .unwrap();
+        world_a
+            .set_block(pos(-1, 1, 0), states.redstone_block())
+            .unwrap();
+        world_a.set_block(pos(1, 1, 0), stone).unwrap();
+
+        let mut world_b = World::new(states.air());
+        world_b
+            .set_block(pos(0, 1, 0), states.piston_state(Face::East, false))
+            .unwrap();
+        world_b
+            .set_block(pos(-1, 1, 0), states.redstone_block())
+            .unwrap();
+        world_b.set_block(pos(1, 1, 0), stone).unwrap();
+        let mut sys_b = VanillaWireSystem::new(states.clone());
+
+        // Uninterrupted: 5 steps (piston extends at tick 5).
+        for _ in 0..5 {
+            sys_a.step(&mut world_a);
+        }
+
+        // Save/load: run 3 steps (piston mid-extension), save, restore, run 2 more.
+        for _ in 0..3 {
+            sys_b.step(&mut world_b);
+        }
+        let saved = sys_b.encode_runtime();
+
+        let states2 = sys_a.states().clone();
+        let mut sys_c = VanillaWireSystem::new(states2);
+        let mut world_c = World::new(sys_c.states().air());
+        world_c
+            .set_block(pos(0, 1, 0), sys_c.states().piston_state(Face::East, false))
+            .unwrap();
+        world_c
+            .set_block(pos(-1, 1, 0), sys_c.states().redstone_block())
+            .unwrap();
+        world_c.set_block(pos(1, 1, 0), stone).unwrap();
+
+        sys_c
+            .restore_runtime(&saved)
+            .expect("restore redstone runtime");
+        sys_c.step(&mut world_c); // tick 4
+        sys_c.step(&mut world_c); // tick 5: extends
+
+        // Compare piston position and head state.
+        assert_eq!(
+            world_a.get_block(pos(0, 1, 0)),
+            world_c.get_block(pos(0, 1, 0)),
+            "piston body mismatch after save/load"
+        );
+        assert_eq!(
+            world_a.get_block(pos(1, 1, 0)),
+            world_c.get_block(pos(1, 1, 0)),
+            "piston head/target mismatch after save/load"
+        );
+    }
+
+    /// Revision cache: an unchanged world reuses the cached scan — stepping
+    /// twice without changes produces the same wire/lamp states.
+    #[test]
+    fn revision_cache_reused_when_unchanged() {
+        let (_, mut sys) = setup();
+        let mut world = World::new(sys.states().air());
+        world
+            .set_block(pos(0, 1, 0), sys.states().redstone_block())
+            .unwrap();
+        world
+            .set_block(pos(1, 1, 0), sys.states().wire_state(0, 0))
+            .unwrap();
+        world
+            .set_block(pos(2, 1, 0), sys.states().lamp_off())
+            .unwrap();
+
+        // First step energizes the circuit.
+        sys.step(&mut world);
+        let signal_after_first = sys
+            .states()
+            .wire_signal(world.get_block(pos(1, 1, 0)))
+            .unwrap();
+        let lamp_after_first = world.get_block(pos(2, 1, 0));
+
+        // Second step with no block changes — cache reused, result stable.
+        sys.step(&mut world);
+        let signal_after_second = sys
+            .states()
+            .wire_signal(world.get_block(pos(1, 1, 0)))
+            .unwrap();
+        let lamp_after_second = world.get_block(pos(2, 1, 0));
+
+        assert_eq!(signal_after_first, signal_after_second);
+        assert_eq!(lamp_after_first, lamp_after_second);
+        assert_eq!(signal_after_first, 15);
+        assert_eq!(lamp_after_second, sys.states().lamp_on());
+    }
+
+    /// Revision cache: a block change invalidates the cached scan — after
+    /// removing the power source, the next step de-energizes the circuit.
+    #[test]
+    fn revision_cache_invalidated_on_block_change() {
+        let (_, mut sys) = setup();
+        let mut world = World::new(sys.states().air());
+        world
+            .set_block(pos(0, 1, 0), sys.states().redstone_block())
+            .unwrap();
+        world
+            .set_block(pos(1, 1, 0), sys.states().wire_state(0, 0))
+            .unwrap();
+        world
+            .set_block(pos(2, 1, 0), sys.states().lamp_off())
+            .unwrap();
+
+        sys.step(&mut world);
+        assert_eq!(
+            sys.states()
+                .wire_signal(world.get_block(pos(1, 1, 0)))
+                .unwrap(),
+            15
+        );
+
+        // Remove the power source — cache invalidated, next step de-energizes.
+        world.set_block(pos(0, 1, 0), sys.states().air()).unwrap();
+        sys.step(&mut world);
+        assert_eq!(
+            sys.states()
+                .wire_signal(world.get_block(pos(1, 1, 0)))
+                .unwrap(),
+            0
+        );
+        assert_eq!(world.get_block(pos(2, 1, 0)), sys.states().lamp_off());
+    }
+
+    /// Revision cache: a component state write invalidates the cached scan —
+    /// comparator changing from unpowered to powered is picked up on the next
+    /// step, preventing stale behavior.
+    #[test]
+    fn revision_cache_invalidated_on_component_write() {
+        let (_, mut sys) = setup();
+        let mut world = World::new(sys.states().air());
+        world
+            .set_block(pos(0, 1, 0), sys.states().redstone_block())
+            .unwrap();
+        world
+            .set_block(
+                pos(1, 1, 0),
+                sys.states().comparator_state(Face::East, false, false),
+            )
+            .unwrap();
+        world
+            .set_block(pos(2, 1, 0), sys.states().wire_state(0, 0))
+            .unwrap();
+        world
+            .set_block(pos(3, 1, 0), sys.states().lamp_off())
+            .unwrap();
+
+        // First step: comparator powers up (back=15, no side input).
+        sys.step(&mut world);
+        assert_eq!(
+            world.get_block(pos(1, 1, 0)),
+            sys.states().comparator_state(Face::East, false, true)
+        );
+        assert_eq!(
+            sys.states()
+                .wire_signal(world.get_block(pos(2, 1, 0)))
+                .unwrap(),
+            15
+        );
+
+        // Second step: no input change, comparator stays powered (cache reused
+        // but result is stable — no oscillation).
+        sys.step(&mut world);
+        assert_eq!(
+            world.get_block(pos(1, 1, 0)),
+            sys.states().comparator_state(Face::East, false, true)
+        );
+        assert_eq!(world.get_block(pos(3, 1, 0)), sys.states().lamp_on());
+    }
 }
