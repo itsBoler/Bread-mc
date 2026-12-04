@@ -703,9 +703,10 @@ impl AndroidRenderer {
             self.game.step_vanilla_redstone();
             self.sim_tick += 1;
 
-            // Log circuit diagnostics on the first few sim ticks to capture
-            // actual signal strengths for the comparator-driven repeater circuit.
-            if self.sim_tick <= 3 {
+            // Log circuit diagnostics before and after repeater activation to
+            // capture the full analog signal path: comparator output → wire →
+            // repeater (after delay) → wire → lamp.
+            if self.sim_tick <= 3 || self.sim_tick == 5 {
                 if let Some(diag) = self.game.redstone_circuit_diag() {
                     tracing::info!("{}", diag);
                 }

@@ -514,6 +514,12 @@ impl VanillaWireSystem {
         &self.states
     }
 
+    /// Returns the comparator output strength (0..15) at the given position,
+    /// or None if no comparator exists there.
+    pub fn comparator_output_at(&self, pos: BlockPos) -> Option<u8> {
+        self.comparators.get(&pos).copied()
+    }
+
     pub fn tick(&self) -> u64 {
         self.tick
     }
@@ -2684,5 +2690,74 @@ mod tests {
             sys.states().comparator_state(Face::East, false, true)
         );
         assert_eq!(world.get_block(pos(3, 1, 0)), sys.states().lamp_on());
+    }
+
+    /// Fixed-point convergence: a 24-comparator dependent chain (>16 elements)
+    /// converges correctly within a single simulation step. Each comparator's
+    /// back input is the previous comparator's output through redstone wire.
+    /// All comparators have back=15, no side input, so all output 15.
+    ///
+    /// The iteration bound is scan.comparators.len() + 1 = 25. With early
+    /// convergence, the loop uses exactly 25 iterations: 24 iterations to
+    /// propagate through the chain, plus 1 final iteration to confirm no
+    /// further changes (convergence).
+    #[test]
+    fn fixed_point_convergence_24_comparator_chain() {
+        let (_, mut sys) = setup();
+        let states = sys.states().clone();
+
+        let mut world = World::new(states.air());
+        // Back power source
+        world
+            .set_block(pos(-1, 1, 0), states.redstone_block())
+            .unwrap();
+
+        // Build 24-comparator chain: comp → wire → comp → wire → ... → comp → wire → lamp
+        // Comparators at even positions 0,2,4,...,46; wires at odd positions 1,3,5,...,47
+        for i in 0..24 {
+            let comp_x = i * 2;
+            let wire_x = comp_x + 1;
+            world
+                .set_block(
+                    pos(comp_x, 1, 0),
+                    states.comparator_state(Face::East, false, false),
+                )
+                .unwrap();
+            world
+                .set_block(pos(wire_x, 1, 0), states.wire_state(0, 0))
+                .unwrap();
+        }
+        // Lamp at position 48
+        world.set_block(pos(48, 1, 0), states.lamp_off()).unwrap();
+
+        // Single step should converge the entire chain
+        sys.step(&mut world);
+
+        // All 24 comparators should be powered
+        for i in 0..24 {
+            let comp_x = i * 2;
+            assert_eq!(
+                world.get_block(pos(comp_x, 1, 0)),
+                states.comparator_state(Face::East, false, true),
+                "comparator {i} at x={comp_x} should be powered"
+            );
+        }
+        // All wires should carry signal 15
+        for i in 0..24 {
+            let wire_x = i * 2 + 1;
+            assert_eq!(
+                sys.states()
+                    .wire_signal(world.get_block(pos(wire_x, 1, 0)))
+                    .unwrap(),
+                15,
+                "wire {i} at x={wire_x} should have signal 15"
+            );
+        }
+        // Lamp should be lit
+        assert_eq!(
+            world.get_block(pos(48, 1, 0)),
+            states.lamp_on(),
+            "lamp should be lit"
+        );
     }
 }

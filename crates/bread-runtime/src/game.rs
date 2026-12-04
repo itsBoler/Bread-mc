@@ -892,10 +892,12 @@ impl Game {
 
         let comp_info = states.comparator_info(comp_state);
         let rep_info = states.repeater_info(rep_state);
+        let comp_output = vw.comparator_output_at(comp_pos);
 
         Some(format!(
-            "redstone_circuit_diag: comp_lit={:?} wire1_signal={:?} rep_lit={:?} wire2_signal={:?} lamp_lit={} side_signal={:?} back_powered={}",
+            "redstone_circuit_diag: comp_lit={:?} comp_output={:?} wire1_signal={:?} rep_lit={:?} wire2_signal={:?} lamp_lit={} side_signal={:?} back_powered={}",
             comp_info.map(|(_, _, lit)| lit),
+            comp_output,
             states.wire_signal(wire1_state),
             rep_info.map(|(_, _, lit)| lit),
             states.wire_signal(wire2_state),
