@@ -1,0 +1,26 @@
+{
+  "id": "comparator_partial_signal_removed",
+  "evidence_class": "VERIFIED_OFFICIAL",
+  "source": "https://learn.microsoft.com/en-us/minecraft/creator/documents/redstoneguide (2024-03-28): removing the back input causes a comparator to turn off, and downstream wire/repeater/lamp states update accordingly",
+  "steps": 3,
+  "blocks": [
+    {"pos": [4, 1, 0], "state": "minecraft:redstone_block"},
+    {"pos": [5, 1, 0], "state": "minecraft:unpowered_comparator[minecraft:cardinal_direction=east,output_lit_bit=false,output_subtract_bit=true]"},
+    {"pos": [6, 1, 0], "state": "minecraft:redstone_wire[redstone_east=side,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=side]"},
+    {"pos": [7, 1, 0], "state": "minecraft:redstone_lamp"},
+    {"pos": [0, 1, -1], "state": "minecraft:redstone_block"},
+    {"pos": [1, 1, -1], "state": "minecraft:redstone_wire[redstone_east=none,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]"},
+    {"pos": [2, 1, -1], "state": "minecraft:redstone_wire[redstone_east=none,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]"},
+    {"pos": [3, 1, -1], "state": "minecraft:redstone_wire[redstone_east=none,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]"},
+    {"pos": [4, 1, -1], "state": "minecraft:redstone_wire[redstone_east=none,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]"},
+    {"pos": [5, 1, -1], "state": "minecraft:redstone_wire[redstone_east=none,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]"}
+  ],
+  "events": [
+    {"tick": 2, "blocks": [{"pos": [4, 1, 0], "state": "minecraft:air"}]}
+  ],
+  "expected": [
+    {"pos": [5, 1, 0], "state": "minecraft:unpowered_comparator[minecraft:cardinal_direction=east,output_lit_bit=false,output_subtract_bit=true]"},
+    {"pos": [6, 1, 0], "state": "minecraft:redstone_wire[redstone_east=side,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=side]"},
+    {"pos": [7, 1, 0], "state": "minecraft:redstone_lamp"}
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "observer_clock",
+  "evidence_class": "COMMUNITY_DOCUMENTED",
+  "source": "BREAD-defined: an observer driven by an externally toggled front block produces repeated pulses, demonstrating clock-like behavior; exact Bedrock observer clock timing is UNKNOWN",
+  "steps": 8,
+  "blocks": [
+    {"pos": [0, 1, 0], "state": "minecraft:observer[minecraft:facing_direction=east,powered_bit=false]"},
+    {"pos": [1, 1, 0], "state": "minecraft:air"},
+    {"pos": [-1, 1, 0], "state": "minecraft:redstone_wire[redstone_east=none,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]"},
+    {"pos": [-2, 1, 0], "state": "minecraft:redstone_lamp"}
+  ],
+  "events": [
+    {"tick": 2, "blocks": [{"pos": [1, 1, 0], "state": "minecraft:stone"}]},
+    {"tick": 4, "blocks": [{"pos": [1, 1, 0], "state": "minecraft:air"}]},
+    {"tick": 6, "blocks": [{"pos": [1, 1, 0], "state": "minecraft:stone"}]}
+  ],
+  "expected": [
+    {"pos": [0, 1, 0], "state": "minecraft:observer[minecraft:facing_direction=east,powered_bit=false]"},
+    {"pos": [-2, 1, 0], "state": "minecraft:redstone_lamp"}
+  ]
+}

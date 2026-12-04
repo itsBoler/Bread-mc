@@ -1,0 +1,20 @@
+{
+  "id": "observer_unrelated_change",
+  "evidence_class": "COMMUNITY_DOCUMENTED",
+  "source": "Minecraft Wiki Observer (accessed 2026-11-15): an observer only detects changes at its observed front position; unrelated block changes elsewhere do not trigger it",
+  "steps": 3,
+  "blocks": [
+    {"pos": [0, 1, 0], "state": "minecraft:observer[minecraft:facing_direction=east,powered_bit=false]"},
+    {"pos": [1, 1, 0], "state": "minecraft:air"},
+    {"pos": [-1, 1, 0], "state": "minecraft:redstone_wire[redstone_east=none,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]"},
+    {"pos": [-2, 1, 0], "state": "minecraft:redstone_lamp"},
+    {"pos": [2, 1, 0], "state": "minecraft:stone"}
+  ],
+  "events": [
+    {"tick": 2, "blocks": [{"pos": [3, 1, 0], "state": "minecraft:redstone_block"}]}
+  ],
+  "expected": [
+    {"pos": [0, 1, 0], "state": "minecraft:observer[minecraft:facing_direction=east,powered_bit=false]"},
+    {"pos": [-2, 1, 0], "state": "minecraft:redstone_lamp"}
+  ]
+}
