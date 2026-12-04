@@ -393,6 +393,66 @@ impl AndroidRenderer {
             "placed redstone test circuit: torch at (20,5,24), wire at (21,5,24), lamp at (22,5,24)"
         );
 
+        // Place a vanilla dynamic redstone circuit for in-app validation:
+        // comparator (subtract, back=15 side=10 → output 5) → wire → repeater
+        // → wire → lamp. Comparator output of 5 activates the repeater after
+        // its delay; repeater emits strength 15 downstream.
+        let comparator_state = game
+            .registry
+            .find("minecraft:unpowered_comparator[minecraft:cardinal_direction=east,output_lit_bit=false,output_subtract_bit=true]")
+            .expect("comparator not in registry");
+        let repeater_state = game
+            .registry
+            .find(
+                "minecraft:unpowered_repeater[minecraft:cardinal_direction=east,repeater_delay=0]",
+            )
+            .expect("repeater not in registry");
+        let lamp_off_state = game
+            .registry
+            .find("minecraft:redstone_lamp")
+            .expect("redstone_lamp not in registry");
+
+        // Back source: redstone_block at (28,5,24) → comparator back at (29,5,24) = 15
+        game.set_block(
+            BlockPos::new(28, 5, 24),
+            game.registry
+                .find("minecraft:redstone_block")
+                .expect("redstone_block not in registry"),
+        )
+        .expect("place comparator back source");
+        // Side source: wire chain from redstone_block at (25,5,25) → (29,5,25) = 10 (side input)
+        game.set_block(
+            BlockPos::new(25, 5, 25),
+            game.registry
+                .find("minecraft:redstone_block")
+                .expect("redstone_block not in registry"),
+        )
+        .expect("place comparator side source");
+        for (x, _) in (26..=29).enumerate() {
+            let wx = 25 + x as i32;
+            game.set_block(BlockPos::new(wx, 5, 25), game.registry.find("minecraft:redstone_wire[redstone_east=none,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]").expect("wire not in registry"))
+                .expect("place side wire");
+        }
+        // Comparator at (29,5,24) facing east, subtract mode
+        game.set_block(BlockPos::new(29, 5, 24), comparator_state)
+            .expect("place comparator");
+        // Wire from comparator output at (30,5,24)
+        game.set_block(BlockPos::new(30, 5, 24), game.registry.find("minecraft:redstone_wire[redstone_east=none,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]").expect("wire not in registry"))
+            .expect("place comparator output wire");
+        // Repeater at (31,5,24) facing east
+        game.set_block(BlockPos::new(31, 5, 24), repeater_state)
+            .expect("place repeater");
+        // Wire from repeater output at (32,5,24)
+        game.set_block(BlockPos::new(32, 5, 24), game.registry.find("minecraft:redstone_wire[redstone_east=none,redstone_north=none,redstone_signal=0,redstone_south=none,redstone_west=none]").expect("wire not in registry"))
+            .expect("place repeater output wire");
+        // Lamp at (33,5,24)
+        game.set_block(BlockPos::new(33, 5, 24), lamp_off_state)
+            .expect("place lamp");
+
+        tracing::info!(
+            "placed vanilla dynamic circuit: redstone_block at (28,5,24) → comparator at (29,5,24) → wire at (30,5,24) → repeater at (31,5,24) → wire at (32,5,24) → lamp at (33,5,24); side wire chain at (25..29,5,25)"
+        );
+
         let player_data_path = player_data_dir.map(|dir| dir.join("bread_player.dat"));
         if let Some(path) = &player_data_path {
             match std::fs::read(path) {
@@ -633,6 +693,9 @@ impl AndroidRenderer {
                     }
                 }
             }
+            // Step vanilla redstone component state machines (comparator,
+            // observer, piston, repeater, torch) each simulation tick.
+            self.game.step_vanilla_redstone();
             self.sim_tick += 1;
         }
 

@@ -131,6 +131,9 @@ pub struct Game {
     crafting_open: bool,
     /// Generic redstone bindings for fixture components.
     redstone: RedstoneSystem,
+    /// Vanilla redstone system for dynamic minecraft: components (comparator,
+    /// observer, piston, etc.). Steps component state machines each tick.
+    vanilla_wire: Option<crate::vanilla_redstone::VanillaWireSystem>,
     /// Player-centered chunk streaming.
     streamer: ChunkStreamer,
     last_stream_center: Option<ChunkPos>,
@@ -177,7 +180,7 @@ impl Game {
             "world lighting resolved"
         );
 
-        let registry = fixture_registry();
+        let mut registry = fixture_registry();
 
         let mut world = World::new(StateId(0));
         build_fixture_world(&mut world, &registry);
@@ -235,6 +238,15 @@ impl Game {
             "bread:redstone_lamp_on",
             1,
         );
+
+        // Vanilla redstone system for dynamic minecraft: components
+        // (comparator, observer, piston, repeater, torch). Registers
+        // minecraft: states into the same registry and steps component
+        // state machines each tick.
+        let vanilla_states = crate::vanilla_redstone::VanillaWireStates::register(&mut registry)?;
+        let vanilla_wire = Some(crate::vanilla_redstone::VanillaWireSystem::new(
+            vanilla_states,
+        ));
 
         let stone_id = fixture_state(&registry, "bread:stone");
         let slab_id = fixture_state(&registry, "bread:slab_bottom");
@@ -388,6 +400,7 @@ impl Game {
             crafting_grid: CraftingGrid::new(),
             crafting_open: false,
             redstone,
+            vanilla_wire,
             streamer: ChunkStreamer::new(
                 StreamConfig::new(STREAM_RADIUS, STREAM_KEEP_RADIUS),
                 ChunkPos::new(
@@ -834,6 +847,23 @@ impl Game {
                 self.mesher.notify_changed(pos);
             }
         }
+    }
+
+    /// Advance one vanilla redstone tick: step repeater/torch/comparator/
+    /// observer/piston state machines, then recompute wires/lamps. Meshes any
+    /// changed consumer states.
+    pub fn step_vanilla_redstone(&mut self) -> Vec<BlockPos> {
+        let Some(ref mut vanilla_wire) = self.vanilla_wire else {
+            return Vec::new();
+        };
+        let changed = vanilla_wire.step(&mut self.world);
+        if !changed.is_empty() {
+            tracing::info!(?changed, "vanilla redstone step updated");
+            for pos in &changed {
+                self.mesher.notify_changed(*pos);
+            }
+        }
+        changed
     }
 
     pub fn crafting_open(&self) -> bool {
