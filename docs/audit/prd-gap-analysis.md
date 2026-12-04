@@ -43,7 +43,7 @@ wgpu/Vulkan backend, 5 shader pipelines, perspective camera, texture atlas, dept
 Block geometry (cube/slab/stair/wall/fence/fence-gate/cross/door/trapdoor/pane/composter/cake/water), block models, chunk data, chunk meshing, chunk rendering, frustum culling, visibility management, resource integration. Goldens for shapes, lighting, AO, sky, fog, water, PBR, shadows, translucent, redstone. No gaps.
 
 ### Phase 5 — Advanced Rendering: PARTIAL
-Lighting, AO, fog, sky, animated textures (S7), specialized block rendering (S8) are implemented and tested. **Water and transparency are BLOCKED** on physical ARM64 performance strategy (owner constraint; no SwiftShader substitute). Animated textures S7 follow-up complete (replicate, variant-0, blend_frames parsed-hard-switch, clock, S7 validation scene). Specialized blocks S8 complete for 14 GeometrySpec families (fence-gate collision fixed). No Bedrock parity claimed.
+Lighting, AO, fog, sky, animated textures (S7), specialized block rendering (S8) are implemented and tested. **Water/translucent/shadows are implemented** on host x86_64 (water geometry with lowered top + neighbor-aware side culling, translucent material pipeline with alpha blending + back-to-front section sorting, directional shadow map + depth-only pass + PCF bias). ARM64 hardware performance NOT VERIFIED — no claim of mobile GPU performance. Animated textures S7 follow-up complete. Specialized blocks S8 complete for 14 GeometrySpec families. No Bedrock parity claimed.
 
 ### Phase 6 — World and Simulation Foundations: DONE
 All six PRD components implemented and tested:
@@ -87,7 +87,7 @@ These cannot be resolved without external evidence and are explicitly NOT marked
 1. **Bedrock visual/behavioral parity (all phases):** No licensed Bedrock reference screenshots, device captures, or live-client comparison available. Parity is UNKNOWN everywhere; no false claims made.
 2. **Physical ARM64 performance (Phase 2/5):** No Android SDK/NDK/emulator or ARM64 device available. AVD/SwiftShader results are not substitute performance figures.
 3. **Bedrock redstone update-order parity (Phase 8):** Not published; BREAD order is documented as BREAD-defined, not Bedrock-verified.
-4. **Water/translucency performance (Phase 5):** Blocked on physical ARM64 benchmarking; no SwiftShader substitute permitted.
+4. **Water/translucency/shadows performance (Phase 5):** Implemented on host x86_64 (water geometry + translucent material pipeline + shadow map depth-only pass). Physical ARM64 performance NOT VERIFIED — no ARM64 device available for hardware benchmarking.
 5. **Android x86_64 dynamic redstone:** VERIFIED in actual BREAD APK (com.bread.engine) on x86_64 AVD with KVM. Comparator-driven repeater circuit validated end-to-end: world mutation → component detection → scheduled update → simulation → consumer state → mesh invalidation/rebuild → rendered result. Logcat evidence captured pre-delay (comp_output=4, wire1=4, rep_lit=false, wire2=0, lamp=false) and post-delay (comp_output=4, wire1=4, rep_lit=true, wire2=15, lamp=true).
 
 ---
